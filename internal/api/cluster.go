@@ -29,6 +29,10 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 	if !decode(w, r, &req) {
 		return
 	}
+	if s.SignalOnly {
+		http.Error(w, "rented clusters are off: kubectl traffic would pass through this server", http.StatusBadRequest)
+		return
+	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = "cluster"

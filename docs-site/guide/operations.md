@@ -78,6 +78,16 @@ The first start of the sign-in service takes several minutes. The operator signs
 This setup runs the preview at computemesh.io. It is backed up nightly. It has no monitoring yet, and ComputeMesh has had no outside security review. You also need terms of service and a privacy policy.
 :::
 
+## Signal only
+
+Set `MESH_SIGNAL_ONLY=1` in `.env` to keep job data off the server, which then only arranges what runs where.
+
+- **Jobs** take input from your storage or a link, and must name where the result goes. Uploads are refused.
+- **Logs** are not stored.
+- **Off:** notebooks, model endpoints, rented clusters, and splitting or checking a job, because their data would pass through the server.
+
+The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web form does not yet hide the choices that are refused.
+
 ## Backups
 
 `deploy/hosted/backup.sh DIRECTORY` saves both databases, stored files, keys and settings. `deploy/hosted/nightly.sh s3://BUCKET/backups` does the same and uploads it to object storage; run it from a daily timer. A backup holds secrets, so the bucket must be private and encrypted. Test a restore from time to time.

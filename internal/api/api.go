@@ -60,7 +60,10 @@ type Server struct {
 	NoSignup  bool   // the public registration form is turned off
 	Mail      Mailer // nil when no mail server is set up
 	PublicURL string // where people sign in, put in emails
-	Sched     scheduler.Scheduler
+	// SignalOnly keeps job data off this server: it only says what should run
+	// where. Files move between the customer's storage and the machine.
+	SignalOnly bool
+	Sched      scheduler.Scheduler
 	// CA and AgentURL are set when the encrypted agent port is on.
 	// StorageClient replaces the guarded client for customers' storage; tests only.
 	StorageClient *http.Client
@@ -499,6 +502,9 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request, node int64) {
 		return
 	}
 	lease := pathID(r)
+	if s.SignalOnly {
+		res.Logs = "" // whatever a job prints may contain its data
+	}
 	if err := s.Sched.Complete(r.Context(), lease, node, res, outputKey(lease)); err != nil {
 		fail(w, err)
 	}
@@ -685,6 +691,19 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	external := inURL != "" || outURL != "" || stored
+	if s.SignalOnly {
+		switch {
+		case len(req.Input) > 0 || req.From != 0 || req.Split > 1 || req.Verify:
+			http.Error(w, "job data does not pass through this server: use a file in your storage or an input link", http.StatusBadRequest)
+			return
+		case j.Endpoint > 0:
+			http.Error(w, "notebooks and model endpoints are off: their traffic would pass through this server", http.StatusBadRequest)
+			return
+		case outURL == "" && j.OutputObject == "":
+			http.Error(w, "say where the result goes: a place in your storage or an output link", http.StatusBadRequest)
+			return
+		}
+	}
 	switch {
 	case !storageLink(inURL) || !storageLink(outURL):
 		http.Error(w, "storage links must be https addresses without a user name or password", http.StatusBadRequest)
@@ -914,7 +933,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.
@@ -968,6 +987,10 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.Network {
 		http.Error(w, "a job with network access cannot be run again: its keys are not kept. Clone it and enter them, or restart a CI build from GitHub or GitLab", http.StatusBadRequest)
+		return
+	}
+	if s.SignalOnly && j.OutputObject == "" {
+		http.Error(w, "this job's files passed through the server: deploy it again with your own storage", http.StatusBadRequest)
 		return
 	}
 	if j.InputURL != "" || j.OutputURL != "" {

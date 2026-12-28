@@ -65,6 +65,7 @@ func main() {
 		}
 	}
 	srv.NoSignup = os.Getenv("MESH_SIGNUP") == "0"
+	srv.SignalOnly = os.Getenv("MESH_SIGNAL_ONLY") == "1"
 	srv.MaxJobs, _ = strconv.Atoi(os.Getenv("MESH_MAX_JOBS"))
 	srv.ClientIPHeader = os.Getenv("MESH_CLIENT_IP_HEADER")
 	if address := os.Getenv("MESH_SMTP_URL"); address != "" {

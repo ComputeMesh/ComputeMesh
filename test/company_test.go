@@ -77,6 +77,36 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 		out, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(out)
 	}
+	// Signal only: job data may not come to the server.
+	signal := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", SignalOnly: true}).Handler())
+	defer signal.Close()
+	for _, c := range []struct {
+		path, extra, want string
+	}{
+		{"/v1/jobs", `,"input":"aGk=","output_url":"https://files.example/out"`, "does not pass through"},
+		{"/v1/jobs", ``, "say where the result goes"},
+		{"/v1/jobs", `,"endpoint":8000,"output_url":"https://files.example/out"`, "model endpoints are off"},
+		{"/v1/clusters", ``, "clusters are off"},
+		{"/v1/jobs", `,"input_url":"https://files.example/in","output_url":"https://files.example/out"`, `"id"`},
+	} {
+		body := `{"image":"sha256:` + strings.Repeat("0", 64) + `","command":["true"],"cpu":1,"mem_mb":4096,"disk_mb":10,"timeout_s":60,"arch":"amd64"` + c.extra + `}`
+		if c.path == "/v1/clusters" {
+			body = `{"node_id":1,"cpu":1,"mem_mb":4096,"hours":1}`
+		}
+		req, _ := http.NewRequest("POST", signal.URL+c.path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer k")
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		out, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(out), c.want) {
+			t.Fatal("signal only ", c.path, c.extra, ": ", res.StatusCode, string(out))
+		}
+		var made struct{ ID int64 }
+		if json.Unmarshal(out, &made) == nil && made.ID != 0 {
+			must(t, sched.Cancel(ctx, made.ID))
+		}
+	}
 	// With email set up, the new person gets a link and nobody sees a password.
 	// If the invitation cannot be sent, the password is handed over instead.
 	mailed := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: people{}, Mail: noMail{}, PublicURL: "https://mesh.test"}).Handler())
