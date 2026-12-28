@@ -1,0 +1,217 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrGone = errors.New("the machine chosen for this job was removed; clone the job and choose another")
+
+var ErrPrice = errors.New("that machine costs more than your highest price")
+
+var ErrNoMachine = errors.New("no machine you can use is large enough for this job: choose a smaller size, allow Standard, or find a bigger machine in Marketplace")
+var ErrNoPrice = errors.New("that machine has no price yet: its owner sets one before others can use it")
+
+var ErrFunds = errors.New("not enough credit for this job's time limit; ask your operator to add credit or set a shorter limit")
+
+// Pricing turns billing on. Each machine's owner sets its hourly price, in
+// millionths of a euro; FeePercent of each charge is the platform's share.
+type Pricing struct {
+	FeePercent int64 `json:"fee_percent"`
+}
+
+// MinBilled is the shortest time a job is charged for.
+const MinBilled = 60 // seconds
+
+// MaxPrice is the highest hourly price a machine may ask: 1000 euros.
+const MaxPrice = 1_000_000_000
+
+// reserve prices the job and checks the account can pay for its whole time limit,
+// on top of its other unfinished jobs. limit is the most per hour this job will
+// pay, 0 if only the account's own machines can take it. rate is the same, and
+// both are nil for a job that is never billed.
+func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int64, err error) {
+	// Jobs with network access run only on the account's own machines, which is free.
+	if s.Pricing == nil || j.AccountID == nil || j.Network {
+		return nil, nil, nil
+	}
+	var cap int64
+	if j.Target != 0 {
+		var own bool
+		var price int64
+		if err := tx.QueryRow(ctx, `SELECT account_id IS NOT DISTINCT FROM $2, price FROM nodes WHERE id=$1`,
+			j.Target, j.AccountID).Scan(&own, &price); err != nil || own {
+			return nil, nil, err
+		}
+		if price == 0 {
+			return nil, nil, ErrNoPrice
+		}
+		cap = price
+		if j.MaxPrice > 0 && cap > j.MaxPrice {
+			return nil, nil, ErrPrice
+		}
+	} else if cap = j.MaxPrice; cap == 0 {
+		// Without a maximum, any machine this account may use can take the job.
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(n.price), 0)::bigint FROM nodes n
+			WHERE NOT n.removed AND NOT n.private AND n.blocked='' AND (n.isolated OR (n.sandboxed AND $1))
+			  AND n.arch=$2 AND n.cpu >= $3 AND n.mem_mb >= $4
+			  AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
+				WHERE p.accepted AND p.owner = n.account_id AND c.id = $5))`,
+			j.AllowStandard, j.Arch, j.CPU, j.MemMB, j.AccountID).Scan(&cap); err != nil {
+			return nil, nil, err
+		}
+	}
+	// A limit of nothing means only the account's own machines could ever take
+	// the job. Without one that is large enough, it would wait for ever.
+	if cap == 0 {
+		var own bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM nodes WHERE NOT removed AND account_id=$1
+			AND arch=$2 AND cpu >= $3 AND mem_mb >= $4)`, j.AccountID, j.Arch, j.CPU, j.MemMB).Scan(&own); err != nil {
+			return nil, nil, err
+		}
+		if !own {
+			return nil, nil, ErrNoMachine
+		}
+	}
+	// The lock stops two deploys from spending the same credit.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE`, j.AccountID); err != nil {
+		return nil, nil, err
+	}
+	balance, reserved, err := funds(ctx, tx, j.AccountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if balance-reserved < cap*int64(max(j.TimeoutS, MinBilled))/3600 {
+		return nil, nil, ErrFunds
+	}
+	return &cap, &cap, nil
+}
+
+// SetPrice changes a machine's hourly price. It applies to jobs deployed later.
+func (s *Store) SetPrice(ctx context.Context, u User, node, price int64) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	return s.changed(ctx, `UPDATE nodes SET price=$3 WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, price)
+}
+
+type querier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func funds(ctx context.Context, q querier, account *int64) (balance, reserved int64, err error) {
+	err = q.QueryRow(ctx, `SELECT
+		COALESCE((SELECT sum(amount) FROM ledger WHERE account_id IS NOT DISTINCT FROM $1), 0)::bigint,
+		COALESCE((SELECT sum(COALESCE(price_cap, rate) * GREATEST(timeout_s, 60) / 3600) FROM jobs
+			WHERE account_id = $1 AND state IN ('pending','assigned','running')), 0)::bigint`, account).Scan(&balance, &reserved)
+	return balance, reserved, err
+}
+
+// Settle charges the job's owner and pays the machine's owner for one lease.
+// Time is what the server measured, never more than the agent reports or the limit,
+// and never less than MinBilled.
+func (s *Store) Settle(ctx context.Context, tx pgx.Tx, lease int64, reported float64) error {
+	if s.Pricing == nil {
+		return nil
+	}
+	var job, rate int64
+	var buyer, seller *int64
+	var seconds float64
+	err := tx.QueryRow(ctx, `SELECT j.id, COALESCE(l.rate, j.rate), j.account_id, n.account_id,
+		GREATEST($3, LEAST($2, extract(epoch FROM now() - l.started_at), j.timeout_s))::float8
+		FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id
+		WHERE l.id=$1 AND j.rate IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id`, lease, reported, MinBilled).
+		Scan(&job, &rate, &buyer, &seller, &seconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cost := int64(float64(rate) * seconds / 3600)
+	fee := cost * s.Pricing.FeePercent / 100
+	if seller == nil { // the operator's own machine
+		fee = cost
+	}
+	add := func(account *int64, kind string, amount int64) error {
+		_, err := tx.Exec(ctx, `INSERT INTO ledger (account_id, job_id, lease_id, kind, amount) VALUES ($1,$2,$3,$4,$5)`,
+			account, job, lease, kind, amount)
+		return err
+	}
+	if err := add(buyer, "charge", -cost); err != nil {
+		return err
+	}
+	if seller != nil {
+		if err := add(seller, "earning", cost-fee); err != nil {
+			return err
+		}
+	}
+	return add(nil, "fee", fee)
+}
+
+type Entry struct {
+	Account string    `json:"account"`
+	Job     *int64    `json:"job_id"`
+	Kind    string    `json:"kind"`
+	Amount  int64     `json:"amount"`
+	Created time.Time `json:"created_at"`
+}
+
+type Balance struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Balance int64  `json:"balance"`
+}
+
+type Billing struct {
+	Balance  int64     `json:"balance"` // the platform's fees for the operator
+	Reserved int64     `json:"reserved"`
+	Spent    int64     `json:"spent"`
+	Earned   int64     `json:"earned"`
+	Entries  []Entry   `json:"entries"` // one page, newest first
+	Total    int       `json:"total_entries"`
+	Accounts []Balance `json:"accounts,omitempty"` // operator only
+}
+
+// Billing returns the user's account, or the platform's view for the operator.
+func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billing, err error) {
+	if b.Balance, b.Reserved, err = funds(ctx, s.DB, u.ID); err != nil {
+		return b, err
+	}
+	if err = s.DB.QueryRow(ctx, `SELECT
+		COALESCE(-sum(amount) FILTER (WHERE kind='charge'), 0)::bigint,
+		COALESCE(sum(amount) FILTER (WHERE kind='earning'), 0)::bigint, count(*)
+		FROM ledger WHERE $1::bigint IS NULL OR account_id = $1`, u.ID).Scan(&b.Spent, &b.Earned, &b.Total); err != nil {
+		return b, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT COALESCE(a.name, 'ComputeMesh'), l.job_id, l.kind, l.amount, l.created_at
+		FROM ledger l LEFT JOIN accounts a ON a.id=l.account_id
+		WHERE $1::bigint IS NULL OR l.account_id = $1 ORDER BY l.id DESC LIMIT $2 OFFSET $3`, u.ID, limit, offset)
+	if err != nil {
+		return b, err
+	}
+	if b.Entries, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Entry]); err != nil || !u.Admin() {
+		return b, err
+	}
+	rows, err = s.DB.Query(ctx, `SELECT a.id, a.name, COALESCE(sum(l.amount), 0)::bigint
+		FROM accounts a LEFT JOIN ledger l ON l.account_id=a.id GROUP BY a.id ORDER BY a.name, a.id`)
+	if err != nil {
+		return b, err
+	}
+	b.Accounts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Balance])
+	return b, err
+}
+
+// Credit adds prepaid money, or removes it when negative.
+func (s *Store) Credit(ctx context.Context, account, amount int64) error {
+	tag, err := s.DB.Exec(ctx, `INSERT INTO ledger (account_id, kind, amount)
+		SELECT id, 'credit', $2 FROM accounts WHERE id=$1`, account, amount)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}

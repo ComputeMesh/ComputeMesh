@@ -1,0 +1,74 @@
+"""Gives the ComputeMesh server its own account in the development Keycloak, so
+it can manage companies and people. Safe to run again. It reads the admin
+password from ~/.computemesh/keycloak.env and writes the client secret to
+~/.computemesh/env; neither is printed."""
+import json
+import os
+import secrets
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE, REALM, NAME = "http://127.0.0.1:8180", "computemesh", "computemesh-admin"
+HOME = os.path.expanduser("~/.computemesh")
+
+
+def env(path):
+    return dict(l.strip().split("=", 1) for l in open(path) if "=" in l and not l.startswith("#"))
+
+
+def call(method, path, body=None, token=None, form=None):
+    data = urllib.parse.urlencode(form).encode() if form else json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    if data is not None and not form:
+        req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req) as res:
+        text = res.read()
+        return json.loads(text) if text else None
+
+
+password = env(HOME + "/keycloak.env")["KC_ADMIN_PASSWORD"].strip("'\"")
+token = call("POST", "/realms/master/protocol/openid-connect/token",
+             form={"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": password})["access_token"]
+api = "/admin/realms/" + REALM
+found = call("GET", api + "/clients?clientId=" + NAME, token=token)
+if not found:
+    call("POST", api + "/clients", {"clientId": NAME, "name": "ComputeMesh server", "publicClient": False,
+         "serviceAccountsEnabled": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": False}, token)
+    found = call("GET", api + "/clients?clientId=" + NAME, token=token)
+client = found[0]["id"]
+account = call("GET", api + f"/clients/{client}/service-account-user", token=token)["id"]
+manager = call("GET", api + "/clients?clientId=realm-management", token=token)[0]["id"]
+# Only what managing companies and their people needs.
+roles = [call("GET", api + f"/clients/{manager}/roles/{r}", token=token)
+         for r in ("manage-users", "view-users", "query-users", "query-groups", "view-realm")]
+call("POST", api + f"/users/{account}/role-mappings/clients/{manager}", roles, token)
+try:
+    call("POST", api + "/roles", {"name": "platform-admin", "description": "Runs ComputeMesh itself"}, token)
+except urllib.error.HTTPError as err:
+    if err.code != 409:
+        raise
+# The platform's own sign-in, for the Admin page. Its first password is kept in
+# keycloak.env and must be changed at first use.
+name = os.environ.get("MESH_OPERATOR", "operator")
+if not call("GET", api + f"/users?exact=true&username={name}", token=token):
+    path = HOME + "/keycloak.env"
+    first = env(path).get("KC_OPERATOR_PASSWORD")
+    if not first:
+        first = secrets.token_urlsafe(12)
+        open(path, "a").write(f"KC_OPERATOR_PASSWORD={first}\n")
+    call("POST", api + "/users", {"username": name, "enabled": True, "emailVerified": True,
+         "email": name + "@example.test", "firstName": "Platform", "lastName": "Operator",
+         "requiredActions": ["UPDATE_PASSWORD"],
+         "credentials": [{"type": "password", "value": first, "temporary": True}]}, token)
+    user = call("GET", api + f"/users?exact=true&username={name}", token=token)[0]["id"]
+    call("POST", api + f"/users/{user}/role-mappings/realm", [call("GET", api + "/roles/platform-admin", token=token)], token)
+secret = call("GET", api + f"/clients/{client}/client-secret", token=token)["value"]
+lines = [l for l in open(HOME + "/env") if "MESH_KC_CLIENT_SECRET=" not in l]
+if lines and not lines[-1].endswith("\n"):
+    lines[-1] += "\n"
+open(HOME + "/env", "w").write("".join(lines) + f"MESH_KC_CLIENT_SECRET={secret}\n")
+os.chmod(HOME + "/env", 0o600)
+print("The server's Keycloak account is ready. Restart the API.")

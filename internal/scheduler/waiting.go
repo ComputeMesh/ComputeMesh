@@ -1,0 +1,140 @@
+package scheduler
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// candidate is one pending job against one machine that might take it.
+type candidate struct {
+	job, target, node                          int64
+	cpu, mem, disk, gpus                       int
+	arch                                       string
+	removed, private, partner, isolation, fits bool
+	priced                                     bool
+	price, online, paused, busy                bool
+	first, same, missing                       bool // see reason
+	elsewhere, holding, far                    bool
+}
+
+// Waiting says, for each of these jobs that is still pending, why no machine
+// has taken it. It follows the rules of Claim.
+func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT j.id, COALESCE(j.target_node, 0), COALESCE(n.id, 0), j.cpu, j.mem_mb, j.disk_mb, j.gpus, j.arch,
+		COALESCE(n.removed, true),
+		-- kept to its owner: by choice, or because a CI build has network access
+		COALESCE(n.account_id IS DISTINCT FROM j.account_id AND (n.private OR j.network), false),
+		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR ($2 AND ((j.public AND $3) OR n.account_id IS NULL OR EXISTS (
+			SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
+			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id))), false),
+		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR n.isolated OR (n.sandboxed AND j.allow_standard), false)
+			AND (NOT j.cluster OR COALESCE(n.isolated AND (n.clusters OR n.account_id IS NOT DISTINCT FROM j.account_id), false)),
+		COALESCE(j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus, false),
+		COALESCE(NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0, false),
+		COALESCE(j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id
+			OR COALESCE(NULLIF(n.price, 0), j.rate) <= COALESCE(j.price_cap, j.rate), false),
+		COALESCE(n.last_heartbeat > now() - interval '30 seconds', false),
+		COALESCE(n.paused OR n.blocked <> '', false),
+		EXISTS (SELECT 1 FROM leases l WHERE l.node_id = n.id AND l.active),
+		j.check_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM jobs o WHERE o.id = j.check_of AND o.state = 'succeeded'),
+		EXISTS (SELECT 1 FROM leases l WHERE l.job_id = j.check_of AND l.node_id = n.id),
+		COALESCE(j.image LIKE 'mesh.local/%' AND NOT j.image = ANY(COALESCE(n.images, CASE WHEN j.image IN ('mesh.local/tools:v2','mesh.local/gpu:v1') THEN ARRAY[j.image] ELSE '{}' END)), false),
+		COALESCE(j.country <> '' AND n.country <> j.country AND NOT (j.country = 'EU' AND n.country = ANY('{AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE}'::text[])), false),
+		COALESCE(j.green AND NOT n.green AND j.created_at >= now() - interval '2 minutes', false),
+		COALESCE(j.max_latency > 0 AND NOT COALESCE((j.latency_target = 0 AND n.ping_ms BETWEEN 1 AND j.max_latency)
+			OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency, false), false)
+		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
+		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
+	if err != nil {
+		return nil, err
+	}
+	found := map[int64][]candidate{}
+	var c candidate
+	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far},
+		func() error { found[c.job] = append(found[c.job], c); return nil })
+	if err != nil {
+		return nil, err
+	}
+	why := map[int64]string{}
+	for id, list := range found {
+		why[id] = reason(list)
+	}
+	return why, nil
+}
+
+func reason(list []candidate) string {
+	c := list[0]
+	if c.first {
+		return "Waits for the first run to finish, then checks it on another machine."
+	}
+	need := fmt.Sprintf("%d CPU, %d MB memory, %d MB disk, %s", c.cpu, c.mem, c.disk, c.arch)
+	if c.gpus > 0 {
+		need += fmt.Sprintf(", %d GPU", c.gpus)
+	}
+	if c.target > 0 {
+		m := fmt.Sprintf("Machine #%d ", c.target)
+		const again = " Clone the job to choose another."
+		switch {
+		case c.removed:
+			return m + "was removed." + again
+		case c.private:
+			return m + "is limited to its owner." + again
+		case !c.partner:
+			return m + "is no longer shared with you. Check Marketplace."
+		case !c.isolation:
+			return m + "does not offer the isolation level this job requires." + again
+		case !c.priced:
+			return m + "has no price yet. The job starts when its owner sets one."
+		case !c.fits:
+			return m + "is too small for this job (" + need + ")." + again
+		case !c.online:
+			return m + "is offline. The job starts when it reconnects."
+		case c.paused:
+			return m + "is paused by its owner or blocked by the operator."
+		case c.elsewhere:
+			return m + "is not in the country this job requires." + again
+		case c.far:
+			return m + "is farther than this job's latency limit, or not measured yet." + again
+		case c.holding:
+			return m + "is not on renewable power. The job waits up to 2 minutes, then runs there."
+		case c.missing:
+			return m + "does not have the ready-made job types installed." + again
+		case c.busy:
+			return m + "is busy. The job starts when it is free."
+		}
+		return "Waiting for machine #" + fmt.Sprint(c.target) + " to pick it up."
+	}
+	// Any machine will do: narrow them down and report what ran out.
+	for _, step := range []struct {
+		ok   func(candidate) bool
+		none string
+	}{
+		{func(c candidate) bool { return !c.removed && !c.private && c.partner }, "No machine is available to you. Add your own, or find a partner in Marketplace."},
+		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
+		{func(c candidate) bool { return c.fits }, "No machine you can use is large enough (" + need + ")."},
+		{func(c candidate) bool { return !c.elsewhere }, "No machine you can use is in the country this job requires."},
+		{func(c candidate) bool { return !c.far }, "No machine you can use is within this job's latency limit."},
+		{func(c candidate) bool { return c.online && !c.paused }, "The machines that fit are offline or paused."},
+		{func(c candidate) bool { return c.priced }, "The machines that are online have no price yet."},
+		{func(c candidate) bool { return c.price }, "The machines that are online cost more than this job's highest price."},
+		{func(c candidate) bool { return !c.missing }, "No machine that fits has the ready-made job types installed."},
+		{func(c candidate) bool { return !c.same }, "Checking the result needs a second machine, and none is available."},
+		{func(c candidate) bool { return !c.holding }, "Waiting up to 2 minutes for a machine on renewable power."},
+		{func(c candidate) bool { return !c.busy }, "All machines that fit are busy. The job starts when one is free."},
+	} {
+		var left []candidate
+		for _, c := range list {
+			if step.ok(c) {
+				left = append(left, c)
+			}
+		}
+		if len(left) == 0 {
+			return step.none
+		}
+		list = left
+	}
+	return "Waiting for a machine to pick it up."
+}

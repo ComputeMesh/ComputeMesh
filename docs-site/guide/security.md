@@ -1,0 +1,28 @@
+# Security
+
+## Isolation levels
+
+| Level | How work is separated | Availability |
+|---|---|---|
+| Isolated | Its own virtual machine, deleted afterwards | Default |
+| Standard | gVisor sandbox | Used only if the customer allows it for that job |
+| Confidential | Encrypted memory, hidden from the machine's owner | **Not available** |
+
+## Controls on a job
+
+- No network access (except agent tasks and CI builds on your own machines)
+- Read-only system, unprivileged user, no extra Linux permissions
+- Limits on processors, memory, processes and time
+- Images pinned by digest
+- A clean environment for each job
+
+## What to understand before sending data
+
+- **The provider can read your data.** Isolation protects the provider's computer from your job, and jobs from each other. It does not hide your data from the machine's owner.
+- No sandbox or virtual machine is free of flaws. Work with companies you trust.
+- Results are checked only if the customer asks: a second run on another machine, compared byte for byte.
+- Do not send highly sensitive or regulated data to another company's machine.
+
+## Accounts
+
+Sign-in uses single sign-on (OpenID Connect). Each company sees only its own jobs and billing.

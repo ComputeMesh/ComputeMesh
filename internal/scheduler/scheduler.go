@@ -1,0 +1,189 @@
+// Package scheduler moves jobs through their lifecycle using leases.
+package scheduler
+
+import (
+	"context"
+	"errors"
+
+	"computemesh/internal/store"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type Scheduler struct {
+	*store.Store
+	// Share lets nodes run other accounts' jobs. Leave off until jobs run in VMs.
+	Share bool
+	// Community lets any machine take other accounts' public jobs, without a partnership.
+	Community bool
+}
+
+// Expire returns jobs with expired leases to pending, or fails them after MaxAttempts.
+func (s Scheduler) Expire(ctx context.Context) error {
+	_, err := s.DB.Exec(ctx, `WITH dead AS (
+		UPDATE leases SET active=false, ended_at=now(), outcome='lost' WHERE active AND expiry < now() RETURNING job_id)
+		UPDATE jobs SET state = CASE WHEN attempts >= $1 THEN 'failed' ELSE 'pending' END
+		WHERE id IN (SELECT job_id FROM dead) AND state IN ('assigned','running')`, store.MaxAttempts)
+	if err != nil {
+		return err
+	}
+	// There is nothing to compare with if the first run never finished.
+	_, err = s.DB.Exec(ctx, `UPDATE jobs c SET state='cancelled' FROM jobs o
+		WHERE c.check_of=o.id AND c.state='pending' AND o.state IN ('failed','cancelled')`)
+	return err
+}
+
+// Claim gives the oldest fitting job to the node. Capacity comes from enrollment.
+func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
+	var l store.Lease
+	if err := s.Expire(ctx); err != nil {
+		return l, err
+	}
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var jobID int64
+		// One job per node at a time.
+		err := tx.QueryRow(ctx, `SELECT j.id FROM jobs j, nodes n
+			WHERE n.id=$1 AND NOT n.removed AND NOT n.paused AND n.blocked='' AND j.state='pending'
+			  AND j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus
+			  AND (j.target_node IS NULL OR j.target_node = n.id)
+			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))
+			  AND (NOT j.network OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  AND (($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id)))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  -- with billing on, a machine without a price takes its owner's jobs only
+			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0)
+			  AND (j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id
+				OR COALESCE(NULLIF(n.price, 0), j.rate) <= COALESCE(j.price_cap, j.rate))
+			  AND NOT EXISTS (SELECT 1 FROM leases WHERE node_id=n.id AND active)
+			  -- a suspended company neither runs jobs nor lends its machines
+			  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.suspended AND (a.id = j.account_id OR a.id = n.account_id))
+			  -- a ready-made job needs its image, if the machine says what it has
+			  AND (j.image NOT LIKE 'mesh.local/%' OR j.image = ANY(n.images) OR (n.images IS NULL AND j.image IN ('mesh.local/tools:v2','mesh.local/gpu:v1')))
+			  AND (j.country = '' OR n.country = j.country OR (j.country = 'EU' AND n.country = ANY('{AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE}'::text[])))
+			  -- a job preferring renewable power leaves other machines alone for a while
+			  AND (NOT j.green OR n.green OR j.created_at < now() - interval '2 minutes')
+			  AND (j.max_latency = 0 OR (j.latency_target = 0 AND n.ping_ms BETWEEN 1 AND j.max_latency)
+				OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency)
+			  -- a check waits for the first run, then goes to a different machine
+			  AND (j.check_of IS NULL OR (EXISTS (SELECT 1 FROM jobs o WHERE o.id=j.check_of AND o.state='succeeded')
+				AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.check_of AND l.node_id=n.id)))
+			ORDER BY j.created_at, j.id
+			FOR UPDATE OF j SKIP LOCKED
+			LIMIT 1`, node, s.Share, s.Community, s.Pricing != nil).Scan(&jobID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return store.ErrNoJob
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO leases (job_id, node_id, expiry, rate)
+			SELECT j.id, n.id, now() + $3::interval, LEAST(COALESCE(NULLIF(n.price, 0), j.rate), COALESCE(j.price_cap, j.rate))
+			FROM jobs j, nodes n WHERE j.id=$1 AND n.id=$2 RETURNING id`,
+			jobID, node, s.TTL.String()).Scan(&l.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='assigned', attempts=attempts+1 WHERE id=$1`, jobID); err != nil {
+			return err
+		}
+		l.Job, err = s.jobIn(ctx, tx, jobID)
+		return err
+	})
+	return l, err
+}
+
+func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint
+		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint)
+	return j, err
+}
+
+// held locks a live lease owned by node and returns its job.
+func held(ctx context.Context, tx pgx.Tx, lease, node int64) (job int64, err error) {
+	// Lock the job first so this cannot deadlock with Cancel.
+	err = tx.QueryRow(ctx, `SELECT j.id FROM jobs j JOIN leases l ON l.job_id=j.id
+		WHERE l.id=$1 AND l.node_id=$2 FOR UPDATE OF j`, lease, node).Scan(&job)
+	if err == nil {
+		err = tx.QueryRow(ctx, `SELECT job_id FROM leases
+			WHERE id=$1 AND active AND expiry > now() FOR UPDATE`, lease).Scan(&job)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = store.ErrLeaseGone
+	}
+	return job, err
+}
+
+// Renew extends a lease and marks the job running.
+func (s Scheduler) Renew(ctx context.Context, lease, node int64) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		job, err := held(ctx, tx, lease, node)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leases SET expiry = now() + $2::interval WHERE id=$1`, lease, s.TTL.String()); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE jobs SET state='running' WHERE id=$1`, job)
+		return err
+	})
+}
+
+type Result struct {
+	Success bool    `json:"success"`
+	Seconds float64 `json:"seconds"`
+	Logs    string  `json:"logs"`
+}
+
+// Complete records the result once. An expired lease is rejected so no job is paid twice.
+func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, outputKey string) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		job, err := held(ctx, tx, lease, node)
+		if err != nil {
+			return err
+		}
+		status := "succeeded"
+		if !r.Success {
+			status, outputKey = "failed", ""
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO usage (lease_id, job_id, seconds, cpu, mem_mb, status)
+			SELECT $1, id, $3, cpu, mem_mb, $4 FROM jobs WHERE id=$2`, lease, job, r.Seconds, status); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leases SET active=false, ended_at=now() WHERE id=$1`, lease); err != nil {
+			return err
+		}
+		if r.Success {
+			if err := s.Settle(ctx, tx, lease, r.Seconds); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE jobs SET logs=$2, output_key=CASE WHEN output_url='' AND output_object='' THEN $3 ELSE '' END, state = CASE
+			WHEN $4 THEN 'succeeded' WHEN attempts >= $5 THEN 'failed' ELSE 'pending' END
+			WHERE id=$1`, job, r.Logs, outputKey, r.Success, store.MaxAttempts)
+		return err
+	})
+}
+
+// Release hands a job back when the owner stops the node. It does not use up an attempt.
+func (s Scheduler) Release(ctx context.Context, lease, node int64) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		job, err := held(ctx, tx, lease, node)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leases SET active=false, ended_at=now(), outcome='released' WHERE id=$1`, lease); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE jobs SET state='pending', attempts=attempts-1 WHERE id=$1`, job)
+		return err
+	})
+}
+
+// LeaseJob returns the job behind a live lease that node holds.
+func (s Scheduler) LeaseJob(ctx context.Context, lease, node int64) (int64, error) {
+	var job int64
+	err := s.DB.QueryRow(ctx, `SELECT job_id FROM leases WHERE id=$1 AND node_id=$2 AND active AND expiry > now()`, lease, node).Scan(&job)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = store.ErrLeaseGone
+	}
+	return job, err
+}

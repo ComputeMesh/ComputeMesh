@@ -1,0 +1,6 @@
+.pf-v5-c-login, body, .login-pf body { background: #111827 !important; }
+#kc-header-wrapper { color: #fff; font-size: 26px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+#kc-header-wrapper::before { content: ""; display: inline-block; width: 22px; height: 22px; margin-right: 12px; border-radius: 6px; background: #1d4ed8; vertical-align: -3px; }
+.pf-v5-c-login__main { border-radius: 14px; overflow: hidden; }
+.pf-v5-c-login__main-header { border-top: 4px solid #1d4ed8 !important; }
+.pf-v5-c-button.pf-m-primary { background: #1d4ed8; border-radius: 8px; }

@@ -1,0 +1,930 @@
+package test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"computemesh/internal/agent"
+	"computemesh/internal/api"
+	"computemesh/internal/blob"
+	"computemesh/internal/runtime"
+	"computemesh/internal/scheduler"
+	"computemesh/internal/store"
+
+	embedded "github.com/fergusstrange/embedded-postgres"
+)
+
+// fake stands in for Docker: it upper-cases the input.
+type fake struct{}
+
+func (fake) Run(_ context.Context, s runtime.Spec) (string, error) {
+	in, err := os.ReadFile(filepath.Join(s.InDir, "input"))
+	if err != nil {
+		return "", err
+	}
+	return "done", os.WriteFile(filepath.Join(s.OutDir, "result"), []byte(strings.ToUpper(string(in))), 0o644)
+}
+func (fake) Stop(context.Context, string) error                   { return nil }
+func (fake) Stats(context.Context, string) (runtime.Stats, error) { return runtime.Stats{}, nil }
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pg := embedded.NewDatabase(embedded.DefaultConfig().Port(54329).RuntimePath(filepath.Join(dir, "pg")))
+	must(t, pg.Start())
+	defer func() { must(t, pg.Stop()) }()
+
+	st, err := store.Open(ctx, "postgres://postgres:postgres@localhost:54329/postgres", time.Minute)
+	must(t, err)
+	defer st.DB.Close()
+	blobs, err := blob.New(filepath.Join(dir, "blobs"))
+	must(t, err)
+	sched := scheduler.Scheduler{Store: st}
+	web := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k"}).Handler())
+	defer web.Close()
+
+	node := func(token string) int64 {
+		id, err := st.Enroll(ctx, store.Node{Owner: "me", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024}, token)
+		must(t, err)
+		return id
+	}
+	job := func() int64 {
+		must(t, blobs.Put("in-test", strings.NewReader("hello")))
+		id, err := st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "amd64", InputKey: "in-test"})
+		must(t, err)
+		return id
+	}
+	state := func(id int64) store.Job {
+		j, err := st.Job(ctx, id)
+		must(t, err)
+		return j
+	}
+
+	t.Run("encrypted agent port", func(t *testing.T) { agentTLS(t, st, blobs, sched, job, state) })
+
+	t.Run("job runs end to end", func(t *testing.T) {
+		const token = "node-token"
+		id := node(fmt.Sprintf("%x", sha256.Sum256([]byte(token)))) // the API stores hashes
+		j := job()
+		a := &agent.Agent{Server: web.URL, ID: id, Token: token, Home: t.TempDir(), Runtime: fake{}, Interval: time.Second}
+		must(t, a.Once(ctx))
+		if s := state(j); s.State != "succeeded" {
+			t.Fatalf("state=%s logs=%s", s.State, s.Logs)
+		}
+		req, _ := http.NewRequest("GET", web.URL+"/v1/jobs/1", nil)
+		req.Header.Set("Authorization", "Bearer k")
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		defer res.Body.Close()
+		var got struct {
+			OutputURL string `json:"output_url"`
+		}
+		must(t, json.NewDecoder(res.Body).Decode(&got))
+		out, err := http.Get(web.URL + got.OutputURL)
+		must(t, err)
+		defer out.Body.Close()
+		buf := make([]byte, 5)
+		_, _ = out.Body.Read(buf)
+		if string(buf) != "HELLO" {
+			t.Fatalf("output %q", buf)
+		}
+	})
+
+	t.Run("lost node: job is retried and stale completion rejected", func(t *testing.T) {
+		a, b, j := node("a"), node("b"), job()
+		old, err := sched.Claim(ctx, a)
+		must(t, err)
+		_, err = st.DB.Exec(ctx, `UPDATE leases SET expiry=now()-interval '1s' WHERE id=$1`, old.ID)
+		must(t, err)
+		fresh, err := sched.Claim(ctx, b)
+		must(t, err)
+		if fresh.Job.ID != j || fresh.Job.Attempts != 2 {
+			t.Fatalf("got %+v", fresh.Job)
+		}
+		err = sched.Complete(ctx, old.ID, a, scheduler.Result{Success: true}, "out-x")
+		if !errors.Is(err, store.ErrLeaseGone) {
+			t.Fatalf("stale completion: %v", err)
+		}
+		must(t, sched.Complete(ctx, fresh.ID, b, scheduler.Result{Success: true}, "out-y"))
+	})
+
+	t.Run("removing a machine stops its running job and its agent", func(t *testing.T) {
+		const token = "removed-token"
+		id := node(fmt.Sprintf("%x", sha256.Sum256([]byte(token))))
+		j := job()
+		started, stopped := make(chan struct{}), make(chan struct{})
+		a := &agent.Agent{Server: web.URL, ID: id, Token: token, Home: t.TempDir(), Runtime: endless{started, stopped}, Interval: 100 * time.Millisecond}
+		result := make(chan error, 1)
+		go func() { result <- a.Run(ctx) }()
+		<-started
+		must(t, st.RemoveNode(ctx, store.User{}, id))
+		select {
+		case err := <-result:
+			if !errors.Is(err, agent.ErrRemoved) {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the agent kept running")
+		}
+		select {
+		case <-stopped:
+		default:
+			t.Fatal("the job kept running")
+		}
+		if s := state(j); s.State != "pending" {
+			t.Fatal(s.State)
+		}
+		must(t, st.Cancel(ctx, j))
+	})
+
+	t.Run("a connected repository gets builds, and its token stays secret", func(t *testing.T) {
+		gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/repos/o/r":
+				fmt.Fprint(w, `{"private":true}`)
+			case strings.HasSuffix(r.URL.Path, "/actions/runs"):
+				fmt.Fprint(w, `{"workflow_runs":[{"id":1}]}`)
+			case strings.HasSuffix(r.URL.Path, "/runs/1/jobs"):
+				fmt.Fprint(w, `{"jobs":[{"id":7,"name":"build","status":"queued","labels":["computemesh"]}]}`)
+			default:
+				fmt.Fprint(w, `{"runner":{"id":5},"encoded_jit_config":"abc"}`)
+			}
+		}))
+		defer gh.Close()
+		srv := &api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Secret: make([]byte, 32), GitHub: gh.URL}
+		app := httptest.NewServer(srv.Handler())
+		defer app.Close()
+		call := func(method, path, body string) (int, string) {
+			req, err := http.NewRequest(method, app.URL+path, strings.NewReader(body))
+			must(t, err)
+			req.Header.Set("Authorization", "Bearer k")
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			defer res.Body.Close()
+			data, err := io.ReadAll(res.Body)
+			must(t, err)
+			return res.StatusCode, string(data)
+		}
+		if status, body := call("POST", "/v1/ci", `{"repo":"https://github.com/o/r","token":"secret-token","cpu":1,"mem_mb":1024,"arch":"amd64"}`); status != 200 {
+			t.Fatal(status, body)
+		}
+		var stored []byte
+		must(t, st.DB.QueryRow(ctx, `SELECT token FROM ci_connections`).Scan(&stored))
+		seen := map[int64]map[int64]bool{}
+		srv.PollCI(ctx, seen)
+		srv.PollCI(ctx, seen)
+		_, list := call("GET", "/v1/ci", "")
+		if strings.Contains(string(stored), "secret-token") || strings.Contains(list, "secret-token") || !strings.Contains(list, `"builds":1`) {
+			t.Fatal(list)
+		}
+		var id int64
+		must(t, st.DB.QueryRow(ctx, `SELECT id FROM jobs WHERE network`).Scan(&id))
+		must(t, st.Cancel(ctx, id))
+		conns, err := st.CIConnections(ctx, store.User{})
+		must(t, err)
+		if status, _ := call("DELETE", fmt.Sprintf("/v1/ci/%d", conns[0].ID), ""); status != 200 {
+			t.Fatal(status)
+		}
+	})
+
+	t.Run("a GitLab project gets builds, and its runner is removed on disconnect", func(t *testing.T) {
+		removed := 0
+		gl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == "DELETE":
+				removed++
+			case r.URL.Path == "/api/v4/user/runners":
+				fmt.Fprint(w, `{"id":3,"token":"glrt-secret"}`)
+			case strings.HasSuffix(r.URL.Path, "/jobs"):
+				fmt.Fprint(w, `[{"id":9,"name":"build","tag_list":["computemesh"]},{"id":10,"tag_list":["other"]}]`)
+			case r.URL.EscapedPath() == "/api/v4/projects/g%2Fsub%2Fp":
+				fmt.Fprint(w, `{"id":1,"visibility":"private"}`)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer gl.Close()
+		srv := &api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Secret: make([]byte, 32), GitLab: gl.URL}
+		app := httptest.NewServer(srv.Handler())
+		defer app.Close()
+		call := func(method, path, body string) (int, string) {
+			req, err := http.NewRequest(method, app.URL+path, strings.NewReader(body))
+			must(t, err)
+			req.Header.Set("Authorization", "Bearer k")
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			defer res.Body.Close()
+			data, err := io.ReadAll(res.Body)
+			must(t, err)
+			return res.StatusCode, string(data)
+		}
+		if status, body := call("POST", "/v1/ci", `{"provider":"gitlab","repo":"https://gitlab.com/g/sub/p","token":"pat","cpu":1,"mem_mb":1024,"arch":"amd64"}`); status != 200 {
+			t.Fatal(status, body)
+		}
+		seen := map[int64]map[int64]bool{}
+		srv.PollCI(ctx, seen)
+		srv.PollCI(ctx, seen)
+		var id int64
+		var n int
+		must(t, st.DB.QueryRow(ctx, `SELECT max(id), count(*) FROM jobs WHERE network AND state='pending'`).Scan(&id, &n))
+		if n != 1 {
+			t.Fatal("jobs: ", n)
+		}
+		_, job := call("GET", fmt.Sprintf("/v1/jobs/%d", id), "")
+		if strings.Contains(job, "glrt-secret") {
+			t.Fatal("the runner token can be read back")
+		}
+		if status, _ := call("POST", fmt.Sprintf("/v1/jobs/%d/rerun", id), ""); status != http.StatusBadRequest {
+			t.Fatal("rerun: ", status)
+		}
+		must(t, st.Cancel(ctx, id))
+		conns, err := st.CIConnections(ctx, store.User{})
+		must(t, err)
+		call("DELETE", fmt.Sprintf("/v1/ci/%d", conns[0].ID), "")
+		if removed != 1 {
+			t.Fatal("runners removed: ", removed)
+		}
+	})
+
+	t.Run("an access key works with jobs and nothing else, until revoked", func(t *testing.T) {
+		call := func(method, path, key, body string) (int, string) {
+			req, err := http.NewRequest(method, web.URL+path, strings.NewReader(body))
+			must(t, err)
+			req.Header.Set("Authorization", "Bearer "+key)
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			defer res.Body.Close()
+			data, err := io.ReadAll(res.Body)
+			must(t, err)
+			return res.StatusCode, string(data)
+		}
+		status, body := call("POST", "/v1/keys", "k", `{"name":"laptop"}`)
+		var made struct {
+			Key string `json:"key"`
+		}
+		must(t, json.Unmarshal([]byte(body), &made))
+		if status != 200 || made.Key == "" {
+			t.Fatal(status, body)
+		}
+		for _, path := range []string{"/v1/jobs", "/v1/nodes", "/v1/capacity"} {
+			if status, _ := call("GET", path, made.Key, ""); status != 200 {
+				t.Fatal(path, status)
+			}
+		}
+		for _, r := range [][2]string{{"POST", "/v1/keys"}, {"POST", "/v1/enroll-tokens"}, {"GET", "/v1/billing"}, {"POST", "/v1/nodes/1/remove"}, {"POST", "/v1/billing/credit"}, {"POST", "/v1/jobs/1/rerun"}} {
+			if status, _ := call(r[0], r[1], made.Key, `{}`); status != http.StatusForbidden {
+				t.Fatal(r, status)
+			}
+		}
+		if status, _ := call("POST", "/v1/jobs", made.Key, `{"network":true}`); status != http.StatusForbidden {
+			t.Fatal("network job: ", status)
+		}
+		keys, err := st.AccessKeys(ctx, store.User{})
+		must(t, err)
+		if status, _ := call("DELETE", fmt.Sprintf("/v1/keys/%d", keys[0].ID), "k", ""); status != 200 {
+			t.Fatal(status)
+		}
+		if status, _ := call("GET", "/v1/jobs", made.Key, ""); status != http.StatusUnauthorized {
+			t.Fatal("revoked key: ", status)
+		}
+	})
+
+	t.Run("a key does only what its role allows", func(t *testing.T) {
+		call := func(method, path, key, body string) (int, string) {
+			req, err := http.NewRequest(method, web.URL+path, strings.NewReader(body))
+			must(t, err)
+			req.Header.Set("Authorization", "Bearer "+key)
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			defer res.Body.Close()
+			data, err := io.ReadAll(res.Body)
+			must(t, err)
+			return res.StatusCode, string(data)
+		}
+		key := func(role string) string {
+			_, body := call("POST", "/v1/keys", "k", `{"name":"x","role":"`+role+`"}`)
+			var made struct {
+				Key string `json:"key"`
+			}
+			must(t, json.Unmarshal([]byte(body), &made))
+			return made.Key
+		}
+		m := node("roles")
+		price := fmt.Sprintf("/v1/nodes/%d/price", m)
+		viewer, manager := key("viewer"), key("manager")
+		for _, c := range []struct {
+			method, path, key string
+			want              int
+		}{
+			{"GET", "/v1/billing", viewer, 200}, {"POST", "/v1/jobs", viewer, 403}, {"POST", price, viewer, 403},
+			{"POST", price, manager, 200}, {"GET", "/v1/billing", manager, 200},
+			{"POST", "/v1/enroll-tokens", manager, 403}, {"POST", "/v1/keys", manager, 403},
+			{"POST", fmt.Sprintf("/v1/nodes/%d/remove", m), manager, 403}, {"POST", "/v1/market/incoming", manager, 403},
+		} {
+			if got, _ := call(c.method, c.path, c.key, `{"price":1000}`); got != c.want {
+				t.Fatalf("%s %s: %d, want %d", c.method, c.path, got, c.want)
+			}
+		}
+		if _, me := call("GET", "/v1/me", viewer, ""); !strings.Contains(me, `"key_role":"viewer"`) {
+			t.Fatal(me)
+		}
+		member := store.User{ID: new(int64), Company: true, Provider: true}
+		if err := st.CreateAccessKey(ctx, member, "x", "manager", "h"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("a member made a manager key: %v", err)
+		}
+	})
+
+	t.Run("no job for a removed machine", func(t *testing.T) {
+		m := node("gone")
+		must(t, st.RemoveNode(ctx, store.User{}, m))
+		_, err := st.CreateJob(ctx, store.Job{Image: "x", Target: m, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 1})
+		if !errors.Is(err, store.ErrGone) {
+			t.Fatal(err)
+		}
+		// A pending job says why.
+		waiting := node("waiting")
+		id, err := st.CreateJob(ctx, store.Job{Image: "x", Target: waiting, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 60})
+		must(t, err)
+		for _, step := range []struct{ change, want string }{
+			{"UPDATE nodes SET last_heartbeat=NULL WHERE id=$1", "is offline"},
+			{"UPDATE nodes SET last_heartbeat=now(), paused=true WHERE id=$1", "is paused"},
+			{"UPDATE nodes SET paused=false, mem_mb=0 WHERE id=$1", "too small"},
+			{"UPDATE nodes SET removed=true WHERE id=$1", "was removed"},
+		} {
+			_, err := st.DB.Exec(ctx, step.change, waiting)
+			must(t, err)
+			why, err := sched.Waiting(ctx, []int64{id})
+			must(t, err)
+			if !strings.Contains(why[id], step.want) {
+				t.Fatalf("want %q, got %q", step.want, why[id])
+			}
+		}
+		must(t, st.Cancel(ctx, id))
+	})
+
+	t.Run("jobs come in pages, filtered and counted", func(t *testing.T) {
+		owner := int64(0)
+		must(t, st.DB.QueryRow(ctx, `INSERT INTO accounts (name, key_hash) VALUES ('pager', 'pager') RETURNING id`).Scan(&owner))
+		u := store.User{ID: &owner}
+		for _, name := range []string{"report-1", "report-2", "report-3", "100%_done"} {
+			_, err := st.CreateJob(ctx, store.Job{Name: name, Image: "x", AccountID: &owner, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 60})
+			must(t, err)
+		}
+		list, counts, err := st.Jobs(ctx, u, store.JobFilter{Query: "REPORT", Limit: 2, Offset: 2})
+		must(t, err)
+		if len(list) != 1 || list[0].Name != "report-1" || counts["pending"] != 3 {
+			t.Fatal(list, counts)
+		}
+		// The search text is not a pattern.
+		list, _, err = st.Jobs(ctx, u, store.JobFilter{Query: "%_", State: "pending", Limit: 10})
+		must(t, err)
+		if len(list) != 1 {
+			t.Fatal(list)
+		}
+		for _, j := range list {
+			must(t, st.Cancel(ctx, j.ID))
+		}
+		all, _, err := st.Jobs(ctx, u, store.JobFilter{State: "pending", Limit: 10})
+		must(t, err)
+		for _, j := range all {
+			must(t, st.Cancel(ctx, j.ID))
+		}
+	})
+
+	t.Run("a networked job's keys are erased when it ends", func(t *testing.T) {
+		id, err := st.CreateJob(ctx, store.Job{Image: "x", Network: true, Env: []string{"API_KEY=secret"}, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 60})
+		must(t, err)
+		j, err := st.Job(ctx, id)
+		must(t, err)
+		if len(j.Env) != 1 {
+			t.Fatal(j.Env)
+		}
+		must(t, st.Cancel(ctx, id))
+		j, err = st.Job(ctx, id)
+		must(t, err)
+		if len(j.Env) != 0 {
+			t.Fatal("kept", j.Env)
+		}
+	})
+
+	t.Run("a cluster goes only to a machine that offers it", func(t *testing.T) {
+		m := node("cluster-host")
+		var owner int64
+		must(t, st.DB.QueryRow(ctx, `INSERT INTO accounts (name, key_hash) VALUES ('renter', 'renter') RETURNING id`).Scan(&owner))
+		_, err := st.DB.Exec(ctx, `UPDATE nodes SET isolated=true, account_id=NULL WHERE id=$1`, m)
+		must(t, err)
+		id, err := st.CreateJob(ctx, store.Job{Image: "kubernetes", Cluster: true, AccountID: &owner, Target: m, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 3600})
+		must(t, err)
+		open := scheduler.Scheduler{Store: st, Share: true, Community: true}
+		_, err = st.DB.Exec(ctx, `UPDATE jobs SET public=true WHERE id=$1`, id)
+		must(t, err)
+		if _, err := open.Claim(ctx, m); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("claimed without the owner offering clusters:", err)
+		}
+		must(t, st.SetClusters(ctx, store.User{}, m, true))
+		lease, err := open.Claim(ctx, m)
+		must(t, err)
+		if !lease.Job.Cluster {
+			t.Fatal("not marked as a cluster")
+		}
+		if err := st.SetKubeconfig(ctx, lease.ID, m+1, []byte("x")); !errors.Is(err, store.ErrLeaseGone) {
+			t.Fatal("another machine set the kubeconfig:", err)
+		}
+		must(t, st.SetKubeconfig(ctx, lease.ID, m, []byte("x")))
+		must(t, open.Renew(ctx, lease.ID, m))
+		if _, err := st.Kubeconfig(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		// A job with no account is not a stranger's to read.
+		if err := st.Owns(ctx, store.User{ID: &owner}, 1); err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		must(t, st.Cancel(ctx, id))
+		var left bool
+		must(t, st.DB.QueryRow(ctx, `SELECT kubeconfig IS NOT NULL FROM jobs WHERE id=$1`, id).Scan(&left))
+		if left {
+			t.Fatal("kubeconfig kept after release")
+		}
+	})
+
+	t.Run("fails after three attempts", func(t *testing.T) {
+		n, j := node("c"), job()
+		for range 3 {
+			l, err := sched.Claim(ctx, n)
+			must(t, err)
+			must(t, sched.Complete(ctx, l.ID, n, scheduler.Result{}, ""))
+		}
+		if s := state(j); s.State != "failed" {
+			t.Fatal(s.State)
+		}
+	})
+
+	t.Run("release keeps the attempt, cancel drops the lease", func(t *testing.T) {
+		n, j := node("d"), job()
+		l, err := sched.Claim(ctx, n)
+		must(t, err)
+		must(t, sched.Release(ctx, l.ID, n))
+		if s := state(j); s.State != "pending" || s.Attempts != 0 {
+			t.Fatalf("%+v", s)
+		}
+		l, err = sched.Claim(ctx, n)
+		must(t, err)
+		must(t, st.Cancel(ctx, j))
+		if err := sched.Renew(ctx, l.ID, n); !errors.Is(err, store.ErrLeaseGone) {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("GPU jobs go only to GPU nodes", func(t *testing.T) {
+		add := func(gpus int, token string) int64 {
+			id, err := st.Enroll(ctx, store.Node{Owner: "g", Arch: "riscv64", CPU: 2, MemMB: 1024, DiskMB: 1024, GPUs: gpus}, token)
+			must(t, err)
+			return id
+		}
+		plain, gpu := add(0, "plain"), add(1, "gpu")
+		_, err := st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "riscv64", InputKey: "in-test", GPUs: 1})
+		must(t, err)
+		if _, err := sched.Claim(ctx, plain); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("node without a GPU got the job:", err)
+		}
+		l, err := sched.Claim(ctx, gpu)
+		must(t, err)
+		if l.Job.GPUs != 1 {
+			t.Fatal(l.Job.GPUs)
+		}
+	})
+
+	t.Run("a chosen machine is the only one that gets the job", func(t *testing.T) {
+		add := func(token string) int64 {
+			id, err := st.Enroll(ctx, store.Node{Owner: "p", Arch: "mips", CPU: 2, MemMB: 1024, DiskMB: 1024}, token)
+			must(t, err)
+			return id
+		}
+		other, chosen := add("other"), add("chosen")
+		_, err := st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "mips", InputKey: "in-test", Target: chosen})
+		must(t, err)
+		if _, err := sched.Claim(ctx, other); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("wrong machine got the job:", err)
+		}
+		_, err = sched.Claim(ctx, chosen)
+		must(t, err)
+	})
+
+	t.Run("accounts are isolated", func(t *testing.T) {
+		call := func(key, method, path, body string, out any) int {
+			req, _ := http.NewRequest(method, web.URL+path, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+key)
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			defer res.Body.Close()
+			if out != nil {
+				must(t, json.NewDecoder(res.Body).Decode(out))
+			}
+			return res.StatusCode
+		}
+		var ann, bob struct{ Key string }
+		call("k", "POST", "/v1/accounts", `{"name":"ann"}`, &ann)
+		call("k", "POST", "/v1/accounts", `{"name":"bob"}`, &bob)
+		if code := call(ann.Key, "POST", "/v1/accounts", `{"name":"x"}`, nil); code != 403 {
+			t.Fatal("user could invite:", code)
+		}
+		var made struct{ ID int64 }
+		call(ann.Key, "POST", "/v1/jobs", `{"image":"sha256:`+strings.Repeat("a", 64)+`","cpu":1,"mem_mb":64,"disk_mb":1,"timeout_s":9,"arch":"amd64"}`, &made)
+		for _, path := range []string{"", "/logs"} {
+			if code := call(bob.Key, "GET", fmt.Sprintf("/v1/jobs/%d%s", made.ID, path), "", nil); code != 404 {
+				t.Fatal("bob read ann's job:", code)
+			}
+		}
+		if code := call(bob.Key, "POST", fmt.Sprintf("/v1/jobs/%d/cancel", made.ID), "", nil); code != 404 {
+			t.Fatal("bob cancelled ann's job:", code)
+		}
+		var jobs []store.JobSummary
+		call(bob.Key, "GET", "/v1/jobs", "", &jobs)
+		if len(jobs) != 0 {
+			t.Fatal("bob lists", jobs)
+		}
+
+		// Each enrollment token works once and ties the node to its owner.
+		join := func(key string) int64 {
+			var tok struct{ Token string }
+			call(key, "POST", "/v1/enroll-tokens", "", &tok)
+			body := `{"token":"` + tok.Token + `","owner":"pc","arch":"amd64","cpu":2,"mem_mb":1024,"disk_mb":1024}`
+			var n struct{ ID int64 }
+			if code := call("", "POST", "/v1/nodes/enroll", body, &n); code != 200 {
+				t.Fatal("enroll:", code)
+			}
+			if code := call("", "POST", "/v1/nodes/enroll", body, nil); code != 401 {
+				t.Fatal("token reused:", code)
+			}
+			return n.ID
+		}
+		bobNode, annNode := join(bob.Key), join(ann.Key)
+		if _, err := sched.Claim(ctx, bobNode); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("bob's machine got ann's job:", err)
+		}
+		l, err := sched.Claim(ctx, annNode)
+		must(t, err)
+		if l.Job.ID != made.ID {
+			t.Fatal("wrong job", l.Job.ID)
+		}
+	})
+
+	t.Run("split, check and own storage", func(t *testing.T) { features(t, st, blobs, sched) })
+	t.Run("day to day", func(t *testing.T) { operations(t, st, blobs, sched) })
+	t.Run("model endpoint", func(t *testing.T) { endpoints(t, st, blobs, sched) })
+	t.Run("companies", func(t *testing.T) { companies(t, st, blobs, sched) })
+}
+
+func TestSchedule(t *testing.T) {
+	if !agent.InSchedule("22-7", 23) || agent.InSchedule("22-7", 12) || agent.InSchedule("junk", 1) {
+		t.Fatal("schedule")
+	}
+}
+
+func TestBilling(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pg := embedded.NewDatabase(embedded.DefaultConfig().Port(54391).RuntimePath(filepath.Join(dir, "pg")))
+	must(t, pg.Start())
+	defer func() { must(t, pg.Stop()) }()
+	st, err := store.Open(ctx, "postgres://postgres:postgres@localhost:54391/postgres", time.Minute)
+	must(t, err)
+	defer st.DB.Close()
+	st.Pricing = &store.Pricing{FeePercent: 20}
+	sched := scheduler.Scheduler{Store: st, Share: true, Community: true}
+
+	buyer, err := st.SSOAccount(ctx, "company:acme", "acme")
+	must(t, err)
+	seller, err := st.SSOAccount(ctx, "user:peter", "peter")
+	must(t, err)
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller}, "enroll"))
+	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "p", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "node")
+	must(t, err)
+
+	// 3_600_000 an hour is 1000 millionths a second.
+	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 3_600_000))
+	job := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 100, Arch: "amd64", InputKey: "in", AccountID: &buyer, MaxPrice: 3_600_000}
+	create := func() (int64, error) { return st.CreateJob(ctx, job) }
+	if _, err := create(); !errors.Is(err, store.ErrFunds) {
+		t.Fatalf("no credit: %v", err)
+	}
+	const limit = 100_000 // the most one job can cost
+	must(t, st.Credit(ctx, buyer, limit))
+	_, err = create()
+	must(t, err)
+	if _, err := create(); !errors.Is(err, store.ErrFunds) {
+		t.Fatalf("credit already reserved: %v", err)
+	}
+
+	// Without a partnership, another owner's machine gets nothing.
+	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("machine without a partnership got a job: %v", err)
+	}
+	// An accepted request, as the marketplace records it.
+	share := func() {
+		_, err := st.DB.Exec(ctx, `INSERT INTO partners (owner, company, accepted) SELECT account_id, 'acme', true FROM nodes WHERE id=$1`, node)
+		must(t, err)
+	}
+	share()
+	l, err := sched.Claim(ctx, node)
+	must(t, err)
+	time.Sleep(1100 * time.Millisecond)
+	// The agent claims far more time than passed.
+	must(t, sched.Complete(ctx, l.ID, node, scheduler.Result{Success: true, Seconds: 90}, "out"))
+	if err := sched.Complete(ctx, l.ID, node, scheduler.Result{Success: true, Seconds: 90}, "out"); !errors.Is(err, store.ErrLeaseGone) {
+		t.Fatalf("second completion: %v", err)
+	}
+	b, err := st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
+	must(t, err)
+	p, err := st.Billing(ctx, store.User{ID: &seller}, 100, 0)
+	must(t, err)
+	all, err := st.Billing(ctx, store.User{}, 100, 0)
+	must(t, err)
+	cost := b.Spent
+	if cost != 60_000 || b.Balance != limit-cost || b.Reserved != 0 {
+		t.Fatalf("buyer %+v", b)
+	}
+	if p.Earned != cost-cost*20/100 || p.Balance != p.Earned || all.Balance != cost-p.Earned {
+		t.Fatalf("cost=%d seller=%d fee=%d", cost, p.Earned, all.Balance)
+	}
+
+	days, err := st.Stats(ctx, store.User{ID: &buyer}, "UTC")
+	must(t, err)
+	mine, err := st.Stats(ctx, store.User{ID: &seller}, "UTC")
+	must(t, err)
+	today, theirs := days[len(days)-1], mine[len(mine)-1]
+	if len(days) != 14 || today.Succeeded != 1 || today.Spent != cost || today.Earned != 0 || today.Busy != 0 ||
+		theirs.Succeeded != 0 || theirs.Spent != 0 || theirs.Earned != p.Earned || theirs.Busy < 1 {
+		t.Fatalf("buyer %+v seller %+v", today, theirs)
+	}
+
+	must(t, st.Heartbeat(ctx, node, false, nil, 0))
+	offered, err := st.Offers(ctx, store.User{ID: &buyer})
+	must(t, err)
+	own, err := st.Offers(ctx, store.User{ID: &seller})
+	must(t, err)
+	if len(offered) != 1 || offered[0].CPU != 2 || len(own) != 0 {
+		t.Fatalf("offers: buyer %v seller %v", offered, own)
+	}
+
+	// The operator may stop a machine, but not set its terms or who may use it.
+	for what, err := range map[string]error{
+		"price":   st.SetPrice(ctx, store.User{}, node, 1),
+		"privacy": st.SetPrivate(ctx, store.User{}, node, true),
+		"partner": st.RemovePartner(ctx, store.User{}, node, "acme"),
+	} {
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("the operator changed a company's %s: %v", what, err)
+		}
+	}
+	must(t, st.BlockNode(ctx, node, "misbehaving"))
+	if list, err := st.Offers(ctx, store.User{ID: &buyer}); err != nil || len(list) != 0 {
+		t.Fatalf("a blocked machine is offered: %v %v", list, err)
+	}
+	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("a blocked machine took a job: %v", err)
+	}
+	must(t, st.BlockNode(ctx, node, ""))
+
+	// Only the owner can make the machine private, and then others cannot use it.
+	if err := st.SetPrivate(ctx, store.User{ID: &buyer}, node, true); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("someone else changed the machine: %v", err)
+	}
+	must(t, st.SetPrivate(ctx, store.User{ID: &seller}, node, true))
+	hidden, err := st.Offers(ctx, store.User{ID: &buyer})
+	must(t, err)
+	must(t, st.Credit(ctx, buyer, 100_000)) // every job holds at least one minute
+	job.TimeoutS = 10
+	waiting, err := create()
+	must(t, err)
+	if _, err := sched.Claim(ctx, node); len(hidden) != 0 || !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("private machine was used: %v %v", hidden, err)
+	}
+	must(t, st.Cancel(ctx, waiting))
+	must(t, st.SetPrivate(ctx, store.User{ID: &seller}, node, false))
+
+	// The owner ends the partnership; with community on, public data still goes.
+	must(t, st.RemovePartner(ctx, store.User{ID: &seller}, node, "acme"))
+	job.Public, job.TimeoutS = true, 10
+	open, err := create()
+	must(t, err)
+	got, err := sched.Claim(ctx, node)
+	must(t, err)
+	if got.Job.ID != open {
+		t.Fatalf("claimed job %d, want %d", got.Job.ID, open)
+	}
+	must(t, st.Cancel(ctx, open))
+	// With community off, public data needs a partnership too.
+	closed, err := create()
+	must(t, err)
+	off := scheduler.Scheduler{Store: st, Share: true}
+	if _, err := off.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("community is off: %v", err)
+	}
+	must(t, st.Cancel(ctx, closed))
+
+	// A machine without a price takes no one else's job.
+	share()
+	job.Public = false
+	unpriced, err := create()
+	must(t, err)
+	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 0))
+	must(t, st.Heartbeat(ctx, node, false, nil, 0))
+	if list, err := st.Offers(ctx, store.User{ID: &buyer}); err != nil || len(list) != 0 {
+		t.Fatalf("an unpriced machine is offered: %v %v", list, err)
+	}
+	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("an unpriced machine took a job: %v", err)
+	}
+	why, err := sched.Waiting(ctx, []int64{unpriced})
+	must(t, err)
+	if !strings.Contains(why[unpriced], "no price") {
+		t.Fatal(why)
+	}
+	job.Target = node
+	if _, err := create(); !errors.Is(err, store.ErrNoPrice) {
+		t.Fatalf("deployed to an unpriced machine: %v", err)
+	}
+	job.Target = 0
+	must(t, st.Cancel(ctx, unpriced))
+	must(t, st.RemovePartner(ctx, store.User{ID: &seller}, node, "acme"))
+
+	// A provider's own price applies to later jobs, up to the customer's maximum.
+	must(t, st.Credit(ctx, buyer, 1_000_000))
+	b, err = st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
+	must(t, err)
+	share()
+	if err := st.SetPrice(ctx, store.User{ID: &buyer}, node, 1); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("someone else set the price: %v", err)
+	}
+	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 7_200_000))
+	job.Public, job.TimeoutS, job.MaxPrice = false, 10, 3_600_000
+	cheap, err := create()
+	must(t, err)
+	if _, err := off.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("a job ran above its highest price: %v", err)
+	}
+	must(t, st.Cancel(ctx, cheap))
+	job.Target = node
+	if _, err := create(); !errors.Is(err, store.ErrPrice) {
+		t.Fatalf("too expensive: %v", err)
+	}
+	job.Target, job.MaxPrice = 0, 0
+	_, err = create()
+	must(t, err)
+	l, err = off.Claim(ctx, node)
+	must(t, err)
+	// Raising the price afterwards does not change what this job pays.
+	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 36_000_000))
+	must(t, off.Complete(ctx, l.ID, node, scheduler.Result{Success: true, Seconds: 1}, "out"))
+	paid, err := st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
+	must(t, err)
+	if b.Balance-paid.Balance != 120_000 {
+		t.Fatalf("charged %d, want one minute at 7.20 an hour", b.Balance-paid.Balance)
+	}
+	b = paid
+	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 3_600_000))
+	job.Public = true
+
+	// A failed attempt is free.
+	job.TimeoutS = 10
+	_, err = create()
+	must(t, err)
+	l, err = sched.Claim(ctx, node)
+	must(t, err)
+	must(t, sched.Complete(ctx, l.ID, node, scheduler.Result{Seconds: 5}, "out"))
+	after, err := st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
+	must(t, err)
+	if after.Balance != b.Balance {
+		t.Fatalf("failed attempt was charged: %d", b.Balance-after.Balance)
+	}
+}
+
+func TestMarketplace(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pg := embedded.NewDatabase(embedded.DefaultConfig().Port(54392).RuntimePath(filepath.Join(dir, "pg")))
+	must(t, pg.Start())
+	defer func() { must(t, pg.Stop()) }()
+	st, err := store.Open(ctx, "postgres://postgres:postgres@localhost:54392/postgres", time.Minute)
+	must(t, err)
+	defer st.DB.Close()
+	sched := scheduler.Scheduler{Store: st, Share: true}
+
+	a, err := st.SSOAccount(ctx, "company:a", "a")
+	must(t, err)
+	b, err := st.SSOAccount(ctx, "company:b", "b")
+	must(t, err)
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll"))
+	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
+	must(t, err)
+	must(t, st.Heartbeat(ctx, node, false, nil, 0))
+	buyer := store.User{ID: &a, Account: "a", Company: true}
+	// A company's new machine works as soon as it connects.
+	must(t, st.SetListing(ctx, b, "new", true))
+	must(t, st.Approve(ctx, b, true))
+	_, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "amd64", InputKey: "in", AccountID: &b})
+	must(t, err)
+	own, err := sched.Claim(ctx, node)
+	must(t, err)
+	must(t, sched.Complete(ctx, own.ID, node, scheduler.Result{Success: true}, "out"))
+	seen := func() []store.Company {
+		m, err := st.Market(ctx, buyer)
+		must(t, err)
+		return m.Companies
+	}
+
+	must(t, st.SetListing(ctx, b, "spare servers", true))
+	if err := st.RequestPartner(ctx, b, "a"); !errors.Is(err, store.ErrNotFound) || len(seen()) != 0 {
+		t.Fatalf("unapproved company was reachable: %v %v", err, seen())
+	}
+	must(t, st.Approve(ctx, b, true))
+	if c := seen(); len(c) != 1 || c[0].CPU != 4 || c[0].Online != 1 || c[0].Status != "" {
+		t.Fatalf("listing: %+v", c)
+	}
+	_, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "amd64", InputKey: "in", AccountID: &a})
+	must(t, err)
+	must(t, st.RequestPartner(ctx, b, "a"))
+	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) || seen()[0].Status != "requested" {
+		t.Fatalf("a request alone shared the machine: %v", err)
+	}
+	must(t, st.AcceptPartner(ctx, b, "a"))
+	_, err = sched.Claim(ctx, node)
+	must(t, err)
+	// Changing the description hides the company until it is approved again.
+	must(t, st.SetListing(ctx, b, "something else", true))
+	must(t, st.EndPartner(ctx, b, "a"))
+	if len(seen()) != 0 {
+		t.Fatalf("still listed: %+v", seen())
+	}
+	// A gVisor machine takes a partner's job only when that job allows Standard.
+	must(t, st.Approve(ctx, b, true))
+	must(t, st.RequestPartner(ctx, b, "a"))
+	must(t, st.AcceptPartner(ctx, b, "a"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2"))
+	soft, err := st.Redeem(ctx, "enroll2", store.Node{Owner: "b2", Arch: "arm64", CPU: 2, MemMB: 1024, DiskMB: 1024, Sandboxed: true}, "node2")
+	must(t, err)
+	must(t, st.Heartbeat(ctx, soft, false, nil, 0))
+	job := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "arm64", InputKey: "in", AccountID: &a}
+	_, err = st.CreateJob(ctx, job)
+	must(t, err)
+	if _, err := sched.Claim(ctx, soft); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("a job that requires a VM ran under gVisor: %v", err)
+	}
+	job.AllowStandard = true
+	allowed, err := st.CreateJob(ctx, job)
+	must(t, err)
+	if l, err := sched.Claim(ctx, soft); err != nil || l.Job.ID != allowed {
+		t.Fatalf("Standard job: %v %d", err, l.Job.ID)
+	}
+	if o, err := st.Offers(ctx, buyer); err != nil || len(o) != 2 || o[0].Standard || !o[1].Standard || o[1].ID != soft || o[1].Company != "b" {
+		t.Fatalf("offers: %v %+v", err, o)
+	}
+	// A job with network access never runs on a partner's machine.
+	net := job
+	net.Network, net.AllowStandard = true, true
+	builds, err := st.CreateJob(ctx, net)
+	must(t, err)
+	if _, err := sched.Claim(ctx, soft); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("network job ran on a partner: %v", err)
+	}
+	must(t, st.Cancel(ctx, builds))
+	// A removed machine is cut off.
+	admin := store.User{ID: &b, Company: true, CompanyAdmin: true}
+	must(t, st.RemoveNode(ctx, admin, node))
+	if _, err := st.NodeByToken(ctx, "node"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("removed machine can still sign in: %v", err)
+	}
+}
+
+// endless is a job that runs until it is killed.
+type endless struct{ started, stopped chan struct{} }
+
+func (e endless) Run(ctx context.Context, _ runtime.Spec) (string, error) {
+	close(e.started)
+	<-ctx.Done()
+	close(e.stopped)
+	return "", ctx.Err()
+}
+func (endless) Stop(context.Context, string) error { return nil }
+func (endless) Stats(context.Context, string) (runtime.Stats, error) {
+	return runtime.Stats{}, nil
+}

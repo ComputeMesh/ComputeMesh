@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ComputeMesh</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" hidden>
+  <nav class="top">
+    <div class="brand"><span class="logo"></span>ComputeMesh</div>
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
+    <a id="docsLink" href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a>
+    <button type="button" class="signin" hidden>Sign in</button>
+  </nav>
+
+  <header class="hero">
+    <p id="loginError" class="error" role="alert"></p>
+    <h1>Run your AI workloads on trusted partner hardware</h1>
+    <p>Add capacity without buying servers. Use compute from companies you approve, at a price you both agree.</p>
+    <div class="cta"><button type="button" class="signin" hidden>Get started</button><button type="button" id="register" class="linkish" hidden>Register your company</button><a href="#how">See how it works</a></div>
+  </header>
+
+  <section id="features">
+    <div class="grid">
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7a3 3 0 100 6 3 3 0 000-6zM16 11a3 3 0 100 6 3 3 0 000-6zM10.5 11l3 2"/></svg><h3>More capacity from partners</h3><p>Run jobs on a company you have both agreed to work with, each isolated in a virtual machine, or a gVisor sandbox if you allow it.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>AI batch jobs</h3><p>Create embeddings, classify text and read documents. Add your file and collect the result.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg><h3>Pay for time used</h3><p>Billed per second, at least one minute. Failed jobs and work on your own machines are free.</p></article>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="flow">
+      <li><strong>Connect.</strong> A provider adds a machine with one command.</li>
+      <li><strong>Agree.</strong> The two companies accept the terms and become partners.</li>
+      <li><strong>Run.</strong> Choose a task, add your file and download the result.</li>
+    </ol>
+    <p class="note">Early preview: not yet a hosted service, and online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine.</p>
+  </section>
+
+  <footer>
+    <details id="keyBox" hidden><summary>Sign in with an API key</summary>
+      <form id="keyForm">
+        <input id="key" type="password" autocomplete="current-password" required aria-label="API key">
+        <button class="ghost">Use key</button>
+      </form>
+    </details>
+  </footer>
+</div>
+
+<div id="app" hidden>
+  <aside>
+    <div class="brand"><span class="logo"></span>ComputeMesh</div>
+    <nav>
+      <a href="#/overview" data-page="overview">Overview</a>
+      <div class="navgroup"><p>Compute</p>
+      <a href="#/jobs" data-page="jobs">Jobs <span id="nJobs" class="count"></span></a>
+      <a href="#/hardware" data-page="hardware">Hardware <span id="nNodes" class="count"></span></a>
+      <a href="#/market" data-page="market">Marketplace</a>
+      <a href="#/storage" data-page="storage">Storage</a>
+      </div>
+      <div class="navgroup"><p>Connect</p>
+      <a href="#/ci" data-page="ci">CI/CD</a>
+      <a href="#/ai" data-page="ai">AI assistants</a>
+      </div>
+      <div class="navgroup"><p>Manage</p>
+      <a href="#/billing" data-page="billing">Billing</a>
+      <a href="#/team" data-page="team">Team</a>
+      <a href="#/admin" data-page="admin">Administration</a>
+      </div>
+    </nav>
+    <button type="button" id="profile" class="profile" aria-haspopup="menu">
+      <span class="avatar" id="initials"></span>
+      <span class="id"><strong id="who"></strong><small id="whoSub"></small></span>
+    </button>
+  </aside>
+
+  <main>
+    <p id="banner" class="error" role="alert"></p>
+
+    <section id="page-overview" hidden>
+      <div class="head pageHead">
+        <div><p class="eyebrow" id="ovOrg"></p><h1>Overview</h1><p class="muted" id="ovSub"></p></div>
+        <div class="toolbar-actions">
+          <a class="btn ghost" href="#/market" id="ovMarket">Browse marketplace</a>
+          <button type="button" class="ghost" id="ovAdd">Add hardware</button>
+          <button data-deploy>Deploy job</button>
+        </div>
+      </div>
+      <a class="notice" id="ovNotice" href="#/market" hidden></a>
+      <div class="kpis" id="kpis"></div>
+      <div id="charts" class="charts"></div>
+      <div class="split">
+        <div class="card" id="recentCard">
+          <div class="head"><h2>Recent jobs</h2><a href="#/jobs">View all</a></div>
+          <div class="scroll"><table>
+            <thead><tr><th>Name</th><th>Status</th><th>Machine</th><th>Submitted</th><th></th></tr></thead>
+            <tbody id="recent"></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="head"><h2 id="capTitle"></h2><a id="capLink"></a></div>
+          <ul class="capacity" id="capacityList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-jobs" hidden>
+      <div class="head pageHead"><div><h1>Jobs</h1><p class="muted">Every job you have run, with its status, machine and result.</p></div><button data-deploy>Deploy job</button></div>
+      <div class="card">
+        <div id="tabs" class="tabs"></div>
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Search by name, ID or machine" aria-label="Search jobs">
+          <div class="bulk">
+            <span id="selected" class="muted"></span>
+            <button id="bulkRun" class="ghost" disabled>Run again</button>
+            <button id="bulkCancel" class="ghost danger" disabled>Cancel</button>
+          </div>
+        </div>
+        <div class="scroll"><table>
+          <thead><tr><th class="check"><input id="all" type="checkbox" aria-label="Select all"></th><th>Status</th><th>Name</th><th>Machine</th><th>Duration</th><th>Submitted</th><th class="right">Actions</th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table></div>
+        <div class="pager" id="jobPager" hidden></div>
+      </div>
+    </section>
+
+    <section id="page-job" hidden>
+      <p class="crumbs"><a href="#/jobs">Jobs</a> / <span id="dCrumb"></span></p>
+      <div class="head">
+        <div class="title"><h1 id="dTitle"></h1><span id="dState" class="badge"></span></div>
+        <div id="dActions" class="toolbar-actions"></div>
+      </div>
+      <p id="dWaiting" class="waiting-note" hidden></p>
+      <p id="dNotes" class="muted" hidden></p>
+      <div class="card">
+        <div id="dTabs" class="tabs"></div>
+        <div id="tab-summary"><div id="dRanOn" hidden><h3>Ran on</h3><dl id="dNodeFacts"></dl></div><dl id="dFacts"></dl><h3>Command</h3><pre id="dCommand"></pre><div id="dLatency" hidden></div></div>
+        <div id="tab-logs" hidden><pre id="dLogs" class="console"></pre></div>
+        <div id="tab-yaml" hidden><button id="copyYaml" class="ghost">Copy</button><pre id="dYaml"></pre></div>
+        <div id="tab-attempts" hidden><div class="scroll"><table>
+          <thead><tr><th>Machine</th><th>Outcome</th><th>Started</th><th>Duration</th></tr></thead>
+          <tbody id="dHistory"></tbody>
+        </table></div></div>
+      </div>
+    </section>
+
+    <section id="page-market" hidden>
+      <div class="head pageHead"><div><h1>Marketplace</h1><p class="muted">Use capacity from companies you trust, and offer your own.</p></div></div>
+      <div class="card flush" id="reviewCard" hidden>
+        <div class="cardbar"><h2>Listings</h2></div>
+        <div class="scroll"><table class="people">
+          <thead><tr><th>Company</th><th>Description</th><th>State</th><th class="right">Actions</th></tr></thead>
+          <tbody id="mReviews"></tbody>
+        </table></div>
+      </div>
+      <div class="kpis" id="mKpis"></div>
+      <nav class="tabs" id="mTabs"></nav>
+      <div id="directoryCard">
+        <form class="toolrow card" id="companyFilters">
+          <input class="grow" name="q" type="search" placeholder="Search companies by name or description" aria-label="Search companies">
+          <select name="level" aria-label="Isolation"><option value="">Any isolation</option><option value="vm">Isolated (VM)</option><option value="standard">Standard (gVisor)</option></select>
+          <select name="status" aria-label="Partnership"><option value="">All companies</option><option value="partner">Partners</option><option value="requested">Requested</option><option value="none">Not yet requested</option></select>
+          <label class="check"><input type="checkbox" name="online"> Online now</label>
+          <button type="reset" class="ghost">Clear</button>
+        </form>
+        <div class="companies" id="mCompanies"></div>
+        <div class="pager" id="companyPager" hidden></div>
+      </div>
+      <div id="mAvailableCard" hidden>
+        <form class="toolrow card machineBar" id="machineFilters">
+          <input class="grow" name="q" type="search" placeholder="Search machines or companies" aria-label="Search machines">
+          <select name="company" id="fCompany" aria-label="Company"><option value="">Any company</option></select>
+          <select name="where" aria-label="Location"><option value="">Anywhere</option></select>
+          <select name="within" aria-label="Latency"><option value="0">Any latency</option><option value="20">Under 20 ms</option><option value="50">Under 50 ms</option><option value="100">Under 100 ms</option><option value="200">Under 200 ms</option></select>
+          <select name="level" aria-label="Isolation"><option value="">Any isolation</option><option value="vm">Isolated (VM)</option><option value="standard">Standard (gVisor)</option></select>
+          <button type="button" class="ghost" id="moreFilters" aria-expanded="false">More filters</button>
+          <button type="reset" class="ghost">Clear</button>
+          <div class="filterPanel" id="extraFilters" hidden>
+            <label>Processor<select name="arch"><option value="">Any processor</option><option value="amd64">Intel or AMD</option><option value="arm64">ARM</option></select></label>
+            <label>CPUs, at least<input name="cpu" type="number" min="0" step="1" placeholder="Any"></label>
+            <label>Memory, at least<span class="unit"><input name="mem" type="number" min="0" step="any" placeholder="Any"><em>GB</em></span></label>
+            <label>Price, at most<span class="unit"><input name="price" type="number" min="0" step="any" placeholder="Any"><em>€/hour</em></span></label>
+            <div class="toggles">
+              <label class="pill"><input type="checkbox" name="free"> Free now</label>
+              <label class="pill"><input type="checkbox" name="gpu"> Has a GPU</label>
+            </div>
+          </div>
+          <div class="viewRow">
+            <label class="inline">Sort by <select name="sort"><option value="latency">Lowest latency</option><option value="price">Lowest price</option><option value="size">Most memory</option></select></label>
+            <label class="inline">Latency from <select class="latFrom" aria-label="Latency from"></select></label>
+            <button type="button" class="ghost placesButton">Manage places</button>
+          </div>
+        </form>
+        <div class="machineList" id="mAvailable"></div>
+        <div class="pager" id="machinePager" hidden></div>
+      </div>
+      <div id="offerBox">
+        <div class="card" id="offerState"><h2 id="offerTitle"></h2><p class="muted" id="offerText"></p></div>
+        <form class="card" id="listingForm" hidden>
+          <h2>Your marketplace profile</h2>
+          <label class="check"><input type="checkbox" name="listed"> Show our company in the marketplace</label>
+          <label>What do you offer?<textarea name="about" rows="2" maxlength="300" placeholder="For example: Linux servers in Germany, free at night"></textarea></label>
+          <p class="muted" id="listingState" role="status"></p>
+          <button>Save</button>
+        </form>
+        <div class="card">
+          <h2>Your machines</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Name</th><th>Size</th><th>Sharing</th></tr></thead>
+            <tbody id="mMachines"></tbody>
+          </table></div>
+          <div class="pager" id="offeredPager" hidden></div>
+        </div>
+        <div class="card" id="incomingCard">
+          <h2>Partner requests</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Company</th><th>State</th><th class="right">Actions</th></tr></thead>
+            <tbody id="mIncoming"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </section>
+    <section id="page-team" hidden>
+      <p class="crumbs" id="teamBack" hidden><a href="#/admin">Administration</a> / <span></span></p>
+      <div class="head"><div><h1 id="teamTitle">Team</h1><p class="muted">People who can sign in for your company, and what they may do.</p></div><button type="button" id="openInvite">Invite colleague</button></div>
+      <div class="secret" id="secretNote" role="status" hidden></div>
+      <div class="kpis" id="teamKpis"></div>
+      <div class="card flush"><div class="cardbar"><h2>Members</h2><input id="memberSearch" type="search" placeholder="Search by name or email" aria-label="Search members"></div><div class="scroll"><table class="people"><thead><tr><th>Member</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody id="members"></tbody></table></div></div>
+    </section>
+    <section id="page-admin" hidden>
+      <div class="head"><div><h1>Administration</h1><p class="muted">Approve new companies and manage existing ones.</p></div></div>
+      <div class="secret" id="adminNote" role="status" hidden></div>
+      <div class="kpis" id="adminKpis"></div>
+      <div class="card flush"><div class="cardbar"><h2>Waiting for approval</h2></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Contact</th><th>Wants to</th><th>Asked</th><th></th></tr></thead><tbody id="signups"></tbody></table></div></div>
+      <div class="card flush"><div class="cardbar"><h2>Companies</h2><input id="companySearch" type="search" placeholder="Search companies" aria-label="Search companies"></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th>Machines</th><th>Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
+    </section>
+    <section id="page-storage" hidden>
+      <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Connect your own S3 bucket. Jobs read their input from it and write results back.</p></div>
+        <button type="button" data-deploy>Deploy job</button></div>
+      <p class="error" id="storageError" role="alert"></p>
+      <div class="card" id="bucketCard" hidden>
+        <div class="head"><div class="title"><h2 id="bucketTitle"></h2><span class="badge online">connected</span></div>
+          <div class="toolbar-actions" id="bucketActions"><button type="button" id="storageEdit" class="ghost">Change connection</button><button type="button" id="storageRemove" class="ghost danger">Disconnect</button></div></div>
+        <dl id="bucketFacts"></dl>
+      </div>
+      <div class="split" id="storageSetup" hidden>
+        <form class="card" id="storageForm">
+          <h2>Connect a bucket</h2>
+          <div class="two">
+            <label>Bucket name<input name="bucket" required autocomplete="off" placeholder="my-company-data"></label>
+            <label>Region<input name="region" autocomplete="off" placeholder="us-east-1"></label>
+            <label>Access key<input name="access_key" required autocomplete="off"></label>
+            <label>Secret key<input name="secret_key" type="password" required autocomplete="new-password"></label>
+          </div>
+          <label>Service address (leave empty for Amazon S3)<input name="endpoint" type="url" autocomplete="off" placeholder="https://storage.example.com"></label>
+          <p id="storageMessage" class="muted" role="status"></p>
+          <div class="toolbar-actions"><button>Connect</button><button type="button" id="storageCancel" class="ghost" hidden>Cancel</button></div>
+        </form>
+        <div class="card">
+          <h2>How it works</h2>
+          <ul class="can">
+            <li>Pick a file from the bucket when you deploy a job</li>
+            <li>The result is written back to the same bucket</li>
+            <li>Files up to 5 GB</li>
+            <li>The secret key is stored encrypted and is never sent to a machine</li>
+          </ul>
+          <p class="muted">Use a key that can only read, write and list this bucket.</p>
+        </div>
+      </div>
+      <p class="card muted" id="storageNone" hidden>No bucket is connected yet. Ask your company admin to connect one.</p>
+      <div class="card flush" id="filesCard" hidden><div class="cardbar"><h2>Files</h2><input id="fileSearch" type="search" placeholder="Search files" aria-label="Search files"></div>
+        <div class="scroll"><table class="people"><thead><tr><th>Name</th><th class="right">Size</th></tr></thead><tbody id="files"></tbody></table></div>
+        <div class="pager" id="filePager" hidden></div></div>
+    </section>
+    <section id="page-settings" hidden>
+      <div class="head pageHead"><div><h1>Settings</h1><p class="muted">Your profile, notifications and company activity.</p></div></div>
+      <div class="tabs" id="setTabs"></div>
+      <div data-set="profile">
+      <div class="card">
+        <div class="person"><span class="avatar big" id="sInitials"></span><div><h2 id="sName"></h2><span class="muted" id="sEmail"></span></div></div>
+        <dl id="sProfile"></dl>
+      </div>
+      <div class="card">
+        <h2>Organization</h2>
+        <dl id="sOrg"></dl>
+      </div>
+      <form class="card" id="rolesForm" hidden>
+        <h2>How you use ComputeMesh</h2>
+        <label class="check"><input type="checkbox" name="consumer"> I want to run jobs</label>
+        <label class="check"><input type="checkbox" name="provider"> I want to share my hardware and earn</label>
+        <p id="rolesMessage" class="muted" role="status"></p>
+        <button>Save</button>
+      </form>
+      <div class="card">
+        <h2>Security</h2>
+        <p class="muted" id="sSecurity"></p>
+        <div class="toolbar-actions">
+          <button type="button" id="password" class="ghost">Change password</button>
+          <button type="button" id="invite" class="ghost" hidden>Invite user</button>
+          <button type="button" id="signout" class="ghost">Sign out</button>
+        </div>
+      </div>
+      </div>
+      <div data-set="notifications">
+      <form class="card" id="hookForm" hidden>
+        <h2>Notifications</h2>
+        <p class="muted" id="hookState"></p>
+        <label>Webhook address (Slack, Teams or Mattermost)<input name="url" type="url" autocomplete="off" placeholder="https://hooks.slack.com/services/…"></label>
+        <p id="hookMessage" class="muted" role="status"></p>
+        <div class="toolbar-actions"><button>Connect</button><button type="button" id="hookRemove" class="ghost danger" hidden>Disconnect</button></div>
+      </form>
+      </div>
+      <div data-set="activity">
+      <div class="card" id="activityCard" hidden>
+        <h2>Activity</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody id="activity"></tbody></table></div>
+      </div>
+      </div>
+      <div data-set="appearance">
+      <div class="card">
+        <h2>Appearance</h2>
+        <label class="short">Theme<select id="theme"><option value="">Match my computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <p class="muted">Saved in this browser.</p>
+      </div>
+      </div>
+    </section>
+
+    <section id="page-billing" hidden>
+      <div class="head pageHead"><div><h1>Billing</h1><p class="muted">Balance, spending, earnings and every transaction.</p></div></div>
+      <div class="kpis">
+        <div class="card kpi"><span class="muted" id="bLabel">Balance</span><strong id="bBalance">–</strong></div>
+        <div class="card kpi consumer"><span class="muted">Held for unfinished jobs</span><strong id="bReserved">–</strong></div>
+        <div class="card kpi consumer"><span class="muted">Spent</span><strong id="bSpent">–</strong></div>
+        <div class="card kpi provider"><span class="muted">Earned</span><strong id="bEarned">–</strong></div>
+      </div>
+      <p id="bPrices" class="muted"></p>
+      <div class="card" id="accountsCard" hidden>
+        <h2>Accounts</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Account</th><th>Balance</th><th class="right">Actions</th></tr></thead>
+          <tbody id="bAccounts"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>Transactions</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Date</th><th>Account</th><th>Type</th><th>Job</th><th class="right">Amount</th></tr></thead>
+          <tbody id="bEntries"></tbody>
+        </table></div>
+        <div class="pager" id="billPager" hidden></div>
+      </div>
+    </section>
+    <section id="page-ci" hidden>
+      <div class="head pageHead"><div><h1>CI/CD</h1><p class="muted">Run your GitHub Actions and GitLab CI builds on your company's own machines.</p></div></div>
+      <p class="notice" id="ciWarn" hidden></p>
+      <div class="split">
+        <div class="card">
+          <h2>Connected repositories</h2>
+          <div class="scroll"><table>
+            <thead><tr><th>Repository</th><th>State</th><th>Build size</th><th>Builds</th><th class="right">Actions</th></tr></thead>
+            <tbody id="ciList"></tbody>
+          </table></div>
+          <h3>Then add this to your repository</h3>
+          <p class="muted" id="ciWhere"></p>
+          <pre id="ciWorkflow">name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: [self-hosted, computemesh]
+    steps:
+      - run: echo hello from ComputeMesh</pre>
+          <div class="toolbar-actions"><button type="button" class="ghost" id="ciCopy">Copy</button></div>
+        </div>
+        <form class="card" id="ciForm">
+          <h2>Connect a repository</h2>
+          <label>Where is your code?<select name="provider"><option value="github">GitHub</option><option value="gitlab">GitLab</option></select></label>
+          <label id="ciServer" hidden>GitLab server<input name="url" type="url" placeholder="https://gitlab.com (or your own server)" autocomplete="off"></label>
+          <label>Private repository<input name="repo" required placeholder="your-name/your-repo" autocomplete="off"></label>
+          <label><span id="ciTokenLabel">GitHub token</span><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
+          <p class="muted" id="ciHelpGitHub">Create it on GitHub: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">new fine-grained token</a>. Select only this repository, set <b>Administration</b> to read and write and <b>Actions</b> to read. It is stored encrypted and never shown again.</p>
+          <p class="muted" id="ciHelpGitLab" hidden>Create it on GitLab: <a href="https://gitlab.com/-/user_settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">new access token</a> with the <b>read_api</b> and <b>create_runner</b> scopes. You need the Maintainer role on the project. It is stored encrypted and never shown again.</p>
+          <div class="pair">
+            <label>CPUs per build<input name="cpu" type="number" min="1" max="64" value="2" required></label>
+            <label>Memory per build, MB<input name="mem" type="number" min="1024" value="2048" required></label>
+          </div>
+          <label>Machine type<select name="arch"><option value="amd64">Intel or AMD</option><option value="arm64">ARM, including Apple Silicon</option></select></label>
+          <p class="error" id="ciError" role="alert"></p>
+          <button>Connect repository</button>
+        </form>
+      </div>
+    </section>
+    <section id="page-ai" hidden>
+      <div class="head pageHead"><div><p class="eyebrow">Model Context Protocol</p><h1>AI assistants</h1><p class="muted">Let Claude or another assistant run jobs on your compute, by asking in plain words.</p></div>
+        <span class="badge" id="aiState"></span></div>
+      <div class="split">
+        <div class="card">
+          <ol class="steps">
+            <li><h3>Create an access key</h3>
+              <form id="keyCreate" class="inline">
+                <label>Name this connection<input name="name" required maxlength="60" placeholder="My laptop"></label>
+                <button>Create access key</button>
+                <fieldset><legend>Role</legend><div class="cards">
+                  <label class="choice"><input type="radio" name="role" value="viewer"><strong>Viewer</strong><span>Look only: jobs, machines, spending, partners</span></label>
+                  <label class="choice"><input type="radio" name="role" value="jobs" checked><strong>Jobs</strong><span>Deploy and cancel jobs, read results</span></label>
+                  <label class="choice"><input type="radio" name="role" value="manager"><strong>Manager</strong><span>Both, plus machine price and sharing</span></label>
+                </div></fieldset>
+              </form>
+              <p class="error" id="keyError" role="alert"></p>
+              <p class="notice" id="keyFresh" hidden>Key created. It is filled into the commands below and is not shown again, so copy them now.</p>
+            </li>
+            <li><h3>Download the connector</h3><p class="muted">In a terminal on your Mac or Linux computer:</p><div class="code"><pre id="aiDownload"></pre><button type="button" class="copy" data-copy="aiDownload">Copy</button></div></li>
+            <li><h3>Connect your assistant</h3>
+              <nav class="tabs" id="aiTabs"></nav>
+              <div id="aiClaudeBox"><p class="muted">Run this once:</p><div class="code"><pre id="aiClaude"></pre><button type="button" class="copy" data-copy="aiClaude">Copy</button></div></div>
+              <div id="aiOtherBox" hidden><p class="muted">Add this to the assistant's MCP settings, with the full path to your home folder:</p><div class="code"><pre id="aiConfig"></pre><button type="button" class="copy" data-copy="aiConfig">Copy</button></div></div>
+            </li>
+            <li><h3>Ask it</h3><ul class="prompts">
+              <li><span id="ex1">List the machines I can use on ComputeMesh.</span><button type="button" class="copy" data-copy="ex1">Copy</button></li>
+              <li><span id="ex2">Run a job that counts the words in this file, and show me the result.</span><button type="button" class="copy" data-copy="ex2">Copy</button></li>
+              <li><span id="ex3">Show the logs of my last job and explain why it failed.</span><button type="button" class="copy" data-copy="ex3">Copy</button></li>
+            </ul></li>
+          </ol>
+        </div>
+        <div class="stack">
+          <div class="card"><h2>What a key can do</h2>
+            <ul class="can" id="roleCan"></ul>
+            <ul class="cannot" id="roleCannot"></ul>
+          </div>
+          <div class="card"><h2>Before you connect</h2>
+            <p class="muted">Jobs deployed with a key are charged to your account.</p>
+            <p class="muted">The assistant can upload files from your computer. Review each request before you allow it.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Access keys</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Name</th><th>Role</th><th>Created by</th><th>Created</th><th>Last used</th><th class="right">Actions</th></tr></thead>
+          <tbody id="keyList"></tbody>
+        </table></div>
+      </div>
+    </section>
+    <section id="page-hardware" hidden>
+      <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Machines your company has connected.</p></div><button id="addNode">Add your hardware</button></div>
+      <div class="kpis" id="hwKpis"></div>
+      <div class="card"><div class="scroll"><table>
+        <thead><tr><th>Machine</th><th>Status</th><th>Location</th><th>Resources</th><th>Isolation</th><th>Sharing</th><th class="right">Actions</th></tr></thead>
+        <tbody id="nodes"></tbody>
+      </table></div>
+      <div class="pager" id="nodePager" hidden></div></div>
+    </section>
+  </main>
+</div>
+
+<div id="menu" class="menu" role="menu" hidden></div>
+
+<dialog id="rent" class="modal" aria-labelledby="rentTitle">
+  <form id="rentForm">
+    <h2 id="rentTitle">Rent a Kubernetes cluster</h2>
+    <p class="muted" id="rentSub"></p>
+    <label>Name<input name="name" maxlength="100" placeholder="my-cluster"></label>
+    <div class="row">
+      <label>CPUs<input name="cpu" type="number" min="1" required></label>
+      <label>Memory, MB<input name="mem" type="number" min="2048" required></label>
+      <label>Hours<input name="hours" type="number" min="1" max="24" value="1" required></label>
+    </div>
+    <p id="rentCost" class="muted"></p>
+    <ul class="muted">
+      <li>You get admin rights in one namespace, not the whole cluster. Privileged pods and host access are refused.</li>
+      <li>For now kubectl works only on the computer that hosts the cluster.</li>
+      <li>Releasing it deletes everything in it. The machine's owner can read what runs on their hardware.</li>
+    </ul>
+    <p id="rentError" class="error" role="alert"></p>
+    <div class="toolbar-actions"><button>Rent cluster</button><button type="button" class="ghost" data-close>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="submit" class="drawer" aria-labelledby="deployTitle">
+  <form id="submitForm">
+    <header>
+      <div><h2 id="deployTitle">Deploy a job</h2><p class="muted">Choose a task, add your file and deploy.</p></div>
+      <button type="button" id="asYaml" class="ghost">Edit as YAML</button>
+    </header>
+
+    <div class="body">
+      <label id="yamlBox" hidden>Kubernetes Job (supported fields only)<textarea name="yaml" rows="20" spellcheck="false"></textarea></label>
+      <div id="formBox">
+        <section><h3><b>1</b> What do you want to run?</h3>
+          <div id="typeCards" class="cards"></div>
+          <div id="custom">
+            <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
+            <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
+            <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>. It has no network.</p>
+          </div>
+        </section>
+      </div>
+
+      <section><h3><b>2</b> Add your file</h3>
+        <label class="drop"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
+        <div id="bucketBox" hidden>
+          <label>Or pick a file from your storage<select name="object"></select></label>
+          <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
+          <label>Save the result as (optional)<input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
+        </div>
+        <p class="muted" id="bucketHint" hidden>Large files? <a href="#/storage" id="toStorage">Connect your S3 storage</a> once, then just pick a file here.</p>
+        <details id="storageBox"><summary>Large files: use your own storage (S3 or compatible)</summary>
+          <p class="muted">Give signed https links. The machine reads and writes your storage directly, up to the job's disk limit (5 GB at most). Its owner can see the links, so sign them for one file and a short time. They are erased when the job ends.</p>
+          <label>Input link (signed GET)<input name="inputurl" type="url" placeholder="https://…" autocomplete="off"></label>
+          <label>Result link (signed PUT)<input name="outputurl" type="url" placeholder="https://…" autocomplete="off"></label>
+        </details>
+      </section>
+
+      <div id="sizeBox">
+        <section><h3><b>3</b> Choose a size</h3>
+          <div class="cards sizes">
+            <label class="choice"><input type="radio" name="size" value="1,512" checked><strong>Small</strong><span>1 CPU · 512 MB</span></label>
+            <label class="choice"><input type="radio" name="size" value="2,1536"><strong>Medium</strong><span>2 CPUs · 1.5 GB</span></label>
+            <label class="choice"><input type="radio" name="size" value="4,8192"><strong>Large</strong><span>4 CPUs · 8 GB</span></label>
+            <label class="choice"><input type="radio" name="size" value=""><strong>Custom</strong><span>Set below</span></label>
+          </div>
+          <details id="advanced"><summary>Exact CPU, memory, disk and time limit</summary>
+            <div class="row">
+              <label>CPUs<input name="cpu" type="number" min="1" value="1"></label>
+              <label>Memory MB<input name="mem" type="number" min="16" value="512"></label>
+              <label>Disk MB<input name="disk" type="number" min="1" value="1024"></label>
+              <label>GPUs<input name="gpu" type="number" min="0" value="0"></label>
+              <label>Time limit (seconds)<input name="timeout" type="number" min="1" max="86400" value="3600"></label>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <section><h3><b id="runStep">4</b> Where should it run?</h3>
+        <div class="pickTools">
+          <label>Latency from<select name="latfrom" class="latFrom"></select></label>
+          <label>Longest allowed<select name="maxlat"><option value="0">Any latency</option><option value="20">20 ms</option><option value="50">50 ms</option><option value="100">100 ms</option><option value="200">200 ms</option></select></label>
+          <button type="button" class="ghost placesButton">Add a place…</button>
+        </div>
+        <div id="machineCards" class="picker" role="radiogroup" aria-label="Machine"></div>
+        <div class="field"><p class="fieldName">Protection on other companies' machines</p>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="isolation" value="isolated" checked><strong>Isolated <em class="badge">Recommended</em></strong><span>Its own virtual machine for each job</span></label>
+            <label class="choice"><input type="radio" name="isolation" value="standard"><strong>Standard or better</strong><span>Also allows gVisor sandboxes, so more machines qualify</span></label>
+          </div>
+        </div>
+        <div class="pair">
+          <label>Location<select name="country"><option value="">Anywhere</option></select></label>
+          <label id="priceBox">Highest price per hour, €<input name="maxprice" type="number" min="0" max="1000" step="0.0001" placeholder="Any price"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="green"> Prefer renewable power (waits up to 2 minutes for such a machine)</label>
+        <p class="muted" id="billingNote"></p>
+      </section>
+
+      <section><h3><b id="nameStep">5</b> Name it</h3>
+        <label>Job name (optional)<input name="name" maxlength="100" placeholder="monthly-invoices"></label>
+        <details id="more"><summary>More options</summary>
+      <div id="runOptions">
+        <label class="short">Keep running and answer requests on port (custom container only)<input name="endpoint" type="number" min="0" max="65535" placeholder="Off"></label>
+        <p class="muted">For a model server such as llama.cpp. The image must contain curl. It runs until the time limit or until you cancel it.</p>
+        <label class="short">Split the lines of the file across several jobs<input name="split" type="number" min="1" max="50" value="1"></label>
+        <label class="check"><input type="checkbox" name="verify"> Check the result: run it again on a second machine and compare. Costs twice, and suits jobs that give the same answer every time.</label>
+      </div>
+
+          <label>Environment variables, one KEY=VALUE per line. The machine's owner can read them, so give no secrets to another company's machine.<textarea name="env" rows="3"></textarea></label>
+      <label class="check" id="networkBox" hidden><input type="checkbox" name="network"> Network access, for agents and API calls. Runs only on your own machines.</label>
+      <p class="muted" id="networkNote" hidden>The job can reach anything the machine can. Put keys in Advanced, under environment variables: they are hidden after you deploy and erased when the job ends. Use a key with a spending limit.</p>
+      <label class="check" id="publicBox" hidden><input type="checkbox" name="public"> This data is public. Unverified community machines may run the job.</label>
+
+        </details>
+      </section>
+    </div>
+
+    <footer>
+      <div class="ready"><p id="fit" role="status"></p><button type="button" id="fitFix" class="ghost" hidden></button><p id="summary" class="muted"></p><p id="submitError" class="error" role="alert"></p></div>
+      <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button id="deployButton">Deploy job</button></div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hardware" class="drawer" aria-labelledby="hardwareTitle">
+  <form id="hardwareForm">
+    <header>
+      <div><h2 id="hardwareTitle">Add your hardware</h2><p class="muted">Run one command. The machine reports its own CPU, memory, disk and GPUs.</p></div>
+    </header>
+    <div class="body">
+      <section><h3><b>1</b> What do you want to add?</h3>
+        <div class="cards">
+          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Linux or Mac machine</strong><span>Server, PC or cloud VM such as EC2</span><em>Can be shared with partners</em></label>
+          <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>Import any cluster with one kubectl command</span><em>Can be shared, with gVisor</em></label>
+          <label class="choice"><input type="radio" name="kind" value="container"><strong>Docker host</strong><span>The agent runs as a container</span><em>Can be shared, with gVisor</em></label>
+        </div>
+        <p class="muted" id="needs"></p>
+        <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
+        <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
+      </section>
+      <section><h3><b>2</b> Run this command</h3>
+        <pre id="command">Creating your command…</pre>
+        <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted">Works once, for 1 hour.</span></div>
+        <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>
+      </section>
+      <section><h3><b>3</b> Connect</h3>
+        <p id="connect" role="status"></p>
+      </section>
+      <label class="check" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked> Install the ready-made AI job types, with their models (a download of a few GB, the first time)</label>
+      <details><summary>Limit what you share (optional)</summary>
+        <p class="muted">Empty means automatic: half of the CPU and memory.</p>
+        <div class="row">
+          <label>Most CPUs<input name="cpu" type="number" min="1" placeholder="Automatic"></label>
+          <label>Most memory, MB<input name="mem" type="number" min="256" placeholder="Automatic"></label>
+          <label>Hours to run<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7"></label>
+        </div>
+      </details>
+    </div>
+    <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="share" class="drawer" aria-labelledby="shareTitle">
+  <form id="shareForm">
+    <header>
+      <div><h2 id="shareTitle">Sharing</h2><p class="muted" id="shareSub"></p></div>
+    </header>
+    <div class="body">
+      <p class="summary" id="shareSummary" role="status"></p>
+      <section><h3>Who can use this machine?</h3>
+        <div class="cards">
+          <label class="choice"><input type="radio" name="who" value="own"><strong>Only my company</strong><span>No one else's jobs run here</span></label>
+          <label class="choice"><input type="radio" name="who" value="market"><strong>Marketplace partners</strong><span>Companies you accept can run jobs, and you earn</span></label>
+        </div>
+      </section>
+      <section id="clusterBox"><h3>Kubernetes clusters</h3>
+        <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>
+        <p class="muted">Each cluster runs in its own VM, on the internet only: it cannot reach this machine or your network. It needs 2 GB of memory and 4 GB of disk, and is billed at this machine's price.</p>
+      </section>
+      <section id="priceBox"><h3>Price</h3>
+        <label class="short">Price per hour, in euros<input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="Set a price"></label>
+        <p class="muted" id="earnings"></p>
+        <div class="toolbar-actions"><button type="button" id="savePrice">Save price</button><span class="muted" id="priceSaved" role="status"></span></div>
+        <p class="muted">Billed per second while a job runs, at least 1 minute. The machine is released when the job ends.</p>
+      </section>
+      <div id="shareSteps">
+        <section class="step" id="stepLevel"><h3>Isolation</h3><p></p></section>
+        <section class="step" id="stepListing"><h3>Publish your company</h3><p></p>
+          <div id="publishBox">
+            <label>What do you offer?<textarea name="about" rows="2" maxlength="300" placeholder="For example: Linux servers in Germany, free at night"></textarea></label>
+            <button type="button" id="publish">Publish to marketplace</button>
+          </div>
+        </section>
+        <section class="step" id="stepApproval"><h3>Operator review</h3><p></p></section>
+        <section class="step" id="stepPartners"><h3>Partner companies</h3><p></p><div id="sharePartners"></div></section>
+        <p class="muted">Your profile and partners apply to every machine you offer.</p>
+      </div>
+    </div>
+    <footer><p id="shareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Done</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="invitePerson" class="modal" aria-labelledby="personTitle">
+  <form id="memberForm">
+    <h2 id="personTitle">Invite a colleague</h2>
+    <div class="two">
+      <label>First name<input name="first_name" required maxlength="60" autocomplete="off"></label>
+      <label>Last name<input name="last_name" required maxlength="60" autocomplete="off"></label>
+    </div>
+    <label>Work email<input name="email" type="email" required maxlength="120" autocomplete="off"></label>
+    <fieldset><legend>Access</legend>
+      <label class="toggle"><input type="checkbox" name="consumer" checked><span><strong>Run jobs</strong><small>Deploy work and read the results</small></span></label>
+      <label class="toggle"><input type="checkbox" name="provider"><span><strong>Share hardware</strong><small>Add machines and set their price</small></span></label>
+      <label class="toggle"><input type="checkbox" name="admin"><span><strong>Company admin</strong><small>Manage people, partners and storage</small></span></label>
+    </fieldset>
+    <p class="error" id="memberError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Create account</button></div>
+  </form>
+</dialog>
+
+<dialog id="signup" aria-labelledby="signupTitle">
+  <form id="signupForm">
+    <h2 id="signupTitle">Register your company</h2>
+    <p class="muted">We review each request. You then get a password to sign in with.</p>
+    <label>Company name<input name="company" required maxlength="41" placeholder="your-company"></label>
+    <label>First name<input name="first_name" required maxlength="60" autocomplete="off"></label>
+    <label>Last name<input name="last_name" required maxlength="60" autocomplete="off"></label>
+    <label>Work email<input name="email" type="email" required maxlength="120" autocomplete="off"></label>
+    <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="muted">Choose one or both.</p>
+    <label class="check"><input type="checkbox" name="consumer" checked> We want to run jobs</label>
+    <label class="check"><input type="checkbox" name="provider"> We want to share our hardware</label>
+    <p id="signupMessage" class="muted" role="status"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button>Send request</button></div>
+  </form>
+</dialog>
+
+<dialog id="ask" aria-labelledby="askTitle">
+  <form method="dialog">
+    <div class="askHead"><span class="avatar big" id="askIcon"></span><div><h2 id="askTitle"></h2><p class="muted" id="askText"></p></div></div>
+    <ul id="askPoints"></ul>
+    <label class="check consent" id="askConsent"><input type="checkbox" id="askAccept"> <span id="askConsentText"></span></label>
+    <div class="actions"><button type="button" class="ghost" id="askCancel">Cancel</button><button value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
+
+<dialog id="placeDialog">
+  <form id="placeForm">
+    <h2>Location and power</h2>
+    <p class="muted">Customers can ask for a country, or prefer renewable power. ComputeMesh does not check what you say here.</p>
+    <label>Country<select name="country"></select></label>
+    <p class="muted" id="placeCloud" hidden></p>
+    <label class="check"><input type="checkbox" name="green"> Runs on renewable power</label>
+    <label class="check"><input type="checkbox" name="probes"> Let customers who can use this machine measure its latency to their public services</label>
+    <p class="error" id="placeError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="placesDialog">
+  <form id="placesForm">
+    <h2>Measure latency from</h2>
+    <p class="muted">Machines you can use time a connection to these places. Nothing is sent. Figures appear within a few minutes.</p>
+    <ul id="placesList" class="plain"></ul>
+    <div id="placeAdd">
+      <div class="pair">
+        <label>Name<input name="name" maxlength="40" placeholder="Our API, Berlin"></label>
+        <label>Public host name<input name="host" placeholder="api.example.com" autocomplete="off"></label>
+      </div>
+      <p class="muted">The host must answer on port 443 (HTTPS). Connected storage is listed by itself.</p>
+    </div>
+    <p class="error" id="placesError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button id="placesSave">Add place</button></div>
+  </form>
+</dialog>
+
+<dialog id="inviteDialog">
+  <form id="inviteForm">
+    <h2>Invite user</h2>
+    <label>Name<input name="name" required maxlength="100"></label>
+    <pre id="newKey" hidden></pre>
+    <p id="inviteError" class="error"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button>Create key</button></div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

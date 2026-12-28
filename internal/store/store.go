@@ -1,0 +1,205 @@
+// Package store holds all database access.
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"computemesh/migrations"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	MaxAttempts = 3
+	MaxTimeout  = 86400 // seconds
+)
+
+var (
+	ErrNotFound  = errors.New("not found")
+	ErrNoJob     = errors.New("no job available")
+	ErrLeaseGone = errors.New("lease expired, cancelled or not yours")
+)
+
+type Node struct {
+	ID        int64  `json:"id"`
+	Owner     string `json:"owner"`
+	Arch      string `json:"arch"`
+	CPU       int    `json:"cpu"`
+	MemMB     int    `json:"mem_mb"`
+	DiskMB    int    `json:"disk_mb"`
+	Schedule  string `json:"schedule"`
+	GPUs      int    `json:"gpus"`
+	Isolated  bool   `json:"isolated"`  // runs each job in a VM
+	Sandboxed bool   `json:"sandboxed"` // runs each job under gVisor
+}
+
+type Job struct {
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	Image     string   `json:"image"`
+	Command   []string `json:"command"`
+	CPU       int      `json:"cpu"`
+	MemMB     int      `json:"mem_mb"`
+	DiskMB    int      `json:"disk_mb"`
+	TimeoutS  int      `json:"timeout_s"`
+	Arch      string   `json:"arch"`
+	InputKey  string   `json:"-"`
+	OutputKey string   `json:"-"`
+	Logs      string   `json:"-"`
+	State     string   `json:"state"`
+	Attempts  int      `json:"attempts"`
+	GPUs      int      `json:"gpus"`
+	Env       []string `json:"env,omitempty"` // KEY=VALUE; visible to the node's owner
+	AccountID *int64   `json:"-"`
+	Target    int64    `json:"node_id,omitempty"` // 0 picks any machine that fits
+	Public    bool     `json:"public"`            // public data: community machines may run it, when they are on
+	// AllowStandard lets the job use other companies' gVisor machines.
+	AllowStandard bool  `json:"allow_standard"`
+	MaxPrice      int64 `json:"max_price,omitempty"` // highest hourly price wanted; 0: any
+	// Network gives the job network access, on the owner's own machines only.
+	Network bool   `json:"network,omitempty"`
+	Cluster bool   `json:"cluster,omitempty"` // a Kubernetes cluster rented until released
+	Waiting string `json:"waiting,omitempty"` // why it is still pending
+	// Signed links into the customer's own storage, used instead of uploads.
+	InputURL  string `json:"input_url,omitempty"`
+	OutputURL string `json:"output_url,omitempty"`
+	BatchID   int64  `json:"batch_id,omitempty"` // the first part of a split job
+	CheckOf   int64  `json:"check_of,omitempty"` // the job this one double-checks
+	// Files in the account's connected storage.
+	InputObject  string `json:"input_object,omitempty"`
+	OutputObject string `json:"output_object,omitempty"`
+	ModelObject  string `json:"model_object,omitempty"` // mounted at /model
+	ModelID      string `json:"model_id,omitempty"`
+	Endpoint     int    `json:"endpoint,omitempty"` // the port it answers on
+	Country      string `json:"country,omitempty"`  // only machines there; "" is anywhere
+	Green        bool   `json:"green,omitempty"`    // wait a little for renewable power
+	// Only machines at most MaxLatency ms from the target, or from this server
+	// when the target is 0.
+	LatencyTarget int64 `json:"latency_target,omitempty"`
+	MaxLatency    int   `json:"max_latency,omitempty"`
+}
+
+type Lease struct {
+	ID  int64 `json:"id"`
+	Job Job   `json:"job"`
+}
+
+type Store struct {
+	DB      *pgxpool.Pool
+	TTL     time.Duration // lease lifetime
+	Pricing *Pricing      // nil turns billing off
+}
+
+func Open(ctx context.Context, url string, ttl time.Duration) (*Store, error) {
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(ctx, migrations.Schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{DB: db, TTL: ttl}, nil
+}
+
+func (s *Store) Enroll(ctx context.Context, n Node, tokenHash string) (int64, error) {
+	var id int64
+	err := s.DB.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, gpus)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+		n.Owner, tokenHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, n.GPUs).Scan(&id)
+	return id, err
+}
+
+func (s *Store) NodeByToken(ctx context.Context, tokenHash string) (int64, error) {
+	var id int64
+	err := s.DB.QueryRow(ctx, `SELECT id FROM nodes WHERE token_hash=$1 AND NOT removed`, tokenHash).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
+// Heartbeat records that a machine is alive. images is nil if it does not say.
+func (s *Store) Heartbeat(ctx context.Context, node int64, paused bool, images []string, pingMS int) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET last_heartbeat=now(), paused=$2, images=COALESCE($3, images),
+		ping_ms=CASE WHEN $4 > 0 THEN $4 ELSE ping_ms END WHERE id=$1`, node, paused, images, pingMS)
+	return err
+}
+
+func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
+	if j.Command == nil {
+		j.Command = []string{}
+	}
+	if j.Env == nil {
+		j.Env = []string{}
+	}
+	var id int64
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if j.Target > 0 {
+			// A job for a removed machine would wait forever. The lock keeps it
+			// from being removed before the job is stored.
+			var found bool
+			err := tx.QueryRow(ctx, `SELECT true FROM nodes WHERE id=$1 AND NOT removed FOR SHARE`, j.Target).Scan(&found)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrGone
+			} else if err != nil {
+				return err
+			}
+		}
+		rate, limit, err := s.reserve(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING id`,
+			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, j.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, j.InputURL, j.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency).Scan(&id)
+	})
+	return id, err
+}
+
+const jobCols = `id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, output_key, logs, state, attempts, gpus, env, name, account_id, COALESCE(target_node, 0), public, allow_standard, network, cluster, input_url, output_url, COALESCE(batch_id, 0), COALESCE(check_of, 0), input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency`
+
+func scanJob(row pgx.Row) (Job, error) {
+	var j Job
+	err := row.Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB, &j.TimeoutS,
+		&j.Arch, &j.InputKey, &j.OutputKey, &j.Logs, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Name, &j.AccountID, &j.Target, &j.Public, &j.AllowStandard, &j.Network, &j.Cluster,
+		&j.InputURL, &j.OutputURL, &j.BatchID, &j.CheckOf, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Country, &j.Green, &j.LatencyTarget, &j.MaxLatency)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return j, ErrNotFound
+	}
+	return j, err
+}
+
+func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
+	return scanJob(s.DB.QueryRow(ctx, `SELECT `+jobCols+` FROM jobs WHERE id=$1`, id))
+}
+
+func (s *Store) Cancel(ctx context.Context, id int64) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var was string
+		err := tx.QueryRow(ctx, `SELECT state FROM jobs
+			WHERE id=$1 AND state IN ('pending','assigned','running') FOR UPDATE`, id).Scan(&was)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='cancelled' WHERE id=$1`, id); err != nil {
+			return err
+		}
+		var lease int64
+		err = tx.QueryRow(ctx, `UPDATE leases SET active=false, ended_at=now(), outcome='cancelled'
+			WHERE job_id=$1 AND active RETURNING id`, id).Scan(&lease)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || was != "running" {
+			return err
+		}
+		return s.Settle(ctx, tx, lease, float64(MaxTimeout))
+	})
+}

@@ -1,0 +1,97 @@
+# Run a job
+
+1. Sign in and choose **Deploy job**.
+2. **Choose a task**: a ready-made type, or your own container image pinned by digest.
+3. **Add a file** of up to 100 MB. It appears in the job as `/in/input`.
+4. **Choose a size**: processors, memory, disk and a time limit of up to 24 hours.
+5. **Choose where**: any machine that fits, or a particular one. You can set a highest hourly price.
+
+Write the output to `/out/result` (up to 100 MB). Then download it from the job's page.
+
+## Large files: connect your own storage
+
+Use your own Amazon S3 or compatible bucket for files up to 5 GB.
+
+**Once:** on the **Storage** page, enter the bucket name, region, access key and secret key. ComputeMesh checks them straight away.
+
+**Each job:** in **Deploy job**, pick a file from the list and deploy. The result is saved back to your bucket and can also be downloaded from the job's page.
+
+- The bucket is yours: you keep the files and pay for the storage.
+- Your secret key is stored encrypted. Machines never receive it, only short-lived links to the files of one job.
+- Create a key that can only read, write and list this one bucket.
+- The machine's owner can read the data of jobs that run on it.
+- On virtual machine providers, input and result must fit the machine's 10 GB virtual disk.
+- Splitting and result checks work with uploaded files only. The file list shows up to 1,000 files.
+
+If you prefer not to give ComputeMesh a key, paste **signed links** that you make yourself instead, one to read and one to write.
+
+## Bring your own model
+
+Put the model file in your connected storage, then choose it under **Model file** when deploying. The job finds it at `/model/` and its full path in the `MODEL` variable.
+
+- A machine downloads each version of a file once and keeps it, up to 30 GB of models.
+- Cached models are separate for each account. The machine's owner can read them.
+- One file, up to 5 GB. Virtual machine providers also need it to fit their 10 GB virtual disk, so use smaller models there.
+
+## Model endpoints
+
+To keep a model running and send it requests, choose **Custom container**, enter a model server image pinned by digest, and set the **port** it listens on. The image must contain `curl`.
+
+Requests go to `/v1/endpoints/<job number>/...` with an access key that has the **Jobs** role:
+
+```sh
+curl -H "Authorization: Bearer $KEY" https://your-server/v1/endpoints/42/v1/chat/completions \
+  -d '{"messages":[{"role":"user","content":"Hello"}]}'
+```
+
+- The endpoint runs until its time limit (24 hours at most) or until you cancel it, and is billed for that time.
+- The model server has no network. ComputeMesh passes requests to it through the machine's agent.
+- Requests up to 1 MB and answers up to 4 MB. Answers arrive whole, not streamed, within 2 minutes.
+- Suited to light use: on virtual machines, each request adds some delay.
+- It does not move to another machine without restarting, and has no load balancing.
+
+## Split a big job
+
+For work done line by line (embeddings, classify, compare outputs, CSV cleaning or your own image), choose how many jobs to split the file into, up to 50. They run on any free machines, and **Download all parts** joins the results in order. A header line is repeated in each part. Duplicate removal in CSV cleaning works within each part only.
+
+## Check a result
+
+Tick **Check the result** to run the job again on a second machine and compare the two outputs.
+
+- You pay for both runs, and need two available machines.
+- A difference does not say which run was wrong.
+- Use it for jobs that give the same answer every time. Language model output often does not.
+
+## Good to know
+
+- Jobs have **no network access** unless you turn it on for [agent tasks](./agents).
+- A pending job says why it is waiting, for example that the chosen machine is offline.
+- You can cancel, run again, or copy a job and change it.
+- Jobs can also be described as a Kubernetes `Job` file, using a supported subset of fields.
+- Ready-made task types must first be installed on the provider's machine.
+
+## Notebooks
+
+Choose **Notebook** when you deploy. When the job is running, choose **Open notebook** to use JupyterLab in your browser. It includes NumPy, pandas and Matplotlib.
+
+- The notebook has no internet access.
+- Files are deleted when the job ends. Download what you want to keep first.
+- You are charged while it runs. Cancel the job when you have finished.
+
+## Location and renewable power
+
+In the deploy window you can require a **Location**: the job runs only on machines in that country. **Prefer renewable power** makes the job wait up to 2 minutes for a machine on renewable power, then run on any machine.
+
+Country and power are stated by each machine's owner and are not verified. The energy shown on a job's page is an estimate from its size and run time, not a measurement.
+
+## Latency
+
+**Latency from** chooses where latency is measured from, in the deploy window and under **Marketplace**, Machines:
+
+- **My browser**: the time from you to the server and on to the machine.
+- **My storage**: from the machine to your connected storage.
+- A place you add under **Places…**: a public host that answers on port 443. A company has at most 5, managed by its admins.
+
+Machines measure how long a connection takes to open; nothing is sent. Figures are refreshed about every 5 minutes, and every minute while a machine runs a job. **Longest latency allowed** keeps a job off machines that are farther away or not yet measured. A running job's page charts the latency.
+
+**Location** can be a country or **EU only**. Each machine shows where its country comes from: its cloud provider, its owner, or an operator's check. A location that is not verified is not proof that data stays there.

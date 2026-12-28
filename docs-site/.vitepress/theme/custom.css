@@ -1,0 +1,6 @@
+/* Pages with large diagrams use the full width, so labels stay readable. */
+.wide-page .VPDoc .container,
+.wide-page .VPDoc .content,
+.wide-page .VPDoc .content-container { max-width: 1040px !important; }
+
+.vp-doc img[src$=".svg"] { display: block; width: 100%; height: auto; margin: 20px 0; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: #fff; }

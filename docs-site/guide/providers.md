@@ -1,0 +1,54 @@
+# Share your hardware
+
+Choose **Add your hardware**, then run the command shown on the machine. It reports its own size and by default offers half.
+
+## What can be shared
+
+| You add | Isolation for partners' work | Shared with partners |
+|---|---|---|
+| Mac, or Linux with hardware virtualisation (KVM) | A virtual machine for each job | Yes |
+| Linux without KVM (most cloud servers) | gVisor sandbox | Yes, for customers who accept this level |
+| Docker host | gVisor sandbox | Designed for it, not yet verified |
+| Kubernetes cluster | gVisor sandbox and network rules | Designed for it, not yet verified |
+
+Without a virtual machine or gVisor, a machine runs only its owner's jobs. Windows is not supported.
+
+## You stay in control
+
+- Accept or end partnerships at any time.
+- Keep a machine for your company only.
+- Set the hourly price for each machine, as agreed with your customers. Partners can use a machine only once it has a price.
+- Limit processors, memory and hours of the day.
+- Remove a machine; it disconnects immediately.
+
+The agent reconnects by itself after a network problem and restarts after a reboot.
+
+## Your responsibility
+
+Your company can technically read the data of jobs that run on your machines, and must handle it responsibly.
+
+## Ready-made job images
+
+Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. You can also download your customers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
+
+## Graphics processors (not yet tested)
+
+A Linux machine with an NVIDIA card can offer it to partners at the **Standard** level, using Docker and gVisor. The agent offers the card only if a test container can really use it. This has not yet been run on real hardware.
+
+## Reliability
+
+Customers see how often a machine stayed connected through the jobs it took, once it has taken five.
+
+## What the operator can do with your machines
+
+The operator can **block** a machine that misbehaves. It takes no jobs until unblocked, running jobs go back to the queue, and you see the reason on the **Hardware** page. The operator can also **remove** a machine for good.
+
+The operator cannot change your price, make your machine private or shared, or give another company access. Only you do that.
+
+## Location and renewable power
+
+In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Customers can choose machines by these. Each machine also measures and shows its round trip to the ComputeMesh server.
+
+Customers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
+
+On AWS, Azure and Google Cloud the agent reads its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.

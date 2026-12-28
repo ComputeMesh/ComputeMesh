@@ -1,0 +1,9 @@
+/bin/
+/data/
+node_modules/
+docs-site/.vitepress/dist/
+docs-site/.vitepress/cache/
+.DS_Store
+.env
+*.key
+*.pem

@@ -1,0 +1,345 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	goruntime "runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"computemesh/internal/agent"
+	"computemesh/internal/api"
+	"computemesh/internal/jobtypes"
+	"computemesh/internal/pki"
+	"computemesh/internal/runtime"
+	"computemesh/internal/store"
+	"computemesh/tools"
+)
+
+type config struct {
+	Server string `json:"server"`
+	ID     int64  `json:"id"`
+	Token  string `json:"token"`
+	// Set when the server's encrypted agent port is used.
+	CA   string `json:"ca,omitempty"`
+	Cert string `json:"cert,omitempty"`
+	Key  string `json:"key,omitempty"`
+	// Images are the ready-made job images here. Machines added before this
+	// was recorded have none, which the server reads as "not known".
+	Images *[]string `json:"images,omitempty"`
+	// Schedule is kept so a restart does not widen the hours.
+	Schedule string `json:"schedule"`
+	// Runtime is what the server was told at enrollment. It must not weaken later.
+	Runtime string `json:"runtime"`
+	Context string `json:"context,omitempty"` // Kubernetes only
+	// Sandbox is the RuntimeClass the cluster was shared with. Kubernetes only.
+	Sandbox string `json:"sandbox,omitempty"`
+}
+
+func main() {
+	server := flag.String("server", "http://127.0.0.1:8080", "API address")
+	caHash := flag.String("ca-hash", "", "fingerprint of the server's certificate authority, for an https agent port")
+	jobTypes := flag.Bool("job-types", false, "build the ready-made job images, with their models, on this machine")
+	preload := flag.String("preload", "", "images to download ahead of time, comma separated, pinned by digest")
+	enroll := flag.String("enroll", "", "one-time enrollment token")
+	cpu := flag.Int("cpu", 0, "most CPUs to offer (0: half)")
+	mem := flag.Int("mem", 0, "most memory to offer, MB (0: half)")
+	disk := flag.Int("disk", 0, "most disk to offer, MB (0: half of free, up to 50 GB)")
+	gpus := flag.Int("gpu", -1, "NVIDIA GPUs to offer (-1: all, Linux with -runtime docker only)")
+	schedule := flag.String("schedule", "", `hours to run, for example "22-7"`)
+	kind := flag.String("runtime", "", `"vm", "gvisor", "docker" or "k8s" (default: the strongest this machine can run)`)
+	kube := flag.String("context", "", "kubeconfig context of the cluster, for -runtime k8s")
+	homeDir := flag.String("home", "", "where this agent keeps its identity (default ~/.computemesh)")
+	connectOnly := flag.Bool("connect-only", false, "add this machine, then exit (used by the installer)")
+	flag.Parse()
+
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	home := filepath.Join(userHome, ".computemesh")
+	// Where the install script puts Lima.
+	os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Join(home, "lima", "bin"))
+	switch {
+	case *homeDir != "":
+		home = *homeDir
+	case *kind == "k8s":
+		// A cluster has its own identity, so this computer can also be added.
+		home = filepath.Join(home, "k8s-"+filepath.Base(*kube))
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	path := filepath.Join(home, "agent.json")
+
+	if *enroll != "" {
+		if *kind == "" {
+			*kind = detectRuntime()
+		}
+		// GPUs cannot be passed into the VM.
+		if goruntime.GOOS != "linux" || (*kind != "docker" && *kind != "gvisor") {
+			if *gpus > 0 {
+				log.Fatal("-gpu needs Linux with Docker (-runtime docker or gvisor)")
+			}
+			*gpus = 0
+		}
+		// Check before registering, so a broken machine is never listed.
+		if *kind == "gvisor" {
+			if err := (runtime.Docker{Sandbox: "runsc"}).Verify(context.Background()); err != nil {
+				log.Fatal(err)
+			}
+		}
+		// A cluster can be shared only if its sandbox and network block are real.
+		sandbox := ""
+		if *kind == "k8s" {
+			k := runtime.Kube{Context: *kube, Sandbox: "gvisor"}
+			if err := k.Prepare(context.Background()); err != nil {
+				log.Fatal(err)
+			}
+			if err := k.Verify(context.Background()); err != nil {
+				log.Printf("adding the cluster for your own jobs only, not for partners: %v", err)
+			} else {
+				sandbox = k.Sandbox
+			}
+		}
+		host, _ := os.Hostname()
+		arch := goruntime.GOARCH
+		if *kind == "k8s" {
+			node, err := runtime.Kube{Context: *kube}.Largest(context.Background())
+			if err != nil {
+				log.Fatal(err)
+			}
+			*cpu, *mem, *disk = clusterOffer(node, *cpu, *mem, *disk)
+			*gpus, arch = 0, node.Arch
+		} else {
+			*cpu, *mem, *disk, *gpus = realCapacity(home, *cpu, *mem, *disk, *gpus)
+			// Offer a GPU to the sandbox only if the sandbox can really use it.
+			if *kind == "gvisor" && *gpus > 0 {
+				if err := (runtime.Docker{Sandbox: "runsc"}).VerifyGPU(context.Background()); err != nil {
+					log.Printf("offering no GPU: %v", err)
+					*gpus = 0
+				}
+			}
+		}
+		var csr, key []byte
+		if *caHash != "" {
+			// A token or key must never travel unencrypted once a pin is given.
+			if !strings.HasPrefix(*server, "https://") {
+				log.Fatal("-ca-hash needs an https -server address")
+			}
+			if csr, key, err = pki.Request(); err != nil {
+				log.Fatal(err)
+			}
+			agent.Secure(pki.Pinned(*caHash))
+		}
+		body, _ := json.Marshal(api.EnrollRequest{Token: *enroll, CSR: string(csr), Node: store.Node{
+			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm", Sandboxed: *kind == "gvisor" || sandbox != ""}})
+		res, err := agent.HTTP.Post(*server+"/v1/nodes/enroll", "application/json", bytes.NewReader(body))
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer res.Body.Close()
+		cfg := config{Server: *server, Schedule: *schedule, Runtime: *kind, Context: *kube, Sandbox: sandbox, Key: string(key), Images: &[]string{}}
+		if res.StatusCode != http.StatusOK || json.NewDecoder(res.Body).Decode(&cfg) != nil {
+			log.Fatal("enrollment failed: ", res.Status)
+		}
+		access := "it can be shared, because each job runs in its own VM"
+		switch *kind {
+		case "vm":
+		case "gvisor":
+			access = "it can be shared at the Standard level: each job runs under gVisor"
+		case "k8s":
+			access = "private: it runs only your own jobs"
+			if sandbox != "" {
+				access = "it can be shared at the Standard level: each job runs under gVisor"
+			}
+		default:
+			access = "private: it runs only your own jobs, because there is no VM or gVisor"
+		}
+		log.Printf("connected: offering %d CPUs, %d MB memory, %d MB disk, %d GPUs; %s", *cpu, *mem, *disk, *gpus, access)
+		data, _ := json.Marshal(cfg)
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	if *connectOnly {
+		return
+	}
+
+	var cfg config
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// Exit cleanly, so a service does not restart a machine that was removed.
+		log.Print("not enrolled: run with -enroll TOKEN")
+		return
+	}
+	if err != nil || json.Unmarshal(data, &cfg) != nil {
+		log.Fatal("not enrolled: run with -enroll TOKEN")
+	}
+	if *schedule != "" {
+		cfg.Schedule = *schedule
+	}
+	enrolled := cfg.Runtime
+	if enrolled == "" { // enrolled by an older agent
+		enrolled = "docker"
+		if goruntime.GOOS == "darwin" {
+			enrolled = "vm"
+		}
+	}
+	if *kind == "" {
+		*kind = enrolled
+	}
+	if enrolled == "vm" && *kind != "vm" {
+		log.Fatal("this machine was added as a VM machine; add it again to use another runtime")
+	}
+	if enrolled == "gvisor" && *kind != "gvisor" && *kind != "vm" {
+		log.Fatal("this machine was added as a gVisor machine; add it again to use another runtime")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var rt runtime.Runtime
+	switch *kind {
+	case "vm":
+		log.Print("preparing the VM image (a few minutes the first time)")
+		vm := runtime.VM{}
+		if err := vm.Prepare(ctx); err != nil {
+			log.Fatal(err)
+		}
+		rt = vm
+	case "docker":
+		rt = runtime.Docker{}
+	case "gvisor":
+		d := runtime.Docker{Sandbox: "runsc"}
+		if err := d.Verify(ctx); err != nil {
+			log.Fatal(err)
+		}
+		rt = d
+	case "k8s":
+		if *kube != "" {
+			cfg.Context = *kube
+		}
+		k := runtime.Kube{Context: cfg.Context, Sandbox: cfg.Sandbox}
+		if err := k.Prepare(ctx); err != nil {
+			log.Fatal(err)
+		}
+		// The server offers this machine to others, so the sandbox must still hold.
+		if k.Sandbox != "" {
+			if err := k.Verify(ctx); err != nil {
+				log.Fatal("this cluster was shared, but its sandbox no longer checks out: ", err)
+			}
+		}
+		rt = k
+	default:
+		log.Fatalf("unknown runtime %q", *kind)
+	}
+	if cfg.Cert != "" {
+		if err := renewCertificate(&cfg, path); err != nil {
+			log.Print("could not renew the certificate, keeping the current one: ", err)
+		}
+		conf, err := pki.Client([]byte(cfg.CA), []byte(cfg.Cert), []byte(cfg.Key))
+		if err != nil {
+			log.Fatal(err)
+		}
+		agent.Secure(conf)
+	}
+	a := &agent.Agent{Server: cfg.Server, ID: cfg.ID, Token: cfg.Token, Home: home,
+		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule}
+	if cfg.Images != nil {
+		a.Images = *cfg.Images
+	}
+	// Private addresses the owner lets customers' storage links reach.
+	if hosts := os.Getenv("MESH_STORAGE_ALLOW_HOSTS"); hosts != "" {
+		a.StorageHosts = strings.Split(strings.ToLower(hosts), ",")
+	}
+	built, err := cacheImages(ctx, rt, *jobTypes, *preload)
+	if err != nil {
+		log.Printf("could not prepare images, so ready-made jobs may not run here: %v", err)
+	}
+	if built != nil {
+		// Remembered, so a restart without the flag still reports them.
+		a.Images, cfg.Images = built, &built
+		if data, err := json.Marshal(cfg); err == nil {
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				log.Print(err)
+			}
+		}
+	}
+	if a.CloudRegion = agent.Cloud(ctx); a.CloudRegion != "" {
+		log.Print("cloud region: ", a.CloudRegion)
+	}
+	log.Printf("agent running as node %d", cfg.ID)
+	ctx, restart := context.WithCancel(ctx)
+	defer restart()
+	updated := false
+	a.Idle = idle(&cfg, path, func() { updated = true; restart() })
+	err = a.Run(ctx)
+	if updated {
+		log.Print("updated: restarting")
+		os.Exit(3) // not zero, so the service starts the new program
+	}
+	if err != nil {
+		// The token is dead: delete it rather than leave a secret behind.
+		if rmErr := os.Remove(path); rmErr != nil {
+			log.Print(rmErr)
+		}
+		// A clean exit: the service must not restart it.
+		log.Printf("%v; stopped all work and deleted its identity. Add it again to reconnect.", err)
+	}
+}
+
+// cacheImages prepares images ahead of time and returns the job images built.
+func cacheImages(ctx context.Context, rt runtime.Runtime, jobTypes bool, preload string) ([]string, error) {
+	cache, ok := rt.(interface {
+		Cache(context.Context, []runtime.Build, []string) error
+	})
+	var pull []string
+	for _, image := range strings.Split(preload, ",") {
+		if image = strings.TrimSpace(image); image != "" {
+			pull = append(pull, image)
+		}
+	}
+	if !ok || (!jobTypes && len(pull) == 0) {
+		return nil, nil
+	}
+	var builds []runtime.Build
+	if jobTypes {
+		builds = append(builds, runtime.Build{Image: jobtypes.Image, Files: tools.Jobs})
+		extra, err := fs.Sub(tools.Extra, "extra")
+		if err != nil {
+			return nil, err
+		}
+		builds = append(builds, runtime.Build{Image: jobtypes.ExtraImage, Files: extra}) // after Image, which it extends
+		notebook, err := fs.Sub(tools.Notebook, "notebook")
+		if err != nil {
+			return nil, err
+		}
+		builds = append(builds, runtime.Build{Image: jobtypes.NotebookImage, Files: notebook})
+		if _, docker := rt.(runtime.Docker); docker && gpuCount() > 0 {
+			sub, err := fs.Sub(tools.GPU, "gpu")
+			if err != nil {
+				return nil, err
+			}
+			builds = append(builds, runtime.Build{Image: jobtypes.GPUImage, Files: sub})
+		}
+		log.Print("building the job images (several minutes the first time)")
+	}
+	if err := cache.Cache(ctx, builds, pull); err != nil {
+		return nil, err
+	}
+	var built []string
+	for _, b := range builds {
+		built = append(built, b.Image)
+	}
+	return built, nil
+}

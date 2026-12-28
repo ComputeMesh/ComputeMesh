@@ -1,0 +1,1186 @@
+// Package api is the HTTP interface for customers and agents.
+package api
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"computemesh/internal/blob"
+	"computemesh/internal/jobtypes"
+	"computemesh/internal/pki"
+	"computemesh/internal/scheduler"
+	"computemesh/internal/store"
+	"computemesh/internal/web"
+)
+
+const urlTTL = 15 * time.Minute
+
+// Images must be pinned: name@sha256:... or a local image ID sha256:...
+var envVar = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=[^\x00]*$`)
+
+var pinned = regexp.MustCompile(`^([a-z0-9][a-z0-9._/:-]*@)?sha256:[a-f0-9]{64}$`)
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// Probe asks a machine to time a connection; Probed is what it found.
+type Probe struct {
+	ID   int64  `json:"id"`
+	Host string `json:"host"`
+}
+
+type Probed struct {
+	ID int64 `json:"id"`
+	MS int   `json:"ms"`
+}
+
+// The only files offered for download.
+var agentBuild = regexp.MustCompile(`^(agent|mcp)-(darwin|linux)-(amd64|arm64)(\.json)?$`)
+
+type Server struct {
+	Sched scheduler.Scheduler
+	// CA and AgentURL are set when the encrypted agent port is on.
+	// StorageClient replaces the guarded client for customers' storage; tests only.
+	StorageClient *http.Client
+	relay         relay
+	apps          apps
+	// AppsDomain is the host and port notebooks are served on, each under its
+	// own name. Empty: notebooks are off.
+	AppsDomain string
+	AppsScheme string
+	Directory  Directory // nil: company management is off
+	MaxJobs    int       // unfinished jobs per account; 0: the default
+	// ClientIPHeader names the header a proxy in front sets to the caller's address.
+	ClientIPHeader string
+	signups        limiter
+	CA             *pki.CA
+	AgentURL       string
+	Blobs          *blob.Store
+	AdminKey       string
+	SSO            *SSO     // nil when single sign-on is off
+	Secret         []byte   // 32 bytes; encrypts stored GitHub tokens
+	GitHub         string   // API base URL; empty means github.com
+	GitLab         string   // address; empty means gitlab.com
+	CIHosts        []string // self-hosted GitLab hosts allowed on private networks
+}
+
+type SubmitRequest struct {
+	store.Job
+	Type   string `json:"type"` // a ready-made job type; replaces image and command
+	YAML   string `json:"yaml"` // a Kubernetes Job; replaces the other job fields
+	From   int64  `json:"from"` // reuse this job's input when none is sent
+	Input  []byte `json:"input"`
+	Split  int    `json:"split"`  // run the input's lines as this many jobs
+	Verify bool   `json:"verify"` // run again on another machine and compare
+}
+
+type EnrollRequest struct {
+	Token string `json:"token"`
+	CSR   string `json:"csr,omitempty"` // asks for a machine certificate
+	store.Node
+}
+
+type ClaimResponse struct {
+	store.Lease
+	InputURL  string `json:"input_url"`
+	OutputURL string `json:"output_url"`
+	ModelURL  string `json:"model_url,omitempty"`
+}
+
+func Token() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// Hash is how node tokens are stored.
+func Hash(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+func equal(a, b string) bool { return b != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+func reply(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	case errors.Is(err, store.ErrLeaseGone):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, store.ErrStorageInUse):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, store.ErrInUse):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, store.ErrFunds):
+		http.Error(w, err.Error(), http.StatusPaymentRequired)
+	default:
+		log.Print(err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeMax(w, r, v, 1<<20)
+}
+
+func decodeMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func pathID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id
+}
+
+type userHandler func(http.ResponseWriter, *http.Request, store.User)
+
+func (s *Server) user(h userHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := bearer(r)
+		u := store.User{Name: "Operator", Consumer: true, Provider: true}
+		if !equal(key, s.AdminKey) {
+			var err error
+			if s.SSO != nil && strings.Count(key, ".") == 2 {
+				u, err = s.ssoUser(r.Context(), key)
+			} else if u, err = s.Sched.UserByKey(r.Context(), Hash(key)); err == nil {
+				u.Account, u.Consumer, u.Provider = u.Name, true, true
+			} else if errors.Is(err, store.ErrNotFound) {
+				if u, err = s.Sched.UserByAccessKey(r.Context(), Hash(key)); err == nil {
+					if rule := keyRoles[u.KeyRole]; rule == nil || !rule.MatchString(r.Method+" "+r.URL.Path) {
+						http.Error(w, "the role of this access key does not allow that", http.StatusForbidden)
+						return
+					}
+				}
+			}
+			if errors.Is(err, store.ErrNotFound) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			} else if err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		if u.ID != nil {
+			if off, err := s.Sched.Suspended(r.Context(), *u.ID); err != nil {
+				fail(w, err)
+				return
+			} else if off {
+				http.Error(w, "this account is suspended: contact your ComputeMesh operator", http.StatusForbidden)
+				return
+			}
+		}
+		s.audited(w, r, u, h)
+	}
+}
+
+func (s *Server) consumer(h userHandler) http.HandlerFunc {
+	return s.user(func(w http.ResponseWriter, r *http.Request, u store.User) {
+		if !u.Consumer {
+			http.Error(w, "your account cannot deploy jobs", http.StatusForbidden)
+			return
+		}
+		h(w, r, u)
+	})
+}
+
+func (s *Server) provider(h userHandler) http.HandlerFunc {
+	return s.user(func(w http.ResponseWriter, r *http.Request, u store.User) {
+		if !u.Provider {
+			http.Error(w, "your account cannot share hardware", http.StatusForbidden)
+			return
+		}
+		h(w, r, u)
+	})
+}
+
+// owned also requires the job in the path to belong to the caller.
+func (s *Server) owned(h http.HandlerFunc) http.HandlerFunc {
+	return s.consumer(func(w http.ResponseWriter, r *http.Request, u store.User) {
+		if err := s.Sched.Owns(r.Context(), u, pathID(r)); err != nil {
+			fail(w, err)
+			return
+		}
+		h(w, r)
+	})
+}
+
+func (s *Server) node(h func(http.ResponseWriter, *http.Request, int64)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := s.Sched.NodeByToken(r.Context(), Hash(bearer(r)))
+		// Agents delete their identity on 401, so only say it when it is true.
+		if errors.Is(err, store.ErrNotFound) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		h(w, r, id)
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("POST /v1/nodes/enroll", s.enroll)
+	m.HandleFunc("POST /v1/nodes/{id}/heartbeat", s.node(s.heartbeat))
+	m.HandleFunc("POST /v1/nodes/{id}/claim", s.node(s.claim))
+	m.HandleFunc("POST /v1/leases/{id}/renew", s.node(s.renew))
+	m.HandleFunc("POST /v1/leases/{id}/release", s.node(s.release))
+	m.HandleFunc("POST /v1/leases/{id}/complete", s.node(s.complete))
+	m.HandleFunc("POST /v1/jobs", s.consumer(s.submit))
+	m.HandleFunc("POST /v1/clusters", s.consumer(s.createCluster))
+	m.HandleFunc("GET /v1/jobs/{id}/kubeconfig", s.owned(s.kubeconfig))
+	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", s.node(s.putKubeconfig))
+	m.HandleFunc("POST /v1/nodes/{id}/clusters", s.provider(s.setClusters))
+	m.HandleFunc("GET /v1/jobs/{id}", s.owned(s.get))
+	m.HandleFunc("POST /v1/jobs/{id}/rerun", s.owned(s.rerun))
+	for _, method := range []string{"GET", "POST"} {
+		m.HandleFunc(method+" /v1/endpoints/{id}/{path...}", s.owned(s.ask))
+	}
+	m.HandleFunc("POST /v1/jobs/{id}/open", s.consumer(s.openNotebook))
+	m.HandleFunc("POST /v1/leases/{id}/tunnel/{conn}", s.node(s.tunnel))
+	m.HandleFunc("POST /v1/leases/{id}/next", s.node(s.next))
+	m.HandleFunc("POST /v1/leases/{id}/reply", s.node(s.takeReply))
+	m.HandleFunc("POST /v1/signup", s.signup)
+	m.HandleFunc("GET /v1/admin/signups", s.operator(s.listSignups))
+	m.HandleFunc("POST /v1/admin/signups/{id}", s.operator(s.decideSignup))
+	m.HandleFunc("GET /v1/admin/companies", s.operator(s.listCompanies))
+	m.HandleFunc("POST /v1/admin/companies/{name}", s.operator(s.suspendCompany))
+	m.HandleFunc("GET /v1/team", s.team(s.listTeam))
+	m.HandleFunc("POST /v1/team", s.team(s.addMember))
+	m.HandleFunc("POST /v1/team/{member}", s.team(s.updateMember))
+	m.HandleFunc("GET /v1/activity", s.user(s.activity))
+	m.HandleFunc("GET /v1/webhook", s.user(s.webhook))
+	m.HandleFunc("POST /v1/webhook", s.user(s.webhook))
+	m.HandleFunc("GET /metrics", s.user(s.metrics))
+	m.HandleFunc("GET /healthz", s.health)
+	m.HandleFunc("GET /v1/storage", s.consumer(s.getStorage))
+	m.HandleFunc("POST /v1/storage", s.consumer(s.saveStorage))
+	m.HandleFunc("DELETE /v1/storage", s.consumer(s.removeStorage))
+	m.HandleFunc("GET /v1/storage/files", s.consumer(s.storageFiles))
+	m.HandleFunc("GET /v1/batches/{id}/result", s.owned(s.batchResult))
+	m.HandleFunc("GET /v1/jobs/{id}/logs", s.owned(s.logs))
+	m.HandleFunc("POST /v1/jobs/{id}/cancel", s.owned(s.cancel))
+	m.HandleFunc("GET /v1/jobs", s.consumer(s.listJobs))
+	m.HandleFunc("GET /v1/nodes", s.user(s.listNodes))
+	m.HandleFunc("GET /v1/auth-config", func(w http.ResponseWriter, _ *http.Request) {
+		if s.SSO == nil {
+			reply(w, map[string]string{})
+			return
+		}
+		out := map[string]string{"issuer": s.SSO.Issuer, "client": s.SSO.Client}
+		if s.Directory != nil {
+			out["signup"] = "1"
+		}
+		reply(w, out)
+	})
+	m.HandleFunc("GET /v1/me", s.user(s.me))
+	m.HandleFunc("POST /v1/me/roles", s.user(s.chooseRoles))
+	m.HandleFunc("POST /v1/nodes/{id}/access", s.provider(s.access))
+	m.HandleFunc("POST /v1/nodes/{id}/partners", s.provider(s.partner))
+	m.HandleFunc("GET /v1/latency", s.consumer(s.latencies))
+	m.HandleFunc("POST /v1/latency", s.consumer(s.addTarget))
+	m.HandleFunc("DELETE /v1/latency/{id}", s.consumer(s.removeTarget))
+	m.HandleFunc("GET /v1/jobs/{id}/latency", s.consumer(s.jobLatency))
+	m.HandleFunc("GET /v1/market", s.user(s.market))
+	m.HandleFunc("POST /v1/market/listing", s.companyAdmin(s.listing))
+	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
+	m.HandleFunc("POST /v1/market/incoming", s.companyAdmin(s.answer))
+	m.HandleFunc("POST /v1/market/approve", s.user(s.approve))
+	m.HandleFunc("POST /v1/nodes/{id}/remove", s.provider(s.removeNode))
+	m.HandleFunc("POST /v1/nodes/{id}/block", s.user(s.blockNode))
+	m.HandleFunc("POST /v1/nodes/{id}/verify", s.user(s.verifyPlace))
+	m.HandleFunc("POST /v1/nodes/{id}/place", s.provider(s.place))
+	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
+	m.HandleFunc("GET /v1/capacity", s.consumer(s.capacity))
+	m.HandleFunc("GET /v1/stats", s.user(s.stats))
+	m.HandleFunc("GET /v1/billing", s.user(s.billing))
+	m.HandleFunc("POST /v1/billing/credit", s.user(s.credit))
+	m.HandleFunc("POST /v1/accounts", s.user(s.invite))
+	m.HandleFunc("POST /v1/enroll-tokens", s.provider(s.enrollToken))
+	m.HandleFunc("GET /v1/ci", s.ciManager(s.listCI))
+	m.HandleFunc("POST /v1/ci", s.ciManager(s.connectCI))
+	m.HandleFunc("DELETE /v1/ci/{id}", s.ciManager(s.disconnectCI))
+	m.HandleFunc("GET /v1/keys", s.user(s.listKeys))
+	m.HandleFunc("POST /v1/keys", s.user(s.createKey))
+	m.HandleFunc("DELETE /v1/keys/{id}", s.user(s.revokeKey))
+	m.HandleFunc("GET /v1/job-types", s.user(func(w http.ResponseWriter, _ *http.Request, _ store.User) {
+		reply(w, jobtypes.All)
+	}))
+	m.HandleFunc("GET /import/{file}", s.importCluster)
+	m.HandleFunc("GET /downloads/{name}", download)
+	m.Handle("GET /", web.Handler(s.signOnOrigin()))
+	m.Handle("GET /blobs/{key}", s.Blobs)
+	m.Handle("PUT /blobs/{key}", s.Blobs)
+	return m
+}
+
+func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
+	var req EnrollRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	var csr *x509.CertificateRequest
+	if req.CSR != "" {
+		var err error
+		// Checked before the one-time token is spent.
+		if s.CA == nil {
+			err = errors.New("this server does not issue certificates")
+		} else {
+			csr, err = pki.Check([]byte(req.CSR))
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	token := Token()
+	id, err := s.Sched.Redeem(r.Context(), Hash(req.Token), req.Node, Hash(token))
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "invalid, used or expired enrollment token", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := map[string]any{"id": id, "token": token}
+	if csr != nil {
+		cert, err := s.CA.Sign(csr, certName(id))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		out["cert"], out["ca"] = string(cert), string(s.CA.PEM())
+	}
+	reply(w, out)
+}
+
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
+	var req struct {
+		Paused bool     `json:"paused"`
+		Images []string `json:"images"`
+		PingMS int      `json:"ping_ms"`
+		Probes []Probed `json:"probes"`
+		Cloud  string   `json:"cloud"`
+	}
+	if pathID(r) != node {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Sched.Heartbeat(r.Context(), node, req.Paused, req.Images, min(max(req.PingMS, 0), 60000)); err != nil {
+		fail(w, err)
+		return
+	}
+	if country := regionCountry[req.Cloud]; country != "" {
+		if err := s.Sched.SetCloud(r.Context(), node, req.Cloud, country); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	for _, p := range req.Probes[:min(len(req.Probes), 10)] {
+		if err := s.Sched.Measured(r.Context(), node, p.ID, min(max(p.MS, -1), 60000)); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	due, err := s.Sched.Due(r.Context(), node)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ask := make([]Probe, len(due))
+	for i, t := range due {
+		ask[i] = Probe{t.ID, t.Host}
+	}
+	reply(w, map[string]any{"probe": ask})
+}
+
+func outputKey(lease int64) string { return "out-" + strconv.FormatInt(lease, 10) }
+
+func (s *Server) claim(w http.ResponseWriter, r *http.Request, node int64) {
+	if pathID(r) != node {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	l, err := s.Sched.Claim(r.Context(), node)
+	if errors.Is(err, store.ErrNoJob) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	in := s.Blobs.URL("GET", l.Job.InputKey, urlTTL)
+	// Outlives the job; completion still requires a live lease.
+	out := s.Blobs.URL("PUT", outputKey(l.ID), time.Duration(l.Job.TimeoutS)*time.Second+urlTTL)
+	if l.Job.InputURL != "" {
+		in = l.Job.InputURL
+	}
+	if l.Job.OutputURL != "" {
+		out = l.Job.OutputURL
+	}
+	in, out = s.signStorage(r.Context(), l.Job, in, out)
+	l.Job.InputURL, l.Job.OutputURL = "", ""
+	res := ClaimResponse{Lease: l, InputURL: in, OutputURL: out}
+	if l.Job.ModelObject != "" {
+		if b, err := s.bucket(r.Context(), l.Job.AccountID); err == nil {
+			res.ModelURL = b.Link("GET", l.Job.ModelObject, urlTTL)
+		}
+	}
+	reply(w, res)
+}
+
+func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
+	if err := s.Sched.Renew(r.Context(), pathID(r), node); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) release(w http.ResponseWriter, r *http.Request, node int64) {
+	if err := s.Sched.Release(r.Context(), pathID(r), node); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) complete(w http.ResponseWriter, r *http.Request, node int64) {
+	var res scheduler.Result
+	if !decodeMax(w, r, &res, 2<<20) {
+		return
+	}
+	lease := pathID(r)
+	if err := s.Sched.Complete(r.Context(), lease, node, res, outputKey(lease)); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req SubmitRequest
+	if !decodeMax(w, r, &req, 140<<20) {
+		return
+	}
+	if len(req.Input) > blob.MaxSize {
+		http.Error(w, "input is larger than 100 MB", http.StatusRequestEntityTooLarge)
+		return
+	}
+	j := req.Job
+	inURL, outURL := j.InputURL, j.OutputURL
+	j.BatchID, j.CheckOf = 0, 0
+	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
+	maxPrice, network := j.MaxPrice, j.Network
+	country, green := j.Country, j.Green
+	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
+	if req.YAML != "" {
+		var err error
+		if j, err = parseManifest(req.YAML); err != nil {
+			http.Error(w, "YAML: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		req.Type = ""
+		// The notebook is the one ready-made job that YAML can name, by its image.
+		if j.Image == jobtypes.NotebookImage {
+			req.Type = "notebook"
+		}
+	}
+	j.AccountID = u.ID
+	j.Target = target
+	j.Public = public
+	j.AllowStandard = standard
+	j.MaxPrice = maxPrice
+	j.Country, j.Green = country, green
+	j.LatencyTarget, j.MaxLatency = latencyTarget, min(max(maxLatency, 0), 60000)
+	if j.LatencyTarget != 0 {
+		if ok, err := s.Sched.OwnsTarget(r.Context(), u.ID, j.LatencyTarget); err != nil {
+			fail(w, err)
+			return
+		} else if !ok {
+			http.Error(w, "unknown place to measure latency from", http.StatusBadRequest)
+			return
+		}
+	}
+	if country != "" && !countryCode.MatchString(country) {
+		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)
+		return
+	}
+	j.Network = network
+	if network && u.KeyRole != "" {
+		http.Error(w, "an access key cannot give a job network access", http.StatusForbidden)
+		return
+	}
+	if network {
+		// The job reaches whatever the machine can reach, so only someone who
+		// manages the machines may start one, and only with a machine to run it.
+		if u.Company && !u.CompanyAdmin && !u.Admin() {
+			http.Error(w, "only a company admin can give a job network access", http.StatusForbidden)
+			return
+		}
+		own, err := s.Sched.Nodes(r.Context(), u)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if len(own) == 0 {
+			http.Error(w, "a job with network access needs a machine of your own: add one under Hardware", http.StatusBadRequest)
+			return
+		}
+	}
+	if maxPrice < 0 || maxPrice > store.MaxPrice {
+		http.Error(w, "highest price is out of range", http.StatusBadRequest)
+		return
+	}
+	if name != "" {
+		j.Name = name
+	}
+	var fits store.Node // the chosen machine's size
+	if target != 0 {
+		// The caller's own machines, or a partner's that is online, can be chosen.
+		nodes, err := s.Sched.Nodes(r.Context(), u)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool { return n.ID == target && n.Blocked == "" && (!u.Admin() || n.Operator) })
+		if i >= 0 {
+			j.Arch, fits = nodes[i].Arch, nodes[i].Node
+		} else {
+			var offers []store.Offer
+			if s.Sched.Share {
+				if offers, err = s.Sched.Offers(r.Context(), u); err != nil {
+					fail(w, err)
+					return
+				}
+			}
+			i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == target })
+			if i < 0 {
+				http.Error(w, "that machine is not available to you: it may be offline, not shared or have no price yet", http.StatusBadRequest)
+				return
+			}
+			if offers[i].Standard && !j.AllowStandard {
+				http.Error(w, `that machine is Standard (gVisor): choose "Standard or better"`, http.StatusBadRequest)
+				return
+			}
+			if j.Network {
+				http.Error(w, "jobs with network access run only on your own machines", http.StatusBadRequest)
+				return
+			}
+			o := offers[i]
+			j.Arch, fits = o.Arch, store.Node{CPU: o.CPU, MemMB: o.MemMB, DiskMB: o.DiskMB, GPUs: o.GPUs}
+		}
+	}
+	approved, app := false, 0 // app is the port of a job type that is a web app
+	if req.Type != "" {
+		t, ok := jobtypes.Find(req.Type)
+		if !ok {
+			http.Error(w, "unknown job type", http.StatusBadRequest)
+			return
+		}
+		j.Image, j.Command, approved = t.ImageName(), []string{"sh", "-c", t.Command}, true
+		j.GPUs = max(j.GPUs, t.GPUs)
+		if j.Name == "" {
+			j.Name = t.Name
+		}
+		j.MemMB = max(j.MemMB, t.MemMB)
+		if app = t.Port; app > 0 {
+			req.Endpoint = app
+		}
+	}
+	if !(approved || pinned.MatchString(j.Image)) || j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
+		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.Arch == "" {
+		http.Error(w, "image must be pinned by digest and limits must be positive", http.StatusBadRequest)
+		return
+	}
+	// A job that can never fit would wait for ever.
+	if target != 0 && (j.CPU > fits.CPU || j.MemMB > fits.MemMB || j.DiskMB > fits.DiskMB || j.GPUs > fits.GPUs) {
+		http.Error(w, fmt.Sprintf("too big for that machine: it offers %d CPU, %d MB memory, %d MB disk and %d GPUs",
+			fits.CPU, fits.MemMB, fits.DiskMB, fits.GPUs), http.StatusBadRequest)
+		return
+	}
+	if len(j.Env) > 50 || slices.ContainsFunc(j.Env, func(e string) bool { return !envVar.MatchString(e) }) {
+		http.Error(w, "environment variables must be KEY=VALUE, at most 50", http.StatusBadRequest)
+		return
+	}
+	if len(j.Name) > 100 {
+		http.Error(w, "name is longer than 100 characters", http.StatusBadRequest)
+		return
+	}
+	j.InputURL, j.OutputURL = inURL, outURL
+	j.InputObject, j.OutputObject = strings.TrimSpace(req.InputObject), strings.TrimSpace(req.OutputObject)
+	j.ModelObject, j.ModelID = strings.TrimSpace(req.ModelObject), ""
+	j.Endpoint = req.Endpoint
+	if j.Endpoint < 0 || j.Endpoint > 65535 || (j.Endpoint > 0 && ((req.Type != "" && app == 0) || req.Split > 1 || req.Verify || network || j.Cluster)) {
+		http.Error(w, "an endpoint runs your own image, and cannot be split, checked or given network access", http.StatusBadRequest)
+		return
+	}
+	stored := j.InputObject != "" || j.OutputObject != "" || j.ModelObject != ""
+	if stored && (req.Split > 1 || req.Verify || u.KeyRole != "" || inURL != "" || outURL != "" || len(req.Input) > 0 || j.Cluster || len(j.InputObject) > 900 || len(j.OutputObject) > 900) {
+		http.Error(w, "choose a file from your storage, or upload one, not both; access keys cannot use storage", http.StatusBadRequest)
+		return
+	}
+	if stored {
+		if err := s.useStorage(r.Context(), &j); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		// The disk may have grown to fit the file.
+		if target != 0 && j.DiskMB > fits.DiskMB {
+			http.Error(w, "that machine's disk is too small for this file", http.StatusBadRequest)
+			return
+		}
+	}
+	external := inURL != "" || outURL != "" || stored
+	switch {
+	case !storageLink(inURL) || !storageLink(outURL):
+		http.Error(w, "storage links must be https addresses without a user name or password", http.StatusBadRequest)
+		return
+	case inURL != "" && len(req.Input) > 0:
+		http.Error(w, "give either a file or an input link, not both", http.StatusBadRequest)
+		return
+	case req.Split < 0 || req.Split > maxParts:
+		http.Error(w, fmt.Sprintf("a job can be split into at most %d parts", maxParts), http.StatusBadRequest)
+		return
+	case (req.Split > 1 || req.Verify) && (external || network):
+		http.Error(w, "splitting and checking work only with an uploaded file, and without network access", http.StatusBadRequest)
+		return
+	case req.Split > 1 && (req.Verify || target != 0 || !lineTypes[req.Type]):
+		http.Error(w, "splitting works for line-based job types, on any available machine, without checking", http.StatusBadRequest)
+		return
+	case req.Verify && target != 0:
+		http.Error(w, "checking needs any available machine, so a second one can be used", http.StatusBadRequest)
+		return
+	}
+	if err := s.room(r.Context(), u.ID, max(req.Split, 1)); err != nil {
+		http.Error(w, err.Error(), http.StatusTooManyRequests)
+		return
+	}
+	j.InputKey = "in-" + Token()
+	if req.Split > 1 {
+		s.submitParts(w, r, j, req)
+		return
+	}
+	if req.From != 0 && len(req.Input) == 0 {
+		// Inputs are never changed, so jobs can share one.
+		if err := s.Sched.Owns(r.Context(), u, req.From); err != nil {
+			fail(w, err)
+			return
+		}
+		old, err := s.Sched.Job(r.Context(), req.From)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		j.InputKey = old.InputKey
+	} else if err := s.Blobs.Put(j.InputKey, strings.NewReader(string(req.Input))); err != nil {
+		fail(w, err)
+		return
+	}
+	id, err := s.Sched.CreateJob(r.Context(), j)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := map[string]int64{"id": id}
+	if req.Verify {
+		j.CheckOf, j.Name = id, strings.TrimSpace("check of #"+strconv.FormatInt(id, 10)+" "+j.Name)
+		if out["check"], err = s.Sched.CreateJob(r.Context(), j); err != nil {
+			// Do not run half of what was asked for.
+			_ = s.Sched.Cancel(r.Context(), id)
+			fail(w, err)
+			return
+		}
+	}
+	reply(w, out)
+}
+
+// submitParts queues one job for each part of the input. All or none run.
+func (s *Server) submitParts(w http.ResponseWriter, r *http.Request, j store.Job, req SubmitRequest) {
+	input := req.Input
+	if req.From != 0 && len(input) == 0 {
+		http.Error(w, "choose the input file again to split it", http.StatusBadRequest)
+		return
+	}
+	parts, err := split(input, req.Split, headerTypes[req.Type])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var ids []int64
+	cancel := func() {
+		for _, id := range ids {
+			_ = s.Sched.Cancel(r.Context(), id)
+		}
+	}
+	name := j.Name
+	for i, part := range parts {
+		j.InputKey = "in-" + Token()
+		j.Name = strings.TrimSpace(fmt.Sprintf("%s (part %d of %d)", name, i+1, len(parts)))
+		err := s.Blobs.Put(j.InputKey, strings.NewReader(string(part)))
+		var id int64
+		if err == nil {
+			id, err = s.Sched.CreateJob(r.Context(), j)
+		}
+		if err == nil {
+			ids = append(ids, id)
+			err = s.Sched.SetBatch(r.Context(), id, ids[0])
+		}
+		if err != nil {
+			cancel()
+			fail(w, err)
+			return
+		}
+	}
+	reply(w, map[string]int64{"id": ids[0], "parts": int64(len(ids))})
+}
+
+func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+	j, err := s.Sched.Job(r.Context(), pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	attempts, err := s.Sched.Attempts(r.Context(), j.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if j.Network {
+		j.Env = nil // keys and CI tokens are not for reading back
+	}
+	why, err := s.Sched.Waiting(r.Context(), []int64{j.ID})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	j.Waiting = why[j.ID]
+	res := struct {
+		store.Job
+		History   []store.Attempt `json:"history"`
+		Type      string          `json:"type,omitempty"`
+		OutputURL string          `json:"output_url,omitempty"`
+		External  bool            `json:"external,omitempty"` // files stay in the customer's storage
+		Parts     []store.Part    `json:"parts,omitempty"`
+		Check     *Check          `json:"check,omitempty"`
+	}{Job: j, History: attempts, External: j.OutputURL != "", Check: s.check(r, j)}
+	// A result in connected storage can be fetched with a fresh link.
+	if j.OutputObject != "" && j.State == "succeeded" {
+		if b, err := s.bucket(r.Context(), j.AccountID); err == nil {
+			res.OutputURL = b.Link("GET", j.OutputObject, urlTTL)
+		}
+	}
+	// The links give access to the customer's files.
+	res.Job.InputURL = ""
+	if j.BatchID != 0 {
+		if res.Parts, err = s.Sched.Batch(r.Context(), j.BatchID); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	for _, t := range jobtypes.All {
+		if j.Image == t.ImageName() && len(j.Command) == 3 && j.Command[2] == t.Command {
+			res.Type = t.ID
+		}
+	}
+	res.Job.OutputURL = ""
+	if j.State == "succeeded" && j.OutputKey != "" {
+		res.OutputURL = s.Blobs.URL("GET", j.OutputKey, urlTTL)
+	}
+	reply(w, res)
+}
+
+func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
+	j, err := s.Sched.Job(r.Context(), pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte(j.Logs))
+}
+
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
+	if err := s.Sched.Cancel(r.Context(), pathID(r)); err != nil {
+		fail(w, err)
+	}
+}
+
+const pageSize = 25
+
+// page reads ?page=N, counted from 1. Without it, the newest 100 are returned.
+func page(r *http.Request) (limit, offset int) {
+	n, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || n < 1 {
+		return 100, 0
+	}
+	return pageSize, (min(n, 1_000_000) - 1) * pageSize
+}
+
+func (s *Server) listJobs(w http.ResponseWriter, r *http.Request, u store.User) {
+	f := store.JobFilter{State: r.URL.Query().Get("state"), Query: r.URL.Query().Get("q")}
+	f.Limit, f.Offset = page(r)
+	jobs, counts, err := s.Sched.Jobs(r.Context(), u, f)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ids := make([]int64, len(jobs))
+	for i, j := range jobs {
+		ids[i] = j.ID
+	}
+	why, err := s.Sched.Waiting(r.Context(), ids)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for i := range jobs {
+		jobs[i].Waiting = why[jobs[i].ID]
+	}
+	// The body stays a plain list; the totals go beside it.
+	header, err := json.Marshal(counts)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("X-Counts", string(header))
+	reply(w, jobs)
+}
+
+func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User) {
+	nodes, err := s.Sched.Nodes(r.Context(), u)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for i := range nodes {
+		nodes[i].Shared = s.Sched.Share && (nodes[i].Isolated || nodes[i].Sandboxed) && !nodes[i].Private && (nodes[i].Operator || len(nodes[i].Partners) > 0 || s.Sched.Community)
+	}
+	reply(w, nodes)
+}
+
+func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
+	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole})
+}
+
+// invite creates an account. The key is shown once and only its hash is kept.
+func (s *Server) invite(w http.ResponseWriter, r *http.Request, u store.User) {
+	if !u.Admin() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" || len(name) > 100 {
+		http.Error(w, "name must be 1 to 100 characters", http.StatusBadRequest)
+		return
+	}
+	key := Token()
+	if err := s.Sched.CreateAccount(r.Context(), name, Hash(key)); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]string{"key": key})
+}
+
+func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.User) {
+	token := Token()
+	if err := s.Sched.CreateEnrollToken(r.Context(), u, Hash(token)); err != nil {
+		fail(w, err)
+		return
+	}
+	out := map[string]string{"token": token}
+	if s.CA != nil {
+		out["agent_url"], out["ca_hash"] = s.AgentURL, s.CA.Hash()
+	}
+	reply(w, out)
+}
+
+// rerun queues an identical copy that stays with the original owner.
+func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
+	j, err := s.Sched.Job(r.Context(), pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if j.Cluster {
+		http.Error(w, "rent a new cluster from the Marketplace", http.StatusBadRequest)
+		return
+	}
+	if j.Network {
+		http.Error(w, "a job with network access cannot be run again: its keys are not kept. Clone it and enter them, or restart a CI build from GitHub or GitLab", http.StatusBadRequest)
+		return
+	}
+	if j.InputURL != "" || j.OutputURL != "" {
+		http.Error(w, "the storage links were erased when the job ended: deploy it again with new ones", http.StatusBadRequest)
+		return
+	}
+	j.BatchID, j.CheckOf = 0, 0
+	id, err := s.Sched.CreateJob(r.Context(), j)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]int64{"id": id})
+}
+
+func (s *Server) signOnOrigin() string {
+	if s.SSO == nil {
+		return ""
+	}
+	u, err := url.Parse(s.SSO.Issuer)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func (s *Server) billing(w http.ResponseWriter, r *http.Request, u store.User) {
+	limit, offset := page(r)
+	b, err := s.Sched.Billing(r.Context(), u, limit, offset)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, b)
+}
+
+// credit records money the operator received outside ComputeMesh.
+func (s *Server) credit(w http.ResponseWriter, r *http.Request, u store.User) {
+	if !u.Admin() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Account int64 `json:"account"`
+		Amount  int64 `json:"amount"` // millionths of a euro
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Amount == 0 || req.Amount > 1e12 || req.Amount < -1e12 {
+		http.Error(w, "amount is out of range", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.Credit(r.Context(), req.Account, req.Amount); err != nil {
+		fail(w, err)
+	}
+}
+
+// chooseRoles lets a person with their own account decide how they use ComputeMesh.
+// Company roles are not self-service: they control the company's money and machines.
+func (s *Server) chooseRoles(w http.ResponseWriter, r *http.Request, u store.User) {
+	// Only sign-on users have an email; API key accounts always have both roles.
+	if u.Admin() || u.Company || u.Email == "" || !(u.Consumer || u.Provider) {
+		http.Error(w, "your roles are set by the operator", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Consumer bool `json:"consumer"`
+		Provider bool `json:"provider"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if !req.Consumer && !req.Provider {
+		http.Error(w, "choose at least one", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.ChooseRoles(r.Context(), *u.ID, req.Consumer, req.Provider); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request, u store.User) {
+	zone := r.URL.Query().Get("tz")
+	if _, err := time.LoadLocation(zone); err != nil || zone == "Local" {
+		zone = ""
+	}
+	if zone == "" {
+		zone = "UTC"
+	}
+	days, err := s.Sched.Stats(r.Context(), u, zone)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, days)
+}
+
+func (s *Server) capacity(w http.ResponseWriter, r *http.Request, u store.User) {
+	offers := []store.Offer{}
+	if s.Sched.Share {
+		var err error
+		if offers, err = s.Sched.Offers(r.Context(), u); err != nil {
+			fail(w, err)
+			return
+		}
+		if !s.Sched.Community {
+			offers = slices.DeleteFunc(offers, func(o store.Offer) bool { return !o.Partner })
+		}
+	}
+	reply(w, offers)
+}
+
+func (s *Server) price(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		Price int64 `json:"price"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Price < 0 || req.Price > store.MaxPrice {
+		http.Error(w, "price is out of range", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.SetPrice(r.Context(), u, pathID(r), req.Price); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) access(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		Private bool `json:"private"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Sched.SetPrivate(r.Context(), u, pathID(r), req.Private); err != nil {
+		fail(w, err)
+	}
+}
+
+var companyName = regexp.MustCompile(`^[^/]{1,100}$`)
+
+// partner stops sharing with a company. Starting it goes through the
+// marketplace, where the owner accepts.
+func (s *Server) partner(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		Company string `json:"company"`
+		Add     bool   `json:"add"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if !companyName.MatchString(req.Company) {
+		http.Error(w, "company name is missing or not valid", http.StatusBadRequest)
+		return
+	}
+	if req.Add {
+		http.Error(w, "a partnership starts when the machine's owner accepts a request in the Marketplace", http.StatusForbidden)
+		return
+	}
+	if err := s.Sched.RemovePartner(r.Context(), u, pathID(r), req.Company); err != nil {
+		fail(w, err)
+	}
+}
+
+// blockNode is the operator's brake on a machine that misbehaves.
+func (s *Server) blockNode(w http.ResponseWriter, r *http.Request, u store.User) {
+	if !u.Admin() {
+		http.Error(w, "operator only", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"` // empty lets the machine back
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if len(reason) > 200 {
+		http.Error(w, "give a reason of at most 200 characters", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.BlockNode(r.Context(), pathID(r), reason); err != nil {
+		fail(w, err)
+	}
+}
+
+// place lets a machine's owner say where it is and what powers it.
+func (s *Server) place(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		Country string `json:"country"`
+		Green   bool   `json:"green"`
+		Probes  *bool  `json:"probes"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Country != "" && !countryCode.MatchString(req.Country) {
+		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.SetPlace(r.Context(), u, pathID(r), req.Country, req.Green, req.Probes == nil || *req.Probes); err != nil {
+		fail(w, err)
+	}
+}
+
+// verifyPlace records that the operator has checked where a machine is.
+func (s *Server) verifyPlace(w http.ResponseWriter, r *http.Request, u store.User) {
+	if !u.Admin() {
+		http.Error(w, "operator only", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Verified bool `json:"verified"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Sched.VerifyPlace(r.Context(), pathID(r), req.Verified); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u store.User) {
+	if err := s.Sched.RemoveNode(r.Context(), u, pathID(r)); err != nil {
+		fail(w, err)
+	}
+}
+
+// download serves the agent and tool builds.
+func download(w http.ResponseWriter, r *http.Request) {
+	if name := r.PathValue("name"); agentBuild.MatchString(name) {
+		http.ServeFile(w, r, "bin/dist/"+name)
+	} else {
+		http.NotFound(w, r)
+	}
+}

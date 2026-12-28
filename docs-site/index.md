@@ -1,0 +1,31 @@
+---
+layout: home
+hero:
+  name: ComputeMesh
+  text: "Run workloads close to where you need them"
+  tagline: "Use computers from companies you trust. Choose them by latency, location and price."
+  actions:
+    - theme: brand
+      text: Why ComputeMesh
+      link: /guide/why
+    - theme: alt
+      text: Architecture
+      link: /guide/architecture
+features:
+  - title: "Low latency by choice"
+    details: "See how far each machine is from you or your data, set a limit, and run on a partner nearby."
+  - title: "Isolated by design"
+    details: "Each job gets a fresh virtual machine, or a gVisor sandbox if you allow it, with no network by default."
+  - title: "No servers to buy"
+    details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
+---
+
+## How it works
+
+1. **Connect.** A provider adds a machine with one command.
+2. **Agree.** The two companies accept the terms and become partners.
+3. **Run.** Choose a task and a machine, add your file and download the result.
+
+::: info
+Early preview: not yet a hosted service, and online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine. See [Product status](/guide/status).
+:::

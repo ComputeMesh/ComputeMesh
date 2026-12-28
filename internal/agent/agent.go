@@ -1,0 +1,415 @@
+// Package agent is the provider side: heartbeat, claim, run, report.
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"computemesh/internal/api"
+	"computemesh/internal/runtime"
+	"computemesh/internal/scheduler"
+)
+
+type Agent struct {
+	// ModelCache is the most disk, in bytes, kept models may use; 0 means 30 GB.
+	ModelCache int64
+	// Idle is called between jobs, when it is safe to restart.
+	Idle func()
+	// Images are the ready-made job images here; nil if not known.
+	Images []string
+	// StorageHosts may be private addresses that customers' links point at.
+	StorageHosts []string
+	StorageTLS   *tls.Config // nil uses the system's certificates
+	Server       string
+	ID           int64
+	Token        string
+	Home         string // holds scratch dirs and the pause file
+	Runtime      runtime.Runtime
+	Interval     time.Duration
+	Schedule     string // "22-7" means 22:00 to 07:00; empty means always
+
+	offline atomic.Bool
+	ping    atomic.Int64 // last heartbeat's round trip, ms
+	probes  probes
+	recent  recent
+	// Where the cloud provider says this machine is; "" elsewhere.
+	CloudRegion string
+}
+
+// InSchedule reports whether hour falls inside a "from-to" window.
+func InSchedule(s string, hour int) bool {
+	if s == "" {
+		return true
+	}
+	a, b, ok := strings.Cut(s, "-")
+	from, e1 := strconv.Atoi(a)
+	to, e2 := strconv.Atoi(b)
+	if !ok || e1 != nil || e2 != nil {
+		return false // fail closed: never run on a schedule we cannot read
+	}
+	if from <= to {
+		return hour >= from && hour < to
+	}
+	return hour >= from || hour < to
+}
+
+// Paused is true after the owner runs "mesh pause".
+func (a *Agent) Paused() bool {
+	_, err := os.Stat(filepath.Join(a.Home, "paused"))
+	return !errors.Is(err, os.ErrNotExist)
+}
+
+// HTTP carries all the agent's traffic with the server.
+var HTTP = &http.Client{Timeout: 2 * time.Minute}
+
+// Secure makes HTTP use this TLS setup.
+func Secure(conf *tls.Config) {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = conf
+	HTTP.Transport = t
+}
+
+// Heartbeats and other small requests give up early, so that a connection that
+// died silently is replaced before the machine is shown as offline for long.
+const controlTimeout = 15 * time.Second
+
+// Transfers and results are retried this often, to ride out a network drop.
+var retryWaits = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, 30 * time.Second, time.Minute}
+
+var errOffline = errors.New("offline")
+
+// retry runs f again while it fails for a reason that may pass: the network or
+// a server error, not a refusal.
+func retry(ctx context.Context, f func() (int, error)) error {
+	for i := 0; ; i++ {
+		status, err := f()
+		if err == nil || (status >= 300 && status < 500) || i == len(retryWaits) {
+			return err
+		}
+		log.Printf("%v; trying again in %s", err, retryWaits[i])
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(retryWaits[i]):
+		}
+	}
+}
+
+func (a *Agent) post(ctx context.Context, path string, in, out any) (int, error) {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", a.Server+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.Token)
+	res, err := HTTP.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized {
+		return res.StatusCode, ErrRemoved
+	}
+	if res.StatusCode >= 300 {
+		return res.StatusCode, fmt.Errorf("%s: %s", path, res.Status)
+	}
+	if out != nil && res.StatusCode == http.StatusOK {
+		err = json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode, err
+}
+
+// ErrRemoved means the server no longer accepts this machine.
+var ErrRemoved = errors.New("this machine was removed from ComputeMesh")
+
+func (a *Agent) heartbeat(ctx context.Context) error {
+	start := time.Now()
+	var out struct {
+		Probe []api.Probe `json:"probe"`
+	}
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+		if errors.Is(err, ErrRemoved) {
+			return err
+		}
+		// Say it once, not every few seconds for as long as it lasts.
+		if ctx.Err() == nil && !a.offline.Swap(true) {
+			log.Printf("lost the connection to the server, retrying: %v", err)
+		}
+		return errOffline
+	}
+	// Reported with the next one.
+	a.ping.Store(a.recent.add(max(1, time.Since(start).Milliseconds())))
+	a.probes.measure(ctx, out.Probe)
+	if a.offline.Swap(false) {
+		log.Print("connected to the server again")
+	}
+	return nil
+}
+
+// Run loops until ctx is cancelled, or returns ErrRemoved.
+func (a *Agent) Run(ctx context.Context) error {
+	for ctx.Err() == nil {
+		err := a.heartbeat(ctx)
+		if err == nil && !a.Paused() && InSchedule(a.Schedule, time.Now().Hour()) {
+			err = a.Once(ctx)
+		}
+		if err == nil && a.Idle != nil {
+			a.Idle()
+		}
+		if errors.Is(err, ErrRemoved) {
+			return err
+		}
+		if err != nil && !errors.Is(err, errOffline) {
+			log.Print(err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(a.Interval):
+		}
+	}
+	return nil
+}
+
+// Once claims and runs at most one job.
+func (a *Agent) Once(ctx context.Context) error {
+	var c api.ClaimResponse
+	status, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/claim", a.ID), struct{}{}, &c)
+	if err != nil || status == http.StatusNoContent {
+		return err
+	}
+	lease := fmt.Sprintf("/v1/leases/%d", c.ID)
+
+	runCtx, stop := context.WithTimeout(ctx, time.Duration(c.Job.TimeoutS)*time.Second)
+	defer stop()
+	ownerStop, lost, removed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	// Renew the lease while working and watch for "stop now".
+	go func() {
+		defer close(finished)
+		tick := time.NewTicker(a.Interval)
+		defer tick.Stop()
+		for {
+			if a.Paused() {
+				close(ownerStop)
+				stop()
+				return
+			}
+			err := a.heartbeat(ctx)
+			if errors.Is(err, errOffline) {
+				err = nil // still try to renew: the lease decides
+			}
+			var status int
+			if err == nil {
+				status, err = a.post(ctx, lease+"/renew", struct{}{}, nil)
+			}
+			if errors.Is(err, ErrRemoved) {
+				close(removed)
+				stop() // kills the running job
+				return
+			}
+			if status == http.StatusConflict {
+				close(lost)
+				stop()
+				return
+			} else if err != nil {
+				log.Print(err)
+			}
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+
+	start := time.Now()
+	logs, runErr := a.execute(runCtx, c)
+	seconds := time.Since(start).Seconds()
+	close(done)
+	<-finished
+
+	report := context.WithoutCancel(ctx)
+	select {
+	case <-removed:
+		return ErrRemoved
+	case <-lost:
+		return nil // cancelled or reassigned: nothing to report
+	case <-ownerStop:
+		return retry(ctx, func() (int, error) { return a.post(report, lease+"/release", struct{}{}, nil) })
+	default:
+	}
+	if ctx.Err() != nil { // agent shutting down
+		_, err = a.post(report, lease+"/release", struct{}{}, nil)
+		return err
+	}
+	if runErr != nil {
+		logs += "\nagent: " + runErr.Error()
+	}
+	result := scheduler.Result{Success: runErr == nil, Seconds: seconds, Logs: logs}
+	return retry(ctx, func() (int, error) { return a.post(report, lease+"/complete", result, nil) })
+}
+
+// execute downloads the input, runs the job, uploads the output and deletes scratch.
+func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error) {
+	scratch := filepath.Join(a.Home, "scratch", fmt.Sprintf("lease-%d", c.ID))
+	in, out := filepath.Join(scratch, "in"), filepath.Join(scratch, "out")
+	defer os.RemoveAll(scratch)
+	for _, d := range []string{in, out} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return "", err
+		}
+	}
+	// The job runs as an unprivileged user; scratch's parent stays private to the owner.
+	if err := os.Chmod(out, 0o777); err != nil {
+		return "", err
+	}
+	input := filepath.Join(in, "input")
+	// A customer's storage may hold far more than an upload, up to the job's disk limit.
+	in100, most := int64(0), int64(0)
+	if external(c.InputURL) {
+		in100 = min(int64(c.Job.DiskMB)<<20, maxExternal)
+	}
+	if external(c.OutputURL) {
+		most = min(int64(c.Job.DiskMB)<<20, maxExternal)
+	}
+	if err := retry(ctx, func() (int, error) { return a.download(ctx, c.InputURL, input, in100) }); err != nil {
+		return "", err
+	}
+	spec := runtime.Spec{
+		Name: fmt.Sprintf("mesh-lease-%d", c.ID), Image: c.Job.Image, Command: c.Job.Command, Env: c.Job.Env,
+		CPU: c.Job.CPU, MemMB: c.Job.MemMB, GPUs: c.Job.GPUs, InDir: in, OutDir: out, MaxResult: most, Network: c.Job.Network, Cluster: c.Job.Cluster,
+		Serve: c.Job.Endpoint > 0,
+		Ready: func(kubeconfig string) error {
+			return retry(ctx, func() (int, error) {
+				return a.post(ctx, fmt.Sprintf("/v1/leases/%d/kubeconfig", c.ID), map[string]string{"kubeconfig": kubeconfig}, nil)
+			})
+		},
+	}
+	if c.Job.ModelObject != "" {
+		dir, file, err := a.model(ctx, c.ModelURL, c.Job.ModelID, c.Job.ModelObject)
+		if err != nil {
+			return "", fmt.Errorf("model: %w", err)
+		}
+		spec.ModelDir, spec.ModelFile = dir, file
+	}
+	if c.Job.Endpoint > 0 {
+		box, ok := a.Runtime.(execer)
+		if !ok {
+			return "", errors.New("endpoints are not supported on this kind of machine")
+		}
+		serving, stop := context.WithCancel(ctx)
+		defer stop()
+		go a.serve(serving, box, c.ID, spec.Name, c.Job.Endpoint)
+	}
+	logs, err := a.Runtime.Run(ctx, spec)
+	// An endpoint is meant to run until its time is up.
+	if c.Job.Endpoint > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return logs, nil
+	}
+	if err != nil {
+		return logs, err
+	}
+	if c.Job.Endpoint > 0 {
+		return logs, errors.New("the model server stopped on its own")
+	}
+	// A cluster ends when its time does, so what is left to send cannot be bound by it.
+	if c.Job.Cluster {
+		ctx = context.WithoutCancel(ctx)
+	}
+	return logs, retry(ctx, func() (int, error) { return a.upload(ctx, c.OutputURL, filepath.Join(out, "result"), most) })
+}
+
+// download stores the input. limit caps its size in bytes; 0 means no cap here.
+func (a *Agent) download(ctx context.Context, link, path string, limit int64) (int, error) {
+	client, full := a.client(link)
+	req, err := http.NewRequestWithContext(ctx, "GET", full, nil)
+	if err != nil {
+		return 0, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, quiet(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return res.StatusCode, fmt.Errorf("download input: %s", res.Status)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return 0, err
+	}
+	if limit > 0 {
+		var n int64
+		if n, err = io.Copy(f, io.LimitReader(res.Body, limit+1)); err == nil && n > limit {
+			// Trying again cannot help.
+			err, res.StatusCode = errors.New("the input is larger than the job's disk limit"), http.StatusRequestEntityTooLarge
+			f.Close()
+			return res.StatusCode, err
+		}
+	} else {
+		_, err = io.Copy(f, res.Body)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return 0, err
+}
+
+func (a *Agent) upload(ctx context.Context, link, path string, limit int64) (int, error) {
+	if limit == 0 {
+		limit = 100 << 20
+	}
+	// The job controls this path: a symlink could point at any file on the host.
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// Writing a result is optional: return an empty one.
+		if err = os.WriteFile(path, nil, 0o600); err == nil {
+			info, err = os.Lstat(path)
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return http.StatusBadRequest, fmt.Errorf("/out/result must be a regular file under %d MB", limit>>20)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	client, full := a.client(link)
+	req, err := http.NewRequestWithContext(ctx, "PUT", full, f)
+	if err != nil {
+		return 0, err
+	}
+	req.ContentLength = info.Size()
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, quiet(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return res.StatusCode, fmt.Errorf("upload output: %s", res.Status)
+	}
+	return res.StatusCode, nil
+}
