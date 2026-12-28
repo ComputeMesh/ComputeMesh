@@ -1782,7 +1782,7 @@ async function refresh() {
   $("app").hidden = false;
   $("login").hidden = true;
   $("who").textContent = displayName();
-  $("whoSub").textContent = [me.company && me.account, roleName()].filter(Boolean).join(" · ");
+  $("whoSub").textContent = [me.company && me.account, roleName()].filter(Boolean).join("\n");
   $("initials").textContent = initials();
   // Show each person only what their role allows. The API enforces the same.
   document.querySelector('nav a[data-page="jobs"]').hidden = !me.consumer;

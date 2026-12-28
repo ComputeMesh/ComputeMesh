@@ -65,6 +65,7 @@ nav a[aria-current=page]{background:var(--accent);color:#fff}
 .profile{margin-top:auto;display:flex;gap:10px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid #374151;border-radius:0;color:#fff;padding:14px 8px 0;width:100%}
 .id{display:grid;min-width:0}
 .id strong,.id small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#whoSub{white-space:pre}
 .id small{color:#9ca3af;font-size:12px}
 .avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-weight:600;font-size:13px}
 .avatar.big{width:56px;height:56px;font-size:18px}
