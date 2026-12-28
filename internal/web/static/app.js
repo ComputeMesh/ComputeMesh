@@ -830,10 +830,23 @@ function sharingState(n) {
   return is("In marketplace", "requested", "Listed. No company has asked to use it yet.");
 }
 
+// Requests waiting for an answer, shown on each machine that could serve them.
+// A partnership is with the company, so accepting covers every offered machine.
+function requestsFor(n) {
+  if (!me.company_admin || !ownMachine(n) || n.private || n.blocked || !(n.isolated || n.sandboxed)) return [];
+  return (market.incoming ?? []).filter(r => !r.accepted).map(r => {
+    const line = el("div", "", "ask-row");
+    line.append(el("span", `${r.company} asks to use your machines`),
+      button("Accept", () => acceptPartner(r.company), ""),
+      button("Decline", () => send("incoming", { company: r.company })));
+    return line;
+  });
+}
+
 function access(n) {
   const s = sharingState(n);
   const td = cell(el("span", s.label, "badge " + s.tone));
-  td.append(button(n.private ? "Share" : "Manage", () => openShare(n.id)), el("span", s.text, "sub"), el("span", level(n), "sub"));
+  td.append(button(n.private ? "Share" : "Manage", () => openShare(n.id)), el("span", s.text, "sub"), el("span", level(n), "sub"), ...requestsFor(n));
   return td;
 }
 
@@ -935,7 +948,7 @@ function drawHardware() {
     else where.append(el("span", "Not stated", "muted"));
     if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
     name.append(el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
-    sharing.append(el("span", s.text, "sub wide"));
+    sharing.append(el("span", s.text, "sub wide"), ...requestsFor(n));
     if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
