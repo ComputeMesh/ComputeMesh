@@ -616,7 +616,7 @@ jobs:
           <label class="choice"><input type="radio" name="kind" value="container"><strong>Docker host</strong><span>The agent runs as a container</span><em>Can be shared, with gVisor</em></label>
         </div>
         <p class="muted" id="needs"></p>
-        <details id="winStep" hidden><summary>On Windows (not yet tested)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
+        <details id="winStep" hidden><summary>On Windows (early: jobs start slowly)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
         <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
         <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
       </section>

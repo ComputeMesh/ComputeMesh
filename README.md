@@ -34,7 +34,7 @@ Proximity helps only if a partner machine really is closer than your alternative
 - A record of the machine, location and latency of each run
 
 **Share hardware**
-- Mac and Linux machines, Kubernetes clusters and Docker hosts; Windows through WSL2 (untested)
+- Mac and Linux machines, Kubernetes clusters and Docker hosts; Windows through WSL2 (early, and slow to start jobs)
 - You set the price and accept each partner
 - The agent only connects outwards, so no inbound port is needed
 
@@ -64,11 +64,26 @@ Proximity helps only if a partner machine really is closer than your alternative
 |---|---|---|
 | Mac, or Linux with KVM | A virtual machine for each job | Yes |
 | Linux with Docker and gVisor | gVisor sandbox | Only if the customer accepts this level |
+| Kubernetes with gVisor and enforced network policy | gVisor sandbox and network rules | Only if the customer accepts this level |
 | Plain Docker or Kubernetes | Shared kernel | No, the owner's jobs only |
 
 Ordinary jobs and notebooks have no network. Confidential computing is not built.
 
 ![Network access for each kind of workload.](docs-site/public/arch-network.svg)
+
+## Tested on
+
+Each of these connected to a hosted server, ran a job, and kept it away from the internet, the cloud provider's credentials and the host's files.
+
+| Machine | Isolation | Notes |
+|---|---|---|
+| Amazon Linux on EC2, x86 and ARM | gVisor | Needs Docker first |
+| Amazon ECS node on EC2 | gVisor | Added as an ordinary Linux machine |
+| Ubuntu on EC2 with nested virtualisation | A VM for each job (KVM) | |
+| Amazon EKS | gVisor | gVisor and network policy set up first |
+| Windows Server 2025 with WSL2 | A VM for each job | A one-line job took about 4 minutes |
+
+Not tested: graphics processors, Windows 11, and other clouds. AWS Fargate is not supported, because it gives no access to the host. Macs are used for development.
 
 ## Try it
 
@@ -90,7 +105,7 @@ go run ./cmd/api         # then open http://127.0.0.1:8080
 
 Choose **Add your hardware** and run the command it shows. Build the agent downloads first with `tools/build-agents.sh`.
 
-A preview runs at [computemesh.io](https://computemesh.io). To host your own, see [`deploy/hosted`](deploy/hosted) and [Running ComputeMesh](docs-site/guide/operations.md). That setup has not yet run on a real server.
+A preview runs at [computemesh.io](https://computemesh.io). To host your own, see [`deploy/hosted`](deploy/hosted) and [Running ComputeMesh](docs-site/guide/operations.md). The preview runs on that setup. It has no automatic backups or monitoring yet.
 
 ## Documentation
 

@@ -7,11 +7,23 @@ Choose **Add your hardware**, then run the command shown on the machine. It repo
 | You add | Isolation for partners' work | Shared with partners |
 |---|---|---|
 | Mac, or Linux with hardware virtualisation (KVM) | A virtual machine for each job | Yes |
-| Linux without KVM (most cloud servers) | gVisor sandbox | Yes, for customers who accept this level |
-| Docker host | gVisor sandbox | Designed for it, not yet verified |
-| Kubernetes cluster | gVisor sandbox and network rules | Designed for it, not yet verified |
+| Linux with Docker but no KVM (most cloud servers) | gVisor sandbox | Yes, for customers who accept this level |
+| Kubernetes cluster with gVisor and network policy | gVisor sandbox and network rules | Yes, for customers who accept this level |
 
-Without a virtual machine or gVisor, a machine runs only its owner's jobs. Windows computers can join through WSL2 (see below); this has not been tested yet.
+Without a virtual machine or gVisor, a machine runs only its owner's jobs.
+
+## Before you start
+
+- **Linux without KVM:** install Docker and start it. The installer adds gVisor.
+- **Linux with KVM:** run the installer as an ordinary user with sudo rights, not as root. The virtual machine tool does not run as root, so root gets gVisor instead. In an automated setup with no terminal, install QEMU first.
+- **Windows:** see [Windows](#windows-early).
+
+## Amazon Web Services
+
+- **EC2:** add it like any Linux machine. For a virtual machine per job, use an instance type that offers nested virtualisation, and switch that on.
+- **ECS:** add each EC2 container instance as a Linux machine. ComputeMesh does not use ECS to schedule.
+- **EKS:** before adding the cluster, install gVisor on its nodes, create a `RuntimeClass` named `gvisor` with the handler `runsc`, and turn on network policy in the VPC CNI add-on. Without these the cluster runs only your own jobs.
+- **Fargate:** not supported, because it gives no access to the host.
 
 ## You stay in control
 
@@ -53,11 +65,13 @@ Customers who can use your machine may have it time a connection to their public
 
 On AWS, Azure and Google Cloud the agent reads its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
 
-## Windows (not yet tested)
+## Windows (early)
 
 The agent runs inside WSL2, the Linux that is built into Windows. In **Add hardware**, open **On Windows** and run the command in PowerShell.
 
 - It installs Ubuntu in WSL if needed, and asks you to run the command a second time afterwards.
 - With nested virtualisation (usually Windows 11) each job gets a virtual machine. Otherwise it uses gVisor, which needs Docker inside Ubuntu.
+- When Ubuntu asks for a user name, create one. The virtual machine tool does not run as root.
 - The computer stays connected while you are signed in to Windows.
+- Jobs can start slowly: on Windows Server 2025, a one-line job took about 4 minutes. Windows 11 has not been tried.
 - Your Windows files are reachable from WSL itself, so share only a computer you control.
