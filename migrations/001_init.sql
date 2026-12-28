@@ -348,3 +348,30 @@ CREATE TRIGGER a_keep_running BEFORE UPDATE OF state ON jobs FOR EACH ROW
 
 -- microVM machines run batch jobs only
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS batch_only boolean NOT NULL DEFAULT false;
+
+-- Agreements: a provider publishes terms, a company accepts them, and they are enforced.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS terms jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS terms_version integer NOT NULL DEFAULT 0;
+-- The copy both sides agreed to. Later changes to the listing do not alter it.
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS agreement jsonb;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS requested_by text;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS requested_at timestamptz;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_by text;
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_at timestamptz;
+-- Why a partner's job may not start on a machine under an agreement; '' if it may.
+CREATE OR REPLACE FUNCTION terms_breach(t jsonb, at timestamptz, seconds integer, price bigint, country text, isolated boolean)
+RETURNS text LANGUAGE sql STABLE AS $$
+	SELECT CASE
+		WHEN t IS NULL THEN ''
+		WHEN COALESCE((t->>'vm_only')::boolean, false) AND NOT isolated THEN 'only virtual machine isolation'
+		WHEN jsonb_typeof(t->'countries') = 'array' AND t->'countries' <> '[]' AND NOT (t->'countries') ? country THEN 'only machines in the agreed countries'
+		WHEN COALESCE((t->>'max_price')::bigint, 0) > 0 AND price > (t->>'max_price')::bigint THEN 'only machines up to the agreed hourly price'
+		WHEN COALESCE((t->>'max_minutes')::int, 0) > 0 AND seconds > (t->>'max_minutes')::int * 60 THEN 'only jobs with a shorter time limit'
+		WHEN jsonb_typeof(t->'days') = 'array' AND t->'days' <> '[]' AND NOT (t->'days') @> to_jsonb(extract(dow FROM at AT TIME ZONE 'UTC')::int) THEN 'jobs only on the agreed days'
+		WHEN COALESCE((t->>'from')::int, 0) <> COALESCE((t->>'to')::int, 0) AND NOT CASE
+			WHEN (t->>'from')::int < (t->>'to')::int
+				THEN extract(hour FROM at AT TIME ZONE 'UTC') >= (t->>'from')::int AND extract(hour FROM at AT TIME ZONE 'UTC') < (t->>'to')::int
+			ELSE extract(hour FROM at AT TIME ZONE 'UTC') >= (t->>'from')::int OR extract(hour FROM at AT TIME ZONE 'UTC') < (t->>'to')::int
+		END THEN 'jobs only in the agreed hours'
+		ELSE '' END
+$$;

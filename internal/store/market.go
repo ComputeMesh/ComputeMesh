@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -20,24 +21,51 @@ type Company struct {
 	PriceTo   int64  `json:"price_to"`
 	Jobs      int    `json:"jobs"`   // completed successfully on its machines
 	Status    string `json:"status"` // "", "requested" or "partner", as seen by the caller
+
+	Terms      Terms      `json:"terms"` // what it asks today
+	Version    int        `json:"terms_version"`
+	Agreement  *Terms     `json:"agreement"` // what the caller agreed to
+	AcceptedAt *time.Time `json:"accepted_at"`
 }
 
 type Listing struct {
 	About    string `json:"about"`
 	Listed   bool   `json:"listed"`
 	Approved bool   `json:"approved"`
+	Terms    *Terms `json:"terms,omitempty"` // left as they are when not sent
+	Version  int    `json:"terms_version"`
+}
+
+// Terms are what a provider asks of its partners. A zero value sets no limit.
+// terms_breach in the schema enforces them.
+type Terms struct {
+	From       int      `json:"from"` // jobs start from this hour (UTC) until To
+	To         int      `json:"to"`
+	Days       []int    `json:"days"`        // 0 is Sunday
+	MaxMinutes int      `json:"max_minutes"` // longest time limit of a job
+	MaxPrice   int64    `json:"max_price"`   // per hour, millionths of a euro
+	Countries  []string `json:"countries"`
+	VMOnly     bool     `json:"vm_only"`
+	Notes      string   `json:"notes"` // shown and accepted, not enforced
 }
 
 type Request struct {
-	Company  string `json:"company"`
-	Accepted bool   `json:"accepted"`
+	Company     string     `json:"company"`
+	Accepted    bool       `json:"accepted"`
+	Agreement   *Terms     `json:"agreement"`
+	RequestedAt *time.Time `json:"requested_at"`
+	AcceptedAt  *time.Time `json:"accepted_at"`
 }
+
+// ErrTermsChanged means the provider changed its terms after they were read.
+var ErrTermsChanged = errors.New("the terms have changed, read them again")
 
 type Review struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	About    string `json:"about"`
 	Approved bool   `json:"approved"`
+	Notes    string `json:"notes"`
 }
 
 type Market struct {
@@ -60,7 +88,8 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		COALESCE((SELECT max(price) FROM nodes n WHERE `+usable+`), 0)::bigint,
 		(SELECT count(*) FROM usage g JOIN leases l ON l.id=g.lease_id JOIN nodes n ON n.id=l.node_id
 			WHERE n.account_id = a.id AND g.status='succeeded')::int,
-		COALESCE(CASE WHEN p.accepted THEN 'partner' WHEN NOT p.accepted THEN 'requested' END, '')
+		COALESCE(CASE WHEN p.accepted THEN 'partner' WHEN NOT p.accepted THEN 'requested' END, ''),
+		v.terms, v.terms_version, p.agreement, p.accepted_at
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -71,19 +100,20 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Companies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Company]); err != nil {
 		return m, err
 	}
-	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved FROM listings WHERE account_id=$1`, u.ID).
-		Scan(&m.Mine.About, &m.Mine.Listed, &m.Mine.Approved)
+	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1`, u.ID).
+		Scan(&m.Mine.About, &m.Mine.Listed, &m.Mine.Approved, &m.Mine.Terms, &m.Mine.Version)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT company, accepted FROM partners WHERE owner=$1 ORDER BY accepted, company`, u.ID)
+	rows, err = s.DB.Query(ctx, `SELECT company, accepted, agreement, requested_at, accepted_at FROM partners
+		WHERE owner=$1 ORDER BY accepted, company`, u.ID)
 	if err != nil {
 		return m, err
 	}
 	if m.Incoming, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Request]); err != nil || !u.Admin() {
 		return m, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT a.id, a.name, v.about, v.approved FROM listings v
+	rows, err = s.DB.Query(ctx, `SELECT a.id, a.name, v.about, v.approved, COALESCE(v.terms->>'notes', '') FROM listings v
 		JOIN accounts a ON a.id=v.account_id WHERE v.listed ORDER BY v.approved, a.name`)
 	if err != nil {
 		return m, err
@@ -104,16 +134,45 @@ func (s *Store) Approve(ctx context.Context, account int64, approved bool) error
 	return s.changed(ctx, `UPDATE listings SET approved=$2 WHERE account_id=$1`, account, approved)
 }
 
-// RequestPartner asks a listed company to take the caller's jobs.
-func (s *Store) RequestPartner(ctx context.Context, owner int64, company string) error {
-	return s.changed(ctx, `INSERT INTO partners (owner, company, accepted)
-		SELECT account_id, $2, false FROM listings WHERE account_id=$1 AND listed AND approved
-		ON CONFLICT (owner, company) DO UPDATE SET company=excluded.company`, owner, company)
+// SetTerms changes what new partners must accept. Agreements already made
+// stay as they are. New notes need a new approval, as a new description does.
+func (s *Store) SetTerms(ctx context.Context, account int64, t Terms) error {
+	_, err := s.DB.Exec(ctx, `UPDATE listings SET terms=$2,
+		terms_version = terms_version + (terms <> $2::jsonb)::int,
+		approved = approved AND COALESCE(terms->>'notes', '') = COALESCE($2::jsonb->>'notes', '')
+		WHERE account_id=$1`, account, t)
+	return err
+}
+
+// RequestPartner asks a listed company to take the caller's jobs, accepting the
+// given version of its terms.
+func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by string, version int) error {
+	tag, err := s.DB.Exec(ctx, `INSERT INTO partners (owner, company, accepted, agreement, requested_by, requested_at)
+		SELECT account_id, $2, false, terms, $3, now() FROM listings
+		WHERE account_id=$1 AND listed AND approved AND terms_version=$4
+		ON CONFLICT (owner, company) DO UPDATE SET
+			agreement    = CASE WHEN partners.accepted THEN partners.agreement ELSE excluded.agreement END,
+			requested_by = CASE WHEN partners.accepted THEN partners.requested_by ELSE excluded.requested_by END,
+			requested_at = CASE WHEN partners.accepted THEN partners.requested_at ELSE excluded.requested_at END`,
+		owner, company, by, version)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	var listed bool
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM listings WHERE account_id=$1 AND listed AND approved)`, owner).Scan(&listed); err != nil {
+		return err
+	}
+	if listed {
+		return ErrTermsChanged
+	}
+	return ErrNotFound
 }
 
 // AcceptPartner is the owner's yes to a request.
-func (s *Store) AcceptPartner(ctx context.Context, owner int64, company string) error {
-	return s.changed(ctx, `UPDATE partners SET accepted=true WHERE owner=$1 AND company=$2`, owner, company)
+func (s *Store) AcceptPartner(ctx context.Context, owner int64, company, by string) error {
+	return s.changed(ctx, `UPDATE partners SET accepted=true,
+		accepted_by = COALESCE(accepted_by, $3), accepted_at = COALESCE(accepted_at, now())
+		WHERE owner=$1 AND company=$2`, owner, company, by)
 }
 
 // EndPartner declines, withdraws or ends a partnership.

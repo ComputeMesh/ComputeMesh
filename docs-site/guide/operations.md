@@ -86,7 +86,7 @@ Set `MESH_SIGNAL_ONLY=1` in `.env` to keep job data off the server, which then o
 - **Logs** are not stored.
 - **Off:** notebooks, model endpoints, rented clusters, and splitting or checking a job, because their data would pass through the server.
 
-The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web form does not yet hide the choices that are refused.
+The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web page hides these choices.
 
 ## Backups
 

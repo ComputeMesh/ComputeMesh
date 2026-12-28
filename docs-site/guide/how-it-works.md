@@ -16,6 +16,27 @@ ComputeMesh connects two kinds of company. A company can be both.
 4. **The customer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
 5. **The result comes back.** The customer downloads the output and logs, and the machine is released.
 
+## Agreements
+
+A provider can set terms that a company accepts before it uses the provider's machines:
+
+| Term | What ComputeMesh enforces |
+|---|---|
+| Hours and days (UTC) | Jobs start only then |
+| Longest job | A job with a longer time limit does not start |
+| Highest hourly price | A machine priced above it takes no jobs from that partner |
+| Countries | Only machines the provider listed in those countries |
+| Virtual machine isolation | Only machines with a virtual machine |
+
+The provider can add a written note, for conditions that software cannot check.
+
+- Both companies accept the same copy, and ComputeMesh keeps it with the date and the person on each side.
+- A change to the provider's terms applies to new partners only. To move to new terms, end the partnership and request again.
+- Terms are checked when a job starts. A job that is running is not stopped.
+- A job that waits because of an agreement says which limit holds it back.
+
+Agreements are a step towards data space frameworks such as Catena-X and Gaia-X. ComputeMesh is not certified by either, and an agreement here is not legal advice.
+
 ## What happens during a job
 
 ![The steps of a job between the customer, ComputeMesh and the provider machine.](/arch-job.svg)

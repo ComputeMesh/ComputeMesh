@@ -523,3 +523,8 @@ ul.plain{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 nav .alert { background: #e11d48; color: #fff; border-radius: 999px; min-width: 20px; padding: 0 6px; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 nav .alert[hidden] { display: none; }
 .tally { display: flex; align-items: center; gap: 8px; }
+
+.termRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; align-items: end; }
+.days { display: flex; flex-wrap: wrap; gap: .25rem 1rem; border: 0; padding: 0; margin: 0; }
+.terms ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+small.block { display: block; max-width: 34rem; }

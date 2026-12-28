@@ -1271,14 +1271,29 @@ const send = async (path, body) => {
   await api("/v1/market/" + path, { method: "POST", body: JSON.stringify(body) });
   await refresh();
 };
+// What an agreement says, one line per limit.
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function termLines(t) {
+  if (!t) return [];
+  const hour = h => `${String(h).padStart(2, "0")}:00`;
+  return [
+    (t.from || 0) !== (t.to || 0) && `Jobs start only from ${hour(t.from)} to ${hour(t.to)} UTC`,
+    t.days?.length && `Jobs start only on ${t.days.map(d => DAYS[d]).join(", ")} (UTC)`,
+    t.max_minutes && `Each job has a time limit of at most ${plural(t.max_minutes, "minute")}`,
+    t.max_price && `Only machines priced up to ${hourly(t.max_price)}`,
+    t.countries?.length && `Only machines in ${t.countries.join(", ")}`,
+    t.vm_only && "Only machines with virtual machine isolation",
+    t.notes && `Provider's note (not checked by ComputeMesh): ${t.notes}`,
+  ].filter(Boolean);
+}
 const terms = who => [`${who} can read the data of jobs that run on its machines.`,
   "You pay each machine's hourly price, billed per second with a 1-minute minimum.",
   "The price is fixed when you deploy. The machine is released when the job ends.", "Either side can end the partnership at any time."];
 const requestAccess = async c => await ask({ title: `Request capacity from ${c.name}`,
-  text: "They must accept before any of your jobs run on their machines.", points: terms(c.name),
-  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true });
+  text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(c.name)],
+  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version });
 const acceptPartner = async company => await ask({ title: `Accept ${company}?`,
-  text: "Their jobs can then run on all the machines you offer.", points: [`Your company can read the data of ${company}'s jobs that run on your machines, and must handle it responsibly.`,
+  text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${company}'s jobs that run on your machines, and must handle it responsibly.`,
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
     "Your machine is released when each job ends.", "Either side can end the partnership at any time."],
   consent: "I accept these terms for my company", ok: "Accept partner" }) && send("incoming", { company, accept: true, terms: true });
@@ -1290,12 +1305,26 @@ const partnerButtons = r => !me.company_admin ? [] : r.accepted
   : [button("Accept", () => acceptPartner(r.company), ""),
      button("Decline", () => send("incoming", { company: r.company }))];
 
+function agreementCell(r) {
+  const td = el("td", r.company), lines = termLines(r.agreement);
+  const when = r.accepted_at ? `Agreed on ${r.accepted_at.slice(0, 10)}` : r.requested_at ? `Asked on ${r.requested_at.slice(0, 10)}` : "";
+  td.append(el("small", [when, ...lines.length ? lines : ["No conditions"]].filter(Boolean).join(" · "), "muted block"));
+  return td;
+}
+
 function companyCard(c) {
   const card = el("article", "", "card company");
   const head = el("header", ""), name = el("div", "", "grow");
   name.append(el("strong", c.name), el("small", !c.online ? "Offline now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
   head.append(el("span", c.name.slice(0, 2).toUpperCase(), "avatar"), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
+  // A partner sees what was agreed; anyone else sees what would be asked today.
+  const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms");
+  const agreed = c.accepted_at ? `Agreed on ${c.accepted_at.slice(0, 10)}` : c.status ? "You accepted" : "Their terms";
+  deal.append(el("summary", `${agreed}: ${lines.length ? plural(lines.length, "condition") : "no conditions"}`));
+  const ul = el("ul", "");
+  ul.append(...lines.map(l => el("li", l)));
+  deal.append(ul);
   const stats = el("dl", "", "figures");
   for (const [label, value] of [["CPUs", c.cpu], ["Memory", (c.mem_mb / 1024).toFixed(1) + " GB"], ["Jobs done", c.jobs]]) {
     const box = el("div", "");
@@ -1311,7 +1340,7 @@ function companyCard(c) {
     ? button(c.status === "partner" ? "End partnership" : "Withdraw request", () => send("requests", { owner: c.id, end: true }))
     : button("Request capacity", () => requestAccess(c), ""));
   else if (!c.status) foot.append(el("span", "Your company admin can request capacity", "muted"));
-  card.append(head, el("p", c.about || "No description yet.", "about"), stats, levels, foot);
+  card.append(head, el("p", c.about || "No description yet.", "about"), stats, levels, deal, foot);
   return card;
 }
 
@@ -1338,7 +1367,7 @@ for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAva
 function drawMarket() {
   const m = market;
   $("reviewCard").hidden = !me.admin;
-  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(c.name, "Company"), el("td", c.about),
+  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(c.name, "Company"), el("td", [c.about, c.notes && `Note: ${c.notes}`].filter(Boolean).join(" · ")),
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
 
@@ -1363,7 +1392,7 @@ function drawMarket() {
 
   rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawMarket), n => [el("td", `${short(n.owner)} #${n.id}`, "name"),
     el("td", `${n.cpu} CPUs · ${n.mem_mb} MB`), access(n)], "No machines yet. Add one on the Hardware page.");
-  rows($("mIncoming"), m.incoming ?? [], r => [el("td", r.company), cell(badge(r.accepted ? "partner" : "requested")),
+  rows($("mIncoming"), m.incoming ?? [], r => [agreementCell(r), cell(badge(r.accepted ? "partner" : "requested")),
     actions(...partnerButtons(r))], "No requests yet.");
 
   const used = partnered(), offered = nodes.filter(n => (n.isolated || n.sandboxed) && !n.private);
@@ -1376,9 +1405,27 @@ function drawMarket() {
 
   const f = $("listingForm");
   f.hidden = !me.company_admin;
-  if (!f.dataset.edited) { f.elements.listed.checked = !!m.mine.listed; f.elements.about.value = m.mine.about ?? ""; }
+  if (!f.dataset.edited) { f.elements.listed.checked = !!m.mine.listed; f.elements.about.value = m.mine.about ?? ""; fillTerms(f, m.mine.terms ?? {}); }
   $("listingState").textContent = !m.mine.listed ? "Not listed." : m.mine.approved ? "Listed." : "Waiting for the operator's approval.";
 }
+function fillTerms(f, t) {
+  const e = f.elements;
+  e.from.value = t.from || 0;
+  e.to.value = t.to || 0;
+  e.max_minutes.value = t.max_minutes || "";
+  e.max_price.value = t.max_price ? t.max_price / 1e6 : "";
+  e.countries.value = (t.countries ?? []).join(", ");
+  e.vm_only.checked = !!t.vm_only;
+  e.notes.value = t.notes ?? "";
+  for (const box of f.querySelectorAll("[name=day]")) box.checked = !!t.days?.includes(+box.value);
+}
+const readTerms = f => ({
+  from: +f.elements.from.value, to: +f.elements.to.value,
+  days: [...f.querySelectorAll("[name=day]:checked")].map(b => +b.value),
+  max_minutes: +f.elements.max_minutes.value, max_price: Math.round(+f.elements.max_price.value * 1e6),
+  countries: f.elements.countries.value.split(/[\s,]+/).filter(Boolean),
+  vm_only: f.elements.vm_only.checked, notes: f.elements.notes.value,
+});
 $("moreFilters").onclick = () => {
   const box = $("extraFilters");
   box.hidden = !box.hidden;
@@ -1389,8 +1436,9 @@ $("listingForm").onsubmit = e => {
   e.preventDefault();
   const f = e.target;
   run(async () => {
+    await send("listing", { listed: f.elements.listed.checked, about: f.elements.about.value, terms: readTerms(f) });
     delete f.dataset.edited;
-    await send("listing", { listed: f.elements.listed.checked, about: f.elements.about.value });
+    drawMarket();
   });
 };
 

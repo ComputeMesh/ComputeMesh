@@ -17,6 +17,7 @@ type candidate struct {
 	price, online, paused, busy                bool
 	first, same, missing                       bool // see reason
 	elsewhere, holding, far                    bool
+	breach                                     string // of the agreement with the machine's owner
 }
 
 // Waiting says, for each of these jobs that is still pending, why no machine
@@ -45,7 +46,12 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(j.country <> '' AND n.country <> j.country AND NOT (j.country = 'EU' AND n.country = ANY('{AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE}'::text[])), false),
 		COALESCE(j.green AND NOT n.green AND j.created_at >= now() - interval '2 minutes', false),
 		COALESCE(j.max_latency > 0 AND NOT COALESCE((j.latency_target = 0 AND n.ping_ms BETWEEN 1 AND j.max_latency)
-			OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency, false), false)
+			OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency, false), false),
+		-- a public job may run anyway, where this server allows that
+		CASE WHEN n.account_id IS DISTINCT FROM j.account_id AND NOT (j.public AND $3) THEN COALESCE((
+			SELECT terms_breach(p.agreement, now(), j.timeout_s, n.price, n.country, n.isolated)
+			FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
+			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -54,7 +60,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach},
 		func() error { found[c.job] = append(found[c.job], c); return nil })
 	if err != nil {
 		return nil, err
@@ -85,6 +91,8 @@ func reason(list []candidate) string {
 			return m + "is limited to its owner." + again
 		case !c.partner:
 			return m + "is no longer shared with you. Check Marketplace."
+		case c.breach != "":
+			return m + "is shared under an agreement that allows " + c.breach + "."
 		case !c.isolation:
 			return m + "does not offer the isolation level this job requires." + again
 		case !c.priced:
@@ -124,6 +132,7 @@ func reason(list []candidate) string {
 		{func(c candidate) bool { return !c.missing }, "No machine that fits has the ready-made job types installed."},
 		{func(c candidate) bool { return !c.same }, "Checking the result needs a second machine, and none is available."},
 		{func(c candidate) bool { return !c.holding }, "Waiting up to 2 minutes for a machine on renewable power."},
+		{func(c candidate) bool { return c.breach == "" }, ""},
 		{func(c candidate) bool { return !c.busy }, "All machines that fit are busy. The job starts when one is free."},
 	} {
 		var left []candidate
@@ -133,6 +142,9 @@ func reason(list []candidate) string {
 			}
 		}
 		if len(left) == 0 {
+			if step.none == "" {
+				return "The agreement with the machine's owner allows " + list[0].breach + "."
+			}
 			return step.none
 		}
 		list = left

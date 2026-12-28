@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"computemesh/internal/store"
@@ -43,9 +45,46 @@ func (s *Server) listing(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "description is longer than 300 characters", http.StatusBadRequest)
 		return
 	}
+	if t := req.Terms; t != nil {
+		if err := checkTerms(t); err != "" {
+			http.Error(w, err, http.StatusBadRequest)
+			return
+		}
+	}
 	if err := s.Sched.SetListing(r.Context(), *u.ID, about, req.Listed); err != nil {
 		fail(w, err)
+		return
 	}
+	if req.Terms != nil {
+		if err := s.Sched.SetTerms(r.Context(), *u.ID, *req.Terms); err != nil {
+			fail(w, err)
+		}
+	}
+}
+
+// checkTerms tidies the terms and says what is wrong with them.
+func checkTerms(t *store.Terms) string {
+	t.Notes = strings.TrimSpace(t.Notes)
+	slices.Sort(t.Days)
+	t.Days = slices.Compact(t.Days)
+	for i := range t.Countries {
+		t.Countries[i] = strings.ToUpper(strings.TrimSpace(t.Countries[i]))
+	}
+	slices.Sort(t.Countries)
+	t.Countries = slices.Compact(t.Countries)
+	switch {
+	case t.From < 0 || t.From > 23 || t.To < 0 || t.To > 24:
+		return "hours are from 0 to 24"
+	case len(t.Days) > 0 && (t.Days[0] < 0 || t.Days[len(t.Days)-1] > 6):
+		return "days are from 0 (Sunday) to 6"
+	case t.MaxMinutes < 0 || t.MaxPrice < 0:
+		return "limits cannot be negative"
+	case len(t.Countries) > 50 || slices.ContainsFunc(t.Countries, func(c string) bool { return !countryCode.MatchString(c) }):
+		return "countries are two-letter codes, such as DE"
+	case len(t.Notes) > 500:
+		return "notes are longer than 500 characters"
+	}
+	return ""
 }
 
 const terms = "accept the terms: the company that owns a machine can read the data of jobs that run on it"
@@ -53,9 +92,10 @@ const terms = "accept the terms: the company that owns a machine can read the da
 // request asks another company to share, or withdraws with "end".
 func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
-		Owner int64 `json:"owner"`
-		Terms bool  `json:"terms"`
-		End   bool  `json:"end"`
+		Owner   int64 `json:"owner"`
+		Terms   bool  `json:"terms"`
+		Version int   `json:"terms_version"` // of the owner's terms, as read
+		End     bool  `json:"end"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -71,7 +111,11 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "that is your own company", http.StatusBadRequest)
 		return
 	default:
-		err = s.Sched.RequestPartner(r.Context(), req.Owner, u.Account)
+		err = s.Sched.RequestPartner(r.Context(), req.Owner, u.Account, u.Name, req.Version)
+	}
+	if errors.Is(err, store.ErrTermsChanged) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
 	}
 	if err != nil {
 		fail(w, err)
@@ -105,7 +149,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, terms, http.StatusBadRequest)
 		return
 	default:
-		err = s.Sched.AcceptPartner(r.Context(), *u.ID, req.Company)
+		err = s.Sched.AcceptPartner(r.Context(), *u.ID, req.Company, u.Name)
 	}
 	if err != nil {
 		fail(w, err)

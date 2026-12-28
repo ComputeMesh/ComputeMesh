@@ -855,7 +855,7 @@ func TestMarketplace(t *testing.T) {
 	}
 
 	must(t, st.SetListing(ctx, b, "spare servers", true))
-	if err := st.RequestPartner(ctx, b, "a"); !errors.Is(err, store.ErrNotFound) || len(seen()) != 0 {
+	if err := st.RequestPartner(ctx, b, "a", "buyer", 0); !errors.Is(err, store.ErrNotFound) || len(seen()) != 0 {
 		t.Fatalf("unapproved company was reachable: %v %v", err, seen())
 	}
 	must(t, st.Approve(ctx, b, true))
@@ -864,11 +864,11 @@ func TestMarketplace(t *testing.T) {
 	}
 	_, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "amd64", InputKey: "in", AccountID: &a})
 	must(t, err)
-	must(t, st.RequestPartner(ctx, b, "a"))
+	must(t, st.RequestPartner(ctx, b, "a", "buyer", 0))
 	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) || seen()[0].Status != "requested" {
 		t.Fatalf("a request alone shared the machine: %v", err)
 	}
-	must(t, st.AcceptPartner(ctx, b, "a"))
+	must(t, st.AcceptPartner(ctx, b, "a", "owner"))
 	_, err = sched.Claim(ctx, node)
 	must(t, err)
 	// Changing the description hides the company until it is approved again.
@@ -879,8 +879,8 @@ func TestMarketplace(t *testing.T) {
 	}
 	// A gVisor machine takes a partner's job only when that job allows Standard.
 	must(t, st.Approve(ctx, b, true))
-	must(t, st.RequestPartner(ctx, b, "a"))
-	must(t, st.AcceptPartner(ctx, b, "a"))
+	must(t, st.RequestPartner(ctx, b, "a", "buyer", 0))
+	must(t, st.AcceptPartner(ctx, b, "a", "owner"))
 	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2"))
 	soft, err := st.Redeem(ctx, "enroll2", store.Node{Owner: "b2", Arch: "arm64", CPU: 2, MemMB: 1024, DiskMB: 1024, Sandboxed: true}, "node2")
 	must(t, err)
@@ -947,4 +947,74 @@ func (e endless) Run(ctx context.Context, _ runtime.Spec) (string, error) {
 func (endless) Stop(context.Context, string) error { return nil }
 func (endless) Stats(context.Context, string) (runtime.Stats, error) {
 	return runtime.Stats{}, nil
+}
+
+// Agreements limit when and where a partner's job may start.
+func TestTerms(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pg := embedded.NewDatabase(embedded.DefaultConfig().Port(54396).RuntimePath(filepath.Join(dir, "pg")))
+	must(t, pg.Start())
+	defer func() { must(t, pg.Stop()) }()
+	st, err := store.Open(ctx, "postgres://postgres:postgres@localhost:54396/postgres", time.Minute)
+	must(t, err)
+	defer st.DB.Close()
+
+	// The rules themselves, at Wednesday 2026-01-07 23:00 UTC.
+	for terms, want := range map[string]bool{
+		`{}`: true, `{"from":22,"to":6}`: true, `{"from":8,"to":18}`: false, `{"from":23,"to":24}`: true,
+		`{"days":[3]}`: true, `{"days":[0,6]}`: false, `{"days":null,"countries":null}`: true,
+		`{"max_minutes":1}`: true, `{"max_price":5}`: false, `{"max_price":10}`: true,
+		`{"countries":["DE"]}`: true, `{"countries":["NL"]}`: false, `{"vm_only":true}`: false,
+	} {
+		var breach string
+		must(t, st.DB.QueryRow(ctx, `SELECT terms_breach($1::jsonb, '2026-01-07T23:00:00Z', 60, 10, 'DE', false)`, terms).Scan(&breach))
+		if (breach == "") != want {
+			t.Errorf("%s: %q", terms, breach)
+		}
+	}
+
+	sched := scheduler.Scheduler{Store: st, Share: true}
+	a, err := st.SSOAccount(ctx, "company:a", "a")
+	must(t, err)
+	b, err := st.SSOAccount(ctx, "company:b", "b")
+	must(t, err)
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll"))
+	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
+	must(t, err)
+	must(t, st.Heartbeat(ctx, node, false, nil, 0))
+	must(t, st.SetListing(ctx, b, "spare servers", true))
+	must(t, st.SetTerms(ctx, b, store.Terms{MaxMinutes: 1}))
+	must(t, st.Approve(ctx, b, true))
+
+	// A request must accept the terms as they are now.
+	if err := st.RequestPartner(ctx, b, "a", "buyer", 0); !errors.Is(err, store.ErrTermsChanged) {
+		t.Fatalf("old terms were accepted: %v", err)
+	}
+	must(t, st.RequestPartner(ctx, b, "a", "buyer", 1))
+	must(t, st.AcceptPartner(ctx, b, "a", "owner"))
+	// Later terms do not change the agreement already made.
+	must(t, st.SetTerms(ctx, b, store.Terms{VMOnly: true, MaxMinutes: 60}))
+	m, err := st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
+	must(t, err)
+	if c := m.Companies[0]; c.Version != 2 || c.Terms.MaxMinutes != 60 || c.Agreement == nil || c.Agreement.MaxMinutes != 1 || c.AcceptedAt == nil {
+		t.Fatalf("agreement: %+v %+v", c, c.Agreement)
+	}
+	job := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 61, Arch: "amd64", InputKey: "in", AccountID: &a}
+	long, err := st.CreateJob(ctx, job)
+	must(t, err)
+	if _, err := sched.Claim(ctx, node); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("a job outside the agreement started: %v", err)
+	}
+	why, err := sched.Waiting(ctx, []int64{long})
+	must(t, err)
+	if !strings.Contains(why[long], "shorter time limit") {
+		t.Fatalf("reason: %q", why[long])
+	}
+	job.TimeoutS = 60
+	short, err := st.CreateJob(ctx, job)
+	must(t, err)
+	if l, err := sched.Claim(ctx, node); err != nil || l.Job.ID != short {
+		t.Fatalf("a job within the agreement: %v %d", err, l.Job.ID)
+	}
 }
