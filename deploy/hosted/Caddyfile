@@ -1,0 +1,16 @@
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+auth.{$DOMAIN} {
+	# The sign-in service's administration is for the server and named addresses.
+	@admin {
+		path /admin* /realms/master*
+		not remote_ip private_ranges {$ADMIN_IPS}
+	}
+	respond @admin 403
+	reverse_proxy keycloak:8080
+}

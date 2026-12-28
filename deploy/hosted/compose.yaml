@@ -1,0 +1,88 @@
+# ComputeMesh on one server. Run ./init.sh first; see the documentation.
+name: computemesh
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "computemesh", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KC_HOSTNAME: https://auth.${DOMAIN}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+    volumes:
+      - ../keycloak/theme/computemesh:/opt/keycloak/themes/computemesh:ro
+      - ./import:/opt/keycloak/data/import:ro
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/hosted/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@db/computemesh?sslmode=disable
+      MESH_API_KEY: ${MESH_API_KEY}
+      MESH_OIDC_ISSUER: https://auth.${DOMAIN}/realms/computemesh
+      MESH_KC_CLIENT_SECRET: ${MESH_KC_CLIENT_SECRET:-}
+      MESH_PUBLIC_URL: https://${DOMAIN}
+      MESH_CLIENT_IP_HEADER: X-Real-IP
+      MESH_SHARE: "1"
+      MESH_BILLING: "1"
+      MESH_SMTP_URL: ${MESH_SMTP_URL:-}
+      MESH_SMTP_FROM: ${MESH_SMTP_FROM:-}
+    volumes:
+      - files:/app/data
+      - keys:/root/.computemesh
+      - ../../bin/dist:/app/bin/dist:ro
+    # The server listens only inside its own network, shared with the proxy.
+    ports: ["80:80", "443:443"]
+    extra_hosts: ["auth.${DOMAIN}:127.0.0.1"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: service:api
+    environment:
+      DOMAIN: ${DOMAIN}
+      ADMIN_IPS: ${ADMIN_IPS:-127.0.0.1}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+  # One-off: docker compose run --rm setup
+  setup:
+    image: python:3.13-alpine
+    profiles: [setup]
+    environment:
+      MESH_KC_URL: http://keycloak:8080
+      MESH_SETUP_DIR: /setup
+      MESH_OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+    volumes:
+      - ./:/setup
+      - ../keycloak/admin-client.py:/admin-client.py:ro
+    command: ["python", "-I", "/admin-client.py"]
+    depends_on: [keycloak]
+
+volumes: {db: {}, files: {}, keys: {}, caddy: {}}

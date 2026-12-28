@@ -51,3 +51,28 @@ MESH_PUBLIC_URL=https://mesh.example.com                  # link put in emails
 - Approval or refusal of a registration, being added to or removed from a company, and suspension are emailed automatically.
 - Passwords are never emailed. Give first passwords to people yourself.
 - The connection is always encrypted, except to a mail server on the same computer. A message that fails is retried up to five times.
+
+## Host it on a server
+
+`deploy/hosted` runs ComputeMesh on one Linux server with Docker: the server, PostgreSQL, sign-in and a proxy that gets HTTPS certificates by itself.
+
+**You need** a server with at least 4 GB of memory, a domain, DNS records for `mesh.example.com` and `auth.mesh.example.com` pointing to it, and ports 80 and 443 open.
+
+```sh
+cd deploy/hosted
+./init.sh mesh.example.com            # writes passwords to .env
+# edit .env: OPERATOR_EMAIL, ADMIN_IPS and the mail settings
+docker compose up -d --build
+docker compose run --rm setup         # creates the operator sign-in
+docker compose up -d api
+```
+
+The first start of the sign-in service takes several minutes. The operator signs in as `operator` with `KC_OPERATOR_PASSWORD` from `.env` and must change it at once.
+
+- **Backups:** run `./backup.sh /some/folder` every day, keep copies encrypted on another machine, and practise restoring.
+- **Machine downloads:** run `tools/build-agents.sh` where Go is installed, and copy `bin/dist` to the server. Keep the signing key off the server.
+- **Not included:** notebooks (they need a wildcard certificate), the separate encrypted agent port, monitoring and payments.
+
+::: warning Before real customers
+This setup has not yet run on a real server, and ComputeMesh has had no outside security review. You also need terms of service and a privacy policy.
+:::

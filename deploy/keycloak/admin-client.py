@@ -1,16 +1,22 @@
-"""Gives the ComputeMesh server its own account in the development Keycloak, so
-it can manage companies and people. Safe to run again. It reads the admin
-password from ~/.computemesh/keycloak.env and writes the client secret to
-~/.computemesh/env; neither is printed."""
+"""Gives the ComputeMesh server its own account in Keycloak, so it can manage
+companies and people, and creates the platform operator. Safe to run again.
+Secrets are read from and written to files, never printed. In development these
+are in ~/.computemesh; a server sets MESH_KC_URL and MESH_SETUP_DIR, where the
+one file .env holds them."""
 import json
 import os
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE, REALM, NAME = "http://127.0.0.1:8180", "computemesh", "computemesh-admin"
-HOME = os.path.expanduser("~/.computemesh")
+BASE = os.environ.get("MESH_KC_URL", "http://127.0.0.1:8180")
+REALM, NAME = "computemesh", "computemesh-admin"
+HOSTED = os.environ.get("MESH_SETUP_DIR")
+HOME = HOSTED or os.path.expanduser("~/.computemesh")
+PASSWORDS = HOME + ("/.env" if HOSTED else "/keycloak.env")
+SETTINGS = HOME + ("/.env" if HOSTED else "/env")
 
 
 def env(path):
@@ -29,7 +35,17 @@ def call(method, path, body=None, token=None, form=None):
         return json.loads(text) if text else None
 
 
-password = env(HOME + "/keycloak.env")["KC_ADMIN_PASSWORD"].strip("'\"")
+# The sign-in service takes a few minutes to start the first time.
+for attempt in range(180):
+    try:
+        call("GET", f"/realms/{REALM}")
+        break
+    except OSError:
+        if attempt == 179:
+            raise SystemExit("The sign-in service did not answer. See: docker compose logs keycloak")
+        time.sleep(5)
+
+password = env(PASSWORDS)["KC_ADMIN_PASSWORD"].strip("'\"")
 token = call("POST", "/realms/master/protocol/openid-connect/token",
              form={"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": password})["access_token"]
 api = "/admin/realms/" + REALM
@@ -54,21 +70,21 @@ except urllib.error.HTTPError as err:
 # keycloak.env and must be changed at first use.
 name = os.environ.get("MESH_OPERATOR", "operator")
 if not call("GET", api + f"/users?exact=true&username={name}", token=token):
-    path = HOME + "/keycloak.env"
+    path = PASSWORDS
     first = env(path).get("KC_OPERATOR_PASSWORD")
     if not first:
         first = secrets.token_urlsafe(12)
         open(path, "a").write(f"KC_OPERATOR_PASSWORD={first}\n")
     call("POST", api + "/users", {"username": name, "enabled": True, "emailVerified": True,
-         "email": name + "@example.test", "firstName": "Platform", "lastName": "Operator",
+         "email": os.environ.get("MESH_OPERATOR_EMAIL") or name + "@example.test", "firstName": "Platform", "lastName": "Operator",
          "requiredActions": ["UPDATE_PASSWORD"],
          "credentials": [{"type": "password", "value": first, "temporary": True}]}, token)
     user = call("GET", api + f"/users?exact=true&username={name}", token=token)[0]["id"]
     call("POST", api + f"/users/{user}/role-mappings/realm", [call("GET", api + "/roles/platform-admin", token=token)], token)
 secret = call("GET", api + f"/clients/{client}/client-secret", token=token)["value"]
-lines = [l for l in open(HOME + "/env") if "MESH_KC_CLIENT_SECRET=" not in l]
+lines = [l for l in open(SETTINGS) if "MESH_KC_CLIENT_SECRET=" not in l]
 if lines and not lines[-1].endswith("\n"):
     lines[-1] += "\n"
-open(HOME + "/env", "w").write("".join(lines) + f"MESH_KC_CLIENT_SECRET={secret}\n")
-os.chmod(HOME + "/env", 0o600)
+open(SETTINGS, "w").write("".join(lines) + f"MESH_KC_CLIENT_SECRET={secret}\n")
+os.chmod(SETTINGS, 0o600)
 print("The server's Keycloak account is ready. Restart the API.")

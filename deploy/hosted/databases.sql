@@ -1,0 +1,2 @@
+CREATE DATABASE computemesh;
+CREATE DATABASE keycloak;
