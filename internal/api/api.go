@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -50,8 +51,15 @@ type Probed struct {
 // The only files offered for download.
 var agentBuild = regexp.MustCompile(`^(agent|mcp)-(darwin|linux)-(amd64|arm64)(\.json)?$`)
 
+// Mailer sends one plain text message.
+type Mailer interface {
+	Send(ctx context.Context, to, subject, body string) error
+}
+
 type Server struct {
-	Sched scheduler.Scheduler
+	Mail      Mailer // nil when no mail server is set up
+	PublicURL string // where people sign in, put in emails
+	Sched     scheduler.Scheduler
 	// CA and AgentURL are set when the encrypted agent port is on.
 	// StorageClient replaces the guarded client for customers' storage; tests only.
 	StorageClient *http.Client
@@ -283,6 +291,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/activity", s.user(s.activity))
 	m.HandleFunc("GET /v1/webhook", s.user(s.webhook))
 	m.HandleFunc("POST /v1/webhook", s.user(s.webhook))
+	m.HandleFunc("GET /v1/email", s.user(s.email))
+	m.HandleFunc("POST /v1/email", s.user(s.email))
 	m.HandleFunc("GET /metrics", s.user(s.metrics))
 	m.HandleFunc("GET /healthz", s.health)
 	m.HandleFunc("GET /v1/storage", s.consumer(s.getStorage))

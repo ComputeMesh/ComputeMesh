@@ -17,6 +17,7 @@ import (
 	"computemesh/internal/api"
 	"computemesh/internal/blob"
 	"computemesh/internal/keycloak"
+	"computemesh/internal/mail"
 	"computemesh/internal/pki"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
@@ -65,6 +66,21 @@ func main() {
 	}
 	srv.MaxJobs, _ = strconv.Atoi(os.Getenv("MESH_MAX_JOBS"))
 	srv.ClientIPHeader = os.Getenv("MESH_CLIENT_IP_HEADER")
+	if address := os.Getenv("MESH_SMTP_URL"); address != "" {
+		sender, err := mail.New(address, os.Getenv("MESH_SMTP_FROM"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		srv.Mail, srv.PublicURL = sender, os.Getenv("MESH_PUBLIC_URL")
+		// Apart from Notify, so a slow mail server holds up nothing else.
+		go func() {
+			for range time.Tick(10 * time.Second) {
+				if err := srv.SendEmails(ctx); err != nil {
+					log.Print("email: ", err)
+				}
+			}
+		}()
+	}
 	go func() {
 		for range time.Tick(10 * time.Second) {
 			if err := srv.Notify(ctx); err != nil {

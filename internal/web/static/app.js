@@ -1106,6 +1106,20 @@ async function fillBucket() {
   $("bucketBox").hidden = false;
 }
 
+async function loadMail() {
+  const m = await (await api("/v1/email")).json();
+  $("mailRow").hidden = !m.available && !m.on;
+  $("mailOn").checked = m.on;
+  $("mailState").textContent = m.available || m.on ? `Sent to ${m.email}, the address you sign in with.`
+    : "Email is not available. It needs a mail server set up by the operator, and a sign-in with an email address.";
+}
+$("mailOn").onchange = async e => {
+  try {
+    await api("/v1/email", { method: "POST", body: JSON.stringify({ on: e.target.checked }) });
+    $("mailMessage").textContent = e.target.checked ? "Emails are on." : "Emails are off.";
+  } catch (err) { e.target.checked = !e.target.checked; $("mailMessage").textContent = err.message; }
+};
+
 async function loadOps() {
   const hook = await (await api("/v1/webhook")).json();
   $("hookState").textContent = hook.connected ? "Connected. You are told when a job finishes or fails, and when a machine goes offline or comes back."
@@ -1130,8 +1144,8 @@ function drawSettings() {
   // Loaded once per visit, so a redraw does not undo what is being typed.
   const boss = canStorage();
   $("hookForm").hidden = $("activityCard").hidden = !boss;
-  if (!settingsShown) { settingsShown = true; if (boss) run(loadOps); }
-  tabs($("setTabs"), [["profile", "Profile and security"], ...(boss ? [["notifications", "Notifications"], ["activity", "Activity"]] : []), ["appearance", "Appearance"]],
+  if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); }
+  tabs($("setTabs"), [["profile", "Profile and security"], ["notifications", "Notifications"], ...(boss ? [["activity", "Activity"]] : []), ["appearance", "Appearance"]],
     settingsTab, t => { settingsTab = t; drawSettings(); });
   document.querySelectorAll("[data-set]").forEach(p => p.hidden = p.dataset.set !== settingsTab);
   $("sInitials").textContent = initials();

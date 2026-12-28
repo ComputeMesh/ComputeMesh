@@ -36,3 +36,18 @@ On the encrypted agent port, a machine renews its certificate by itself when it 
 ## Notebooks in production
 
 Notebooks are served on their own port (`MESH_APPS_LISTEN`, default `127.0.0.1:8082`), and each one under its own host name, `nb<job>.<domain>`. By default this works only on the server's own computer, as `localhost`. For other users, point a wildcard DNS name at an HTTPS proxy in front of that port, keep the `Host` header, allow WebSockets, and set `MESH_APPS_DOMAIN` to the domain. Use a domain separate from the dashboard's.
+
+## Email
+
+Set a mail server to send email. Without one, no email is sent.
+
+```sh
+MESH_SMTP_URL=smtp://user:password@mail.example.com:587   # or smtps://...:465
+MESH_SMTP_FROM='ComputeMesh <no-reply@example.com>'
+MESH_PUBLIC_URL=https://mesh.example.com                  # link put in emails
+```
+
+- People turn on job and machine emails under **Settings**, Notifications. They go only to the address the person signs in with.
+- Approval or refusal of a registration, being added to or removed from a company, and suspension are emailed automatically.
+- Passwords are never emailed. Give first passwords to people yourself.
+- The connection is always encrypted, except to a mail server on the same computer. A message that fails is retried up to five times.

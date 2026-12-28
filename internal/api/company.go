@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"net/mail"
@@ -189,6 +190,13 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 		fail(w, err)
 		return
 	}
+	if req.Approve {
+		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved",
+			"The company "+ask.Company+" is ready. Your ComputeMesh operator gives you your first password separately.")
+	} else {
+		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration was not approved",
+			"The registration for the company "+ask.Company+" was not approved.")
+	}
 	reply(w, map[string]string{"email": ask.Email, "password": password})
 }
 
@@ -229,6 +237,21 @@ func (s *Server) suspendCompany(w http.ResponseWriter, r *http.Request, _ store.
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	members, err := s.Directory.Members(r.Context(), name)
+	if err != nil {
+		log.Print("email: ", err)
+	}
+	state := "active again"
+	if req.Suspended {
+		state = "suspended"
+	}
+	for _, m := range members {
+		if m.Admin && m.Enabled {
+			s.tell(r.Context(), m.Email, "Your ComputeMesh company is "+state,
+				"The company "+name+" is now "+state+". Contact your ComputeMesh operator with questions.")
+		}
 	}
 }
 
@@ -276,6 +299,8 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, _ store.User,
 		s.directoryFail(w, err)
 		return
 	}
+	s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh",
+		"A company admin added you. They give you your first password separately.")
 	reply(w, map[string]string{"email": m.Email, "password": password})
 }
 
@@ -297,6 +322,7 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 		return
 	}
 	m := members[i]
+	was := m.Enabled
 	admins := 0
 	for _, other := range members {
 		if other.ID != m.ID && other.Enabled && other.Admin {
@@ -327,7 +353,19 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 	if reduced || !m.Enabled {
 		s.apps.drop(id, m.Username)
 	}
+	if err == nil && !m.Enabled {
+		err = s.Sched.Subscribe(r.Context(), &id, m.Username, "", false)
+	}
 	if err != nil {
 		s.directoryFail(w, err)
+		return
+	}
+	if was != m.Enabled {
+		state := "restored"
+		if !m.Enabled {
+			state = "removed"
+		}
+		s.tell(r.Context(), m.Email, "Your ComputeMesh access was "+state,
+			"Your access to the company "+company+" was "+state+".")
 	}
 }

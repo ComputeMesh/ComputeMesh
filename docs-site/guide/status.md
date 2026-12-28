@@ -19,6 +19,7 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 
 ## Built, not fully verified
 
+- Email notifications (tested with a test server, not with a real mail provider)
 - Virtual machines on Linux with KVM
 - Sharing Docker hosts and Kubernetes clusters
 - CI builds against a real repository
@@ -34,7 +35,6 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 - Online payments
 - Confidential level
 - Using rented clusters remotely
-- Email notifications
 - Streaming answers from endpoints
 - Always-on agents with network access
 - Windows support

@@ -158,6 +158,13 @@ func (s *Server) post(ctx context.Context, address, text string) error {
 func (s *Server) Notify(ctx context.Context) error {
 	notices, err := s.Sched.Notices(ctx)
 	for _, n := range notices {
+		to, serr := s.Sched.Subscribers(ctx, n.Account)
+		if serr != nil {
+			log.Print("notify: ", serr)
+		}
+		for _, address := range to {
+			s.tell(ctx, address, n.Text, n.Text+"\n\nYou can turn these emails off under Settings, Notifications.")
+		}
 		sealed, werr := s.Sched.Webhook(ctx, n.Account)
 		if werr != nil {
 			continue

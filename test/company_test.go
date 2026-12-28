@@ -51,10 +51,15 @@ func (p people) Update(_ context.Context, m keycloak.Member) error {
 	return nil
 }
 
+// noMail leaves messages in the queue, where the test reads them.
+type noMail struct{}
+
+func (noMail) Send(context.Context, string, string, string) error { return errors.New("no mail") }
+
 func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Scheduler) {
 	ctx := context.Background()
 	dir := people{"taken": {{ID: "x", Enabled: true, Admin: true}}}
-	web := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir}).Handler())
+	web := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir, Mail: noMail{}}).Handler())
 	defer web.Close()
 	call := func(key, method, path string, in any) (int, string) {
 		data, _ := json.Marshal(in)
@@ -208,6 +213,43 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	if code, out := call("k", "POST", "/v1/admin/companies/new-co", map[string]bool{"suspended": false}); code != 200 {
 		t.Fatal(code, out)
 	}
+
+	// Each step of on- and offboarding queued an email, none with a password.
+	queued := func(address, subject string) {
+		var n int
+		must(t, st.DB.QueryRow(ctx, `SELECT count(*) FROM email_outbox WHERE address=$1 AND subject LIKE $2 AND body NOT LIKE '%once-only%'`,
+			address, "%"+subject+"%").Scan(&n))
+		if n == 0 {
+			t.Fatal("no email to ", address, " about ", subject)
+		}
+	}
+	queued("ann@new.test", "approved")
+	queued("bo@new.test", "added")
+	queued("bo@new.test", "removed")
+	queued("ann@new.test", "suspended")
+	queued("ann@new.test", "active again")
+	// Subscribers hear only about their own account, and nothing while suspended.
+	must(t, st.Subscribe(ctx, &id, "ann", "ann@new.test", true))
+	other, err := st.SSOAccount(ctx, "company:rights-co", "rights-co")
+	must(t, err)
+	for account, want := range map[int64]int{id: 1, other: 0} {
+		if to, err := st.Subscribers(ctx, &account); err != nil || len(to) != want {
+			t.Fatal("subscribers: ", to, err)
+		}
+	}
+	must(t, st.Suspend(ctx, id, true))
+	if to, err := st.Subscribers(ctx, &id); err != nil || len(to) != 0 {
+		t.Fatal("a suspended company is emailed: ", to, err)
+	}
+	must(t, st.Suspend(ctx, id, false))
+	// A message that could not be sent waits and is tried again.
+	due, err := st.DueEmails(ctx)
+	must(t, err)
+	if again, err := st.DueEmails(ctx); err != nil || len(due) == 0 || len(again) != 0 {
+		t.Fatal("queue: ", len(due), len(again), err)
+	}
+	_, err = st.DB.Exec(ctx, `DELETE FROM email_outbox; DELETE FROM email_subs`)
+	must(t, err)
 	if code, _ := call("new-co-key", "GET", "/v1/jobs", nil); code != 200 {
 		t.Fatal("not let back: ", code)
 	}

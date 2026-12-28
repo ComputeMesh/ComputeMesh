@@ -312,3 +312,19 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS note_node ON leases;
 CREATE TRIGGER note_node BEFORE INSERT ON leases FOR EACH ROW EXECUTE FUNCTION note_node();
+-- People who asked to be emailed, always at the address they sign in with.
+CREATE TABLE IF NOT EXISTS email_subs (
+  account_id bigint REFERENCES accounts,
+  username   text NOT NULL,
+  email      text NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS email_sub ON email_subs ((COALESCE(account_id, 0)), username);
+-- Messages waiting to be sent.
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  address text NOT NULL,
+  subject text NOT NULL,
+  body    text NOT NULL,
+  tries   integer NOT NULL DEFAULT 0,
+  next_at timestamptz NOT NULL DEFAULT now()
+);
