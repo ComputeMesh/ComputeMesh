@@ -1,6 +1,6 @@
 # Product status
 
-ComputeMesh is an **early preview**. It is not yet hosted as a public service. Companies register and the operator approves them.
+ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not ready for customer data. Companies register and the operator approves them.
 
 ## Working and tested
 
@@ -36,6 +36,6 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 
 ## Not built yet
 
-- A public hosted service
+- A production-ready hosted service (backups, monitoring and a security review)
 - Online payments
 - Confidential level

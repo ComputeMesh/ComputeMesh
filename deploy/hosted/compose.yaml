@@ -78,6 +78,7 @@ services:
       ADMIN_IPS: ${ADMIN_IPS:-127.0.0.1}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docs:/srv/docs:ro
       - caddy:/data
 
   # One-off: docker compose run --rm setup, then docker compose up -d

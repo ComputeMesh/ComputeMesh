@@ -90,7 +90,7 @@ go run ./cmd/api         # then open http://127.0.0.1:8080
 
 Choose **Add your hardware** and run the command it shows. Build the agent downloads first with `tools/build-agents.sh`.
 
-To host it on a server, see [`deploy/hosted`](deploy/hosted) and [Running ComputeMesh](docs-site/guide/operations.md). That setup has not yet run on a real server.
+A preview runs at [computemesh.io](https://computemesh.io). To host your own, see [`deploy/hosted`](deploy/hosted) and [Running ComputeMesh](docs-site/guide/operations.md). That setup has not yet run on a real server.
 
 ## Documentation
 

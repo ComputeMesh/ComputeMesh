@@ -70,6 +70,7 @@ docker compose up -d                  # restarts the server and its proxy
 The first start of the sign-in service takes several minutes. The operator signs in as `operator` with `KC_OPERATOR_PASSWORD` from `.env` and must change it at once.
 
 - **Backups:** run `./backup.sh /some/folder` every day, keep copies encrypted on another machine, and practise restoring.
+- **Documentation:** build `docs-site` (`npm ci && npm run build`), copy `.vitepress/dist` to `deploy/hosted/docs`, and add a DNS record for `docs.`.
 - **Machine downloads:** run `tools/build-agents.sh` where Go is installed, and copy `bin/dist` to the server. Keep the signing key off the server.
 - **Not included:** notebooks (they need a wildcard certificate), the separate encrypted agent port, monitoring and payments.
 
