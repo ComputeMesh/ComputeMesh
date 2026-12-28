@@ -8,6 +8,7 @@ Choose **Add your hardware**, then run the command shown on the machine. It repo
 |---|---|---|
 | Mac, or Linux with hardware virtualisation (KVM) | A virtual machine for each job | Yes |
 | Linux with Docker but no KVM (most cloud servers) | gVisor sandbox | Yes, for customers who accept this level |
+| Linux with KVM, using Firecracker (opt in) | A microVM for each job | Yes, batch jobs only |
 | Kubernetes cluster with gVisor and network policy | gVisor sandbox and network rules | Yes, for customers who accept this level |
 
 Without a virtual machine or gVisor, a machine runs only its owner's jobs.
@@ -17,6 +18,14 @@ Without a virtual machine or gVisor, a machine runs only its owner's jobs.
 - **Linux without KVM:** install Docker and start it. The installer adds gVisor.
 - **Linux with KVM:** run the installer as an ordinary user with sudo rights, not as root. The virtual machine tool does not run as root, so root gets gVisor instead. In an automated setup with no terminal, install QEMU first.
 - **Windows:** see [Windows](#windows-early).
+
+## Firecracker
+
+Choose **Linux with Firecracker** in **Add your hardware**. Each job boots its own small virtual machine that has no network device.
+
+- **Needs:** Linux with KVM (`/dev/kvm`), Docker to fetch job images, and `mkfs.ext4`. The installer downloads Firecracker and a guest kernel and checks both against known checksums.
+- **Runs:** batch jobs with your own image and command. It does not run notebooks, model endpoints, ready-made job types, rented clusters, GPU jobs or jobs that need a network.
+- **Note:** Firecracker runs as the agent's user with its built-in system call filter. Its `jailer`, which adds a further barrier and needs root, is not used yet.
 
 ## Container hosts and Kubernetes
 

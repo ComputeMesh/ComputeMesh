@@ -612,6 +612,7 @@ jobs:
       <section><h3><b>1</b> What do you want to add?</h3>
         <div class="cards">
           <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Linux or Mac machine</strong><span>Server, PC or cloud VM such as EC2</span><em>Can be shared with partners</em></label>
+          <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Linux with Firecracker</strong><span>A microVM for each job, on a machine with KVM</span><em>Can be shared, batch jobs</em></label>
           <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>Import any cluster with one kubectl command</span><em>Can be shared, with gVisor</em></label>
           <label class="choice"><input type="radio" name="kind" value="container"><strong>Docker host</strong><span>The agent runs as a container</span><em>Can be shared, with gVisor</em></label>
         </div>

@@ -83,7 +83,7 @@ func (s *Store) Jobs(ctx context.Context, u User, f JobFilter) ([]JobSummary, ma
 }
 
 func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
+	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, batch_only, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
 		COALESCE(last_heartbeat > now() - interval '30 seconds', false),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified FROM nodes n
@@ -92,7 +92,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified)
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified)
 		return n, err
 	})
 }

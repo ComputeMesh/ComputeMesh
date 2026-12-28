@@ -608,7 +608,7 @@ function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
-    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms })),
+    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms })),
     ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company");
@@ -806,7 +806,7 @@ function energy(job) {
   return !seconds ? "" : wh < 1 ? "under 1 Wh (estimate)" : `about ${Math.round(wh)} Wh (estimate)`;
 }
 
-const level = n => n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
+const level = n => n.batch_only ? "Isolated (microVM)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
 // The operator looks after every machine, but changes and uses only its own.
 const ownMachine = n => !me.admin || n.operator;
 const deployable = () => nodes.filter(n => ownMachine(n) && !n.blocked);
@@ -862,7 +862,7 @@ function drawShare() {
   f.who[1].disabled = !capable || !canManage();
   f.who[0].disabled = !canManage();
   $("priceBox").hidden = !me.pricing || !capable || !canManage();
-  $("clusterBox").hidden = !n.isolated || !canManage();
+  $("clusterBox").hidden = !n.isolated || n.batch_only || !canManage();
   f.clusters.checked = n.clusters;
   if (document.activeElement !== f.price && !f.price.dataset.edited) f.price.value = n.price ? (n.price / 1e6).toFixed(4) : "";
   drawEarnings();
@@ -2139,6 +2139,7 @@ $("submitForm").onsubmit = async e => {
 let enrollToken = "", agentFlags = [], knownNodes = new Set();
 
 const machineKinds = {
+  firecracker: "A Linux machine with KVM and Docker. Each job boots its own small virtual machine with no network. It runs batch jobs only: no notebooks, model endpoints, ready-made job types, rented clusters or GPUs.",
   k8s: "Run it wherever kubectl is connected to the cluster. An agent is installed inside the cluster and runs each job as a locked-down pod. To share it with partners, the cluster needs a RuntimeClass named gvisor (built into GKE Sandbox) and a network plugin that enforces NetworkPolicy. The agent tests both; without them only your company can use it.",
   machine: "Run it on the machine. A Mac, or Linux with KVM, gets a VM per job, so partners you accept can use it too: the command shows what it needs to install and asks first. Linux without KVM (most cloud VMs) needs Docker and uses gVisor: the Standard level, used by others only for jobs that allow it. Windows is not supported yet.",
   container: "Run it on a Linux host with Docker. To share it with partners, install gVisor on the host first (the second command below); without it only your company can use it.",
@@ -2151,16 +2152,18 @@ function showCommand() {
   if (+f.mem.value > 0) limits.push(["mem", +f.mem.value]);
   if (f.schedule.value && f.schedule.validity.valid) limits.push(["schedule", f.schedule.value]);
   $("needs").textContent = machineKinds[kind];
-  $("offerK8s").hidden = kind === "machine";
+  $("offerK8s").hidden = kind === "machine" || kind === "firecracker";
   $("gvisorStep").hidden = true;
   const flags = limits.flatMap(([k, v]) => ["-" + k, v]);
-  $("jobTypesBox").hidden = kind === "k8s";
-  if (kind !== "k8s" && f.jobtypes.checked) flags.push("-job-types");
+  const noTypes = kind === "k8s" || kind === "firecracker";
+  $("jobTypesBox").hidden = noTypes;
+  if (!noTypes && f.jobtypes.checked) flags.push("-job-types");
   const install = (...more) => [`curl -fsSL ${location.origin}/install.sh | sh -s --`, location.origin, enrollToken, ...agentFlags, ...more, ...flags].join(" ");
   const query = limits.length ? "?" + new URLSearchParams(limits) : "";
   $("command").textContent = !enrollToken ? "Creating your command…" :
     kind === "k8s" ? `kubectl apply -f "${location.origin}/import/${enrollToken}.yaml${query}"` :
     kind === "machine" ? install() :
+    kind === "firecracker" ? install("-runtime", "firecracker") :
     // The shared folder has the same path inside and out, so job containers can mount it.
     `mkdir -p "$HOME/.computemesh" && docker run -d --restart unless-stopped --name computemesh-agent --network host ` +
     `-v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.computemesh:$HOME/.computemesh" -e HOME="$HOME" ` +

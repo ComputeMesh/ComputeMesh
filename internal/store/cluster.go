@@ -13,7 +13,7 @@ func (s *Store) SetClusters(ctx context.Context, u User, node int64, on bool) er
 	if !manages(u) {
 		return ErrNotFound
 	}
-	tag, err := s.DB.Exec(ctx, `UPDATE nodes SET clusters=$3 WHERE id=$1 AND NOT removed AND (isolated OR NOT $3)
+	tag, err := s.DB.Exec(ctx, `UPDATE nodes SET clusters=$3 WHERE id=$1 AND NOT removed AND ((isolated AND NOT batch_only) OR NOT $3)
 		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, on)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound

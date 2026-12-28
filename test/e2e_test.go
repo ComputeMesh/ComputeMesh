@@ -900,6 +900,24 @@ func TestMarketplace(t *testing.T) {
 	if o, err := st.Offers(ctx, buyer); err != nil || len(o) != 2 || o[0].Standard || !o[1].Standard || o[1].ID != soft || o[1].Company != "b" {
 		t.Fatalf("offers: %v %+v", err, o)
 	}
+	// A microVM machine takes batch jobs only, even its owner's.
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll3"))
+	micro, err := st.Redeem(ctx, "enroll3", store.Node{Owner: "b3", Arch: "mips", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true, BatchOnly: true}, "node3")
+	must(t, err)
+	must(t, st.Heartbeat(ctx, micro, false, nil, 0))
+	plain := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "mips", InputKey: "in", AccountID: &b}
+	online := plain
+	online.Network = true
+	refused, err := st.CreateJob(ctx, online)
+	must(t, err)
+	if _, err := sched.Claim(ctx, micro); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("a microVM machine took a job that needs a network: %v", err)
+	}
+	batch, err := st.CreateJob(ctx, plain)
+	must(t, err)
+	if l, err := sched.Claim(ctx, micro); err != nil || l.Job.ID != batch || l.Job.ID == refused {
+		t.Fatalf("microVM batch job: %v %d", err, l.Job.ID)
+	}
 	// A job with network access never runs on a partner's machine.
 	net := job
 	net.Network, net.AllowStandard = true, true

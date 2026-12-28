@@ -65,6 +65,7 @@ Proximity helps only if a partner machine really is closer than your alternative
 | Mac, or Linux with KVM | A virtual machine for each job | Yes |
 | Linux with Docker and gVisor | gVisor sandbox | Only if the customer accepts this level |
 | Kubernetes with gVisor and enforced network policy | gVisor sandbox and network rules | Only if the customer accepts this level |
+| Linux with KVM and Firecracker | A microVM for each job, batch jobs only | Yes |
 | Plain Docker or Kubernetes | Shared kernel | No, the owner's jobs only |
 
 Ordinary jobs and notebooks have no network. Confidential computing is not built.

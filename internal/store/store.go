@@ -34,6 +34,8 @@ type Node struct {
 	GPUs      int    `json:"gpus"`
 	Isolated  bool   `json:"isolated"`  // runs each job in a VM
 	Sandboxed bool   `json:"sandboxed"` // runs each job under gVisor
+	// BatchOnly machines (microVMs) take no job that needs a network or a connection.
+	BatchOnly bool `json:"batch_only"`
 }
 
 type Job struct {

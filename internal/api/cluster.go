@@ -45,7 +45,7 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	var fits store.Node
 	if i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool {
-		return n.ID == req.Node && n.Isolated && n.Blocked == "" && (!u.Admin() || n.Operator)
+		return n.ID == req.Node && n.Isolated && !n.BatchOnly && n.Blocked == "" && (!u.Admin() || n.Operator)
 	}); i >= 0 {
 		fits = nodes[i].Node
 	} else {

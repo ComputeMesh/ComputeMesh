@@ -49,6 +49,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  AND (j.target_node IS NULL OR j.target_node = n.id)
 			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))
 			  AND (NOT j.network OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  AND (NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1'))
 			  AND (($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id)))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- with billing on, a machine without a price takes its owner's jobs only
 			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0)

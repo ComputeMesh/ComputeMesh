@@ -150,6 +150,39 @@ prepare_gvisor() {
   sudo systemctl reload docker || return 1
 }
 
+# Downloads Firecracker and a guest kernel, checked against known checksums.
+prepare_firecracker() {
+  [ "$os" = Linux ] || { echo "Firecracker runs on Linux only." >&2; return 1; }
+  [ -e /dev/kvm ] || { echo "This machine has no /dev/kvm." >&2; return 1; }
+  command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "Install Docker and make sure your user can reach it." >&2; return 1; }
+  command -v mkfs.ext4 >/dev/null || { echo "Install e2fsprogs (mkfs.ext4), then run this again." >&2; return 1; }
+  if [ ! -w /dev/kvm ]; then
+    echo "Your user may not use /dev/kvm yet. This runs: sudo usermod -aG kvm $(id -un)"
+    confirm "Run it?" || return 1
+    sudo usermod -aG kvm "$(id -un)" || return 1
+    echo "Log out, log in again, then run the same command once more."
+    exit 0
+  fi
+  case $arch in
+    amd64) fcarch=x86_64 sum=400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a ksum=e20e46d0c36c55c0d1014eb20576171b3f3d922260d9f792017aeff53af3d4f2 ;;
+    arm64) fcarch=aarch64 sum=73ff6d342a3a318c8c233325dbcbc422ee40713ea174d53c190bf76cd2f6d19d ksum=e3544b10603acbf3db492cb52e000d22ba202cb4b63b9add027565683e11c591 ;;
+  esac
+  echo "This downloads Firecracker v1.19.0 and a guest kernel into $dir/fc."
+  confirm "Download them?" || return 1
+  mkdir -p "$dir/fc"
+  fetch() {
+    curl -fsSL "$1" -o "$2.new" || return 1
+    got=$(sha256sum "$2.new")
+    [ "${got%% *}" = "$3" ] || { echo "A download does not match its checksum; nothing was installed." >&2; rm -f "$2.new"; return 1; }
+    mv "$2.new" "$2"
+  }
+  fetch "https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0/firecracker-v1.19.0-$fcarch.tgz" "$dir/fc/release.tgz" "$sum" || return 1
+  tar -xzf "$dir/fc/release.tgz" -C "$dir/fc" || return 1
+  mv "$dir/fc/release-v1.19.0-$fcarch/firecracker-v1.19.0-$fcarch" "$dir/fc/firecracker" || return 1
+  rm -rf "$dir/fc/release.tgz" "$dir/fc/release-v1.19.0-$fcarch"
+  fetch "https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.15/$fcarch/vmlinux-6.1.155" "$dir/fc/vmlinux" "$ksum"
+}
+
 if [ "$token" = -gvisor-only ]; then
   prepare_gvisor || { echo "gVisor was not installed." >&2; exit 1; }
   echo "gVisor is ready. Now run the command from Add your hardware."
@@ -184,6 +217,8 @@ if [ -z "$runtime" ] || [ "$runtime" = vm ]; then
       set -- "$@" -runtime docker
     fi
   fi
+elif [ "$runtime" = firecracker ]; then
+  prepare_firecracker || { echo "Nothing was added." >&2; exit 1; }
 elif [ "$runtime" = gvisor ]; then
   prepare_gvisor || { echo "Nothing was added." >&2; exit 1; }
 fi

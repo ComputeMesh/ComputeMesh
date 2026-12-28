@@ -345,3 +345,6 @@ END $$;
 DROP TRIGGER IF EXISTS a_keep_running ON jobs;
 CREATE TRIGGER a_keep_running BEFORE UPDATE OF state ON jobs FOR EACH ROW
 	WHEN (NEW.always AND NEW.state IN ('succeeded','failed')) EXECUTE FUNCTION keep_running();
+
+-- microVM machines run batch jobs only
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS batch_only boolean NOT NULL DEFAULT false;
