@@ -299,7 +299,7 @@ BEGIN
         ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id)
       THEN (SELECT name FROM accounts WHERE id = n.account_id) ELSE 'Community' END,
     'country', n.country, 'cloud', n.cloud, 'verified', n.verified, 'green', n.green,
-    'level', CASE WHEN to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (microVM)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
+    'level', CASE WHEN to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (Firecracker)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
     'arch', n.arch, 'ping_ms', n.ping_ms,
     'place', t.name, 'place_ms', t.ms)
   INTO NEW.node_info

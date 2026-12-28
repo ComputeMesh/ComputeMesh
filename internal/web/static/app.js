@@ -806,7 +806,7 @@ function energy(job) {
   return !seconds ? "" : wh < 1 ? "under 1 Wh (estimate)" : `about ${Math.round(wh)} Wh (estimate)`;
 }
 
-const level = n => n.batch_only ? "Isolated (microVM)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
+const level = n => n.batch_only ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
 // The operator looks after every machine, but changes and uses only its own.
 const ownMachine = n => !me.admin || n.operator;
 const deployable = () => nodes.filter(n => ownMachine(n) && !n.blocked);
@@ -2060,7 +2060,7 @@ $("submitForm").elements.maxlat.addEventListener("change", checkFit);
   if (n === "cpu" || n === "mem") pick("size", "");
   checkFit();
 });
-const offerLevel = o => o.standard ? "Standard (gVisor)" : o.batch_only ? "Isolated (microVM)" : "Isolated (VM)";
+const offerLevel = o => o.standard ? "Standard (gVisor)" : o.batch_only ? "Isolated (Firecracker)" : "Isolated (VM)";
 // One row per machine, so latency, size and price can be compared before choosing.
 function pickRow(m, title, from, best) {
   const label = el("label", "", "pick"), input = document.createElement("input"), who = el("span", "", "who");
