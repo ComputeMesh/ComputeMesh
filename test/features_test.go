@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -131,6 +134,49 @@ func features(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 	must(t, err)
 	if j.InputURL != "erased" || j.OutputURL != "erased" {
 		t.Fatal("links kept after the job ended")
+	}
+
+	// Signal only, end to end: the job runs, and the server never sees its data.
+	var seen bytes.Buffer
+	var lock sync.Mutex
+	handler := (&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", SignalOnly: true}).Handler()
+	signal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+		lock.Lock()
+		seen.Write(body)
+		seen.Write(rec.Body.Bytes())
+		lock.Unlock()
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	}))
+	defer signal.Close()
+	stored = nil
+	spec := map[string]any{"image": "sha256:" + strings.Repeat("0", 64), "command": []string{"true"}, "cpu": 1, "mem_mb": 64, "disk_mb": 10, "timeout_s": 60, "arch": runtime.GOARCH}
+	maps.Copy(spec, links)
+	raw, _ := json.Marshal(spec)
+	req, _ := http.NewRequest("POST", signal.URL+"/v1/jobs", bytes.NewReader(raw))
+	req.Header.Set("Authorization", "Bearer k")
+	res, err := http.DefaultClient.Do(req)
+	must(t, err)
+	var accepted struct{ ID int64 }
+	must(t, json.NewDecoder(res.Body).Decode(&accepted))
+	res.Body.Close()
+	through := &agent.Agent{Server: signal.URL, ID: one.ID, Token: one.Token, Home: t.TempDir(), Runtime: one.Runtime, Interval: time.Second,
+		StorageHosts: []string{"127.0.0.1"}, StorageTLS: one.StorageTLS}
+	must(t, through.Once(ctx))
+	done, err := st.Job(ctx, accepted.ID)
+	must(t, err)
+	if done.State != "succeeded" || string(stored) != "FROM MY STORAGE" || done.Logs != "" {
+		t.Fatalf("signal only: %s, stored %q, logs %q", done.State, stored, done.Logs)
+	}
+	lock.Lock()
+	defer lock.Unlock()
+	if traffic := strings.ToLower(seen.String()); strings.Contains(traffic, "from my storage") || strings.Contains(traffic, "znjvbsbtesbzdg9yywdl") || strings.Contains(traffic, "rljptsbnwsbtve9squdf") {
+		t.Fatal("job data passed through the server")
 	}
 }
 
