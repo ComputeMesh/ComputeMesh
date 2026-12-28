@@ -62,9 +62,9 @@ var All = []Type{
 	{"resize-zip", "Resize many images (zip)", ".zip", "python /more.py resize-zip", 1024, 0, 0},
 	{"audio-mp3", "Extract audio as MP3", "video/*,audio/*", "ffmpeg -loglevel error -i /in/input -vn -c:a libmp3lame -q:a 4 -f mp3 /out/result", 512, 0, 0},
 	{"video-720p", "Convert video to 720p MP4", "video/*", "ffmpeg -loglevel error -i /in/input -vf scale=-2:720 -c:v libx264 -preset veryfast -c:a aac -f mp4 /out/result", 1536, 0, 0},
-	{"gpu-speech-to-text", "GPU: speech to text (untested)", "audio/*", "python /gpu.py transcribe", 8192, 1, 0},
-	{"gpu-generate", "GPU: answer prompts with a small LLM (untested)", ".txt", "python /gpu.py generate", 8192, 1, 0},
-	{"gpu-video-720p", "GPU: video to 720p MP4 (untested)", "video/*", "ffmpeg -loglevel error -i /in/input -vf scale=-2:720 -c:v h264_nvenc -c:a aac -f mp4 /out/result", 4096, 1, 0},
+	{"gpu-speech-to-text", "GPU: speech to text", "audio/*", "python /gpu.py transcribe", 8192, 1, 0},
+	{"gpu-generate", "GPU: answer prompts with a small LLM", ".txt", "python /gpu.py generate", 8192, 1, 0},
+	{"gpu-video-720p", "GPU: video to 720p MP4", "video/*", "ffmpeg -loglevel error -i /in/input -vf scale=-2:720 -c:v h264_nvenc -c:a aac -f mp4 /out/result", 4096, 1, 0},
 	{"notebook", "Notebook (JupyterLab)", "", notebook, 1024, 0, 8888},
 }
 

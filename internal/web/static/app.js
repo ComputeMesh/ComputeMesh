@@ -2009,9 +2009,9 @@ const TEMPLATES = { // id: [group, title, what you get]
   "video-720p": ["Data and media", "Convert video", "720p MP4"],
   "notebook": ["Developer", "Notebook", "JupyterLab in your browser"],
   "python": ["Developer", "Run Python script", ".py or .zip"],
-  "gpu-speech-to-text": ["GPU (untested)", "Speech to text", "Audio in, transcript out"],
-  "gpu-generate": ["GPU (untested)", "Answer prompts", "Small language model"],
-  "gpu-video-720p": ["GPU (untested)", "Convert video on GPU", "720p MP4"],
+  "gpu-speech-to-text": ["GPU", "Speech to text", "Audio in, transcript out"],
+  "gpu-generate": ["GPU", "Answer prompts", "Small language model"],
+  "gpu-video-720p": ["GPU", "Convert video on GPU", "720p MP4"],
 };
 
 function pick(name, value) {
@@ -2032,7 +2032,7 @@ function drawTemplates() {
     if (types.some(t => t.id === id)) add(group, card(id, title, text));
   for (const t of types) if (!TEMPLATES[t.id]) add("Other", card(t.id, t.name, ""));
   add("Developer", card("", "Custom container", "Your image and command"));
-  const order = ["Documents", "Text and AI", "Data and media", "Developer", "Other", "GPU (untested)"];
+  const order = ["Documents", "Text and AI", "Data and media", "Developer", "Other", "GPU"];
   $("typeCards").replaceChildren(...order.filter(g => groups.has(g)).flatMap(g => [el("p", g, "group"), ...groups.get(g)]));
 }
 

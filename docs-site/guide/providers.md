@@ -51,9 +51,11 @@ Your company can technically read the data of jobs that run on your machines, an
 
 Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. You can also download your customers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
 
-## Graphics processors (not yet tested)
+## Graphics processors
 
-A Linux machine with an NVIDIA card can offer it to partners at the **Standard** level, using Docker and gVisor. The agent offers the card only if a test container can really use it. This has not yet been run on real hardware.
+A Linux machine with an NVIDIA card can offer it to partners at the **Standard** level, using Docker and gVisor. The agent offers the card only if a test container can really use it. It was tested on one card, an NVIDIA Tesla T4: answering prompts, speech to text and video conversion all ran.
+
+The GPU job types ask for 8 GB of memory, and a machine offers half of its own by default. On a machine with 16 GB or less, add `-mem 12000` to the install command. The offer is fixed when the machine is added, so to change it later, remove the machine and add it again.
 
 ## Reliability
 

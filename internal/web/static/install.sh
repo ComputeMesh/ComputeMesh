@@ -113,7 +113,7 @@ prepare_gvisor() {
   docker info >/dev/null 2>&1 || { echo "Your user cannot reach Docker. Start it, or add yourself to the docker group." >&2; return 1; }
   if docker info -f '{{json .Runtimes}}' | grep -q '"runsc"'; then
     if command -v nvidia-smi >/dev/null && ! grep -q nvproxy /etc/docker/daemon.json 2>/dev/null; then
-      echo "To offer the GPU, gVisor needs GPU support. Run: sudo runsc install -- --nvproxy=true && sudo systemctl reload docker"
+      echo "To offer the GPU, gVisor needs GPU support. Run: sudo runsc install -- --nvproxy=true --nvproxy-allowed-driver-capabilities=compute,utility,video && sudo systemctl reload docker"
     fi
     return 0
   fi
@@ -143,7 +143,7 @@ prepare_gvisor() {
   sudo tar $flag -xf "$file" -C /usr/local/bin || return 1
   rm -f "$file"
   if command -v nvidia-smi >/dev/null; then
-    sudo /usr/local/bin/runsc install -- --nvproxy=true || return 1
+    sudo /usr/local/bin/runsc install -- --nvproxy=true --nvproxy-allowed-driver-capabilities=compute,utility,video || return 1
   else
     sudo /usr/local/bin/runsc install || return 1
   fi

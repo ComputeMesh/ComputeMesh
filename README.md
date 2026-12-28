@@ -111,7 +111,7 @@ Each of these connected to a hosted server, ran a job, and kept it away from the
 | Managed Kubernetes cluster | gVisor | gVisor and network policy set up first |
 | Windows Server 2025 with WSL2 | A VM for each job | A one-line job took about 4 minutes |
 
-Not tested: graphics processors and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
+An NVIDIA Tesla T4 ran the three GPU job types under gVisor. Not tested: other graphics processors and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
 
 ## Documentation
 

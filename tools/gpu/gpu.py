@@ -1,4 +1,4 @@
-"""GPU jobs. Each reads /in/input and writes /out/result. Not yet run on a GPU."""
+"""GPU jobs. Each reads /in/input and writes /out/result."""
 import json
 import sys
 
