@@ -104,6 +104,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		store.Signup
 		Website string `json:"website"` // hidden on the page: only a bot fills it in
 	}
+	if s.NoSignup {
+		http.Error(w, "registration is by invitation: contact the ComputeMesh operator", http.StatusForbidden)
+		return
+	}
 	if !s.directory(w) || !decode(w, r, &form) {
 		return
 	}
@@ -162,27 +166,8 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 	}
 	password := ""
 	if req.Approve {
-		names, err := s.Directory.Companies(r.Context())
-		if err == nil && slices.Contains(names, ask.Company) {
-			// Never add a stranger to a company that already exists, unless a
-			// failed approval left it empty.
-			var members []keycloak.Member
-			if members, err = s.Directory.Members(r.Context(), ask.Company); err == nil && len(members) > 0 {
-				err = keycloak.ErrExists
-			}
-		} else if err == nil {
-			err = s.Directory.CreateCompany(r.Context(), ask.Company)
-		}
-		if err == nil {
-			password, err = s.Directory.Add(r.Context(), ask.Company, keycloak.Member{First: ask.First, Last: ask.Last,
-				Email: ask.Email, Admin: true, Consumer: ask.Consumer, Provider: ask.Provider})
-		}
-		if err != nil {
+		if password, err = s.createCompany(r.Context(), ask); err != nil {
 			s.directoryFail(w, err)
-			return
-		}
-		if _, err := s.Sched.SSOAccount(r.Context(), "company:"+ask.Company, ask.Company); err != nil {
-			fail(w, err)
 			return
 		}
 	}
@@ -197,6 +182,53 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration was not approved",
 			"The registration for the company "+ask.Company+" was not approved.")
 	}
+	reply(w, map[string]string{"email": ask.Email, "password": password})
+}
+
+// createCompany makes the company and its first admin, and returns that
+// person's one-time password.
+func (s *Server) createCompany(ctx context.Context, ask store.Signup) (string, error) {
+	names, err := s.Directory.Companies(ctx)
+	if err == nil && slices.Contains(names, ask.Company) {
+		// Never add a stranger to a company that already exists, unless a
+		// failed attempt left it empty.
+		var members []keycloak.Member
+		if members, err = s.Directory.Members(ctx, ask.Company); err == nil && len(members) > 0 {
+			err = keycloak.ErrExists
+		}
+	} else if err == nil {
+		err = s.Directory.CreateCompany(ctx, ask.Company)
+	}
+	if err != nil {
+		return "", err
+	}
+	password, err := s.Directory.Add(ctx, ask.Company, keycloak.Member{First: ask.First, Last: ask.Last,
+		Email: ask.Email, Admin: true, Consumer: ask.Consumer, Provider: ask.Provider})
+	if err == nil {
+		_, err = s.Sched.SSOAccount(ctx, "company:"+ask.Company, ask.Company)
+	}
+	return password, err
+}
+
+// addCompany is how the operator invites a company without a registration.
+func (s *Server) addCompany(w http.ResponseWriter, r *http.Request, _ store.User) {
+	var ask store.Signup
+	if !decode(w, r, &ask) {
+		return
+	}
+	ask.Company = strings.ToLower(strings.TrimSpace(ask.Company))
+	ask.First, ask.Last, ask.Email = strings.TrimSpace(ask.First), strings.TrimSpace(ask.Last), strings.ToLower(strings.TrimSpace(ask.Email))
+	if !groupName.MatchString(ask.Company) || !person(ask.First, ask.Last, ask.Email) || (!ask.Consumer && !ask.Provider) {
+		http.Error(w, "give a company name (small letters, digits and hyphens), the admin's name and email address, and what the company will do", http.StatusBadRequest)
+		return
+	}
+	password, err := s.createCompany(r.Context(), ask)
+	if err != nil {
+		s.directoryFail(w, err)
+		return
+	}
+	s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh",
+		"The company "+ask.Company+" is ready. Your ComputeMesh operator gives you your first password separately.")
 	reply(w, map[string]string{"email": ask.Email, "password": password})
 }
 

@@ -16,6 +16,8 @@ No key can accept partners, add or remove machines, add credit, or manage keys.
 
 ## Joining
 
+The operator decides whether the public registration form is offered (`MESH_SIGNUP`). On a hosted server it is off by default.
+
 1. On the home page, choose **Register your company** and send your company name, your name and your work email.
 2. The platform operator reviews the request under **Admin**.
 3. On approval you are the company's first admin. The operator sends you a one-time password; you choose your own when you first sign in.

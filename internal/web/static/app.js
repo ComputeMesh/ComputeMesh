@@ -1688,6 +1688,20 @@ async function drawAdmin() {
   drawAdminCompanies(suspend);
 }
 
+$("addCompanyForm").onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target, f = form.elements;
+  const body = { company: f.company.value.trim().toLowerCase().replace(/\s+/g, "-"), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked };
+  try {
+    const made = await (await api("/v1/admin/companies", { method: "POST", body: JSON.stringify(body) })).json();
+    form.reset();
+    $("addCompanyMessage").textContent = "";
+    showSecret($("adminNote"), made);
+    $("adminNote").scrollIntoView({ block: "nearest" });
+    await drawAdmin();
+  } catch (err) { $("addCompanyMessage").textContent = err.message; }
+};
+
 $("register").onclick = () => { $("signupForm").reset(); $("signupMessage").textContent = ""; $("signup").showModal(); };
 $("signupForm").onsubmit = async e => {
   e.preventDefault();

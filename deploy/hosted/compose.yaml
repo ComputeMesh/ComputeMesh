@@ -53,6 +53,7 @@ services:
       MESH_PUBLIC_URL: https://${DOMAIN}
       MESH_CLIENT_IP_HEADER: X-Real-IP
       MESH_SHARE: "1"
+      MESH_SIGNUP: ${MESH_SIGNUP:-0}   # 1 lets anyone ask to register a company
       MESH_BILLING: "1"
       MESH_SMTP_URL: ${MESH_SMTP_URL:-}
       MESH_SMTP_FROM: ${MESH_SMTP_FROM:-}

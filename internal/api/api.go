@@ -57,6 +57,7 @@ type Mailer interface {
 }
 
 type Server struct {
+	NoSignup  bool   // the public registration form is turned off
 	Mail      Mailer // nil when no mail server is set up
 	PublicURL string // where people sign in, put in emails
 	Sched     scheduler.Scheduler
@@ -286,6 +287,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/admin/signups", s.operator(s.listSignups))
 	m.HandleFunc("POST /v1/admin/signups/{id}", s.operator(s.decideSignup))
 	m.HandleFunc("GET /v1/admin/companies", s.operator(s.listCompanies))
+	m.HandleFunc("POST /v1/admin/companies", s.operator(s.addCompany))
 	m.HandleFunc("POST /v1/admin/companies/{name}", s.operator(s.suspendCompany))
 	m.HandleFunc("GET /v1/team", s.team(s.listTeam))
 	m.HandleFunc("POST /v1/team", s.team(s.addMember))
@@ -312,7 +314,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		out := map[string]string{"issuer": s.SSO.Issuer, "client": s.SSO.Client}
-		if s.Directory != nil {
+		if s.Directory != nil && !s.NoSignup {
 			out["signup"] = "1"
 		}
 		reply(w, out)

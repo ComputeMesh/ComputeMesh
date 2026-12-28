@@ -71,6 +71,26 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 		out, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(out)
 	}
+	// With registration off, the form is refused and nothing is kept.
+	closed := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir, NoSignup: true}).Handler())
+	defer closed.Close()
+	res, err := http.Post(closed.URL+"/v1/signup", "application/json", strings.NewReader(`{"company":"shut-co","first_name":"A","last_name":"B","email":"a@shut.test","consumer":true}`))
+	must(t, err)
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatal("registration is off: ", res.StatusCode)
+	}
+	// The operator can add a company directly; nobody else can.
+	invite := map[string]any{"company": "invited-co", "first_name": "In", "last_name": "Vited", "email": "in@invited.test", "consumer": true}
+	if code, out := call("k", "POST", "/v1/admin/companies", invite); code != 200 || !strings.Contains(out, "once-only") || len(dir["invited-co"]) != 1 {
+		t.Fatal("add company: ", code, out)
+	}
+	if code, _ := call("k", "POST", "/v1/admin/companies", invite); code != http.StatusConflict {
+		t.Fatal("added twice: ", code)
+	}
+	if code, _ := call("", "POST", "/v1/admin/companies", invite); code != http.StatusUnauthorized {
+		t.Fatal("anyone can add a company: ", code)
+	}
 	ask := func(company, email string) int {
 		code, _ := call("", "POST", "/v1/signup", map[string]any{"company": company, "first_name": "Ann", "last_name": "Lee", "email": email, "consumer": true})
 		return code

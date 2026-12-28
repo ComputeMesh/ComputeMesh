@@ -237,6 +237,20 @@
       <div class="secret" id="adminNote" role="status" hidden></div>
       <div class="kpis" id="adminKpis"></div>
       <div class="card flush"><div class="cardbar"><h2>Waiting for approval</h2></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Contact</th><th>Wants to</th><th>Asked</th><th></th></tr></thead><tbody id="signups"></tbody></table></div></div>
+      <form class="card" id="addCompanyForm">
+        <h2>Add company</h2>
+        <p class="muted">Creates the company and its first admin, and shows a one-time password to pass on privately.</p>
+        <div class="two">
+          <label>Company name<input name="company" required autocomplete="off" placeholder="acme"></label>
+          <label>Admin's email<input name="email" type="email" required autocomplete="off"></label>
+          <label>First name<input name="first_name" required autocomplete="off"></label>
+          <label>Last name<input name="last_name" required autocomplete="off"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="consumer" checked> Runs jobs</label>
+        <label class="check"><input type="checkbox" name="provider" checked> Shares hardware</label>
+        <p class="muted" id="addCompanyMessage" role="status"></p>
+        <button>Add company</button>
+      </form>
       <div class="card flush"><div class="cardbar"><h2>Companies</h2><input id="companySearch" type="search" placeholder="Search companies" aria-label="Search companies"></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th>Machines</th><th>Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
     </section>
     <section id="page-storage" hidden>
