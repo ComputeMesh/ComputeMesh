@@ -6,6 +6,7 @@ Parameters:
   SubnetId: {Type: "AWS::EC2::Subnet::Id", Description: A public subnet of that VPC}
   InstanceType: {Type: String, Default: t3.medium}
   AlertEmail: {Type: String, NoEcho: true, Default: "", Description: Empty for no budget alert}
+  SshFrom: {Type: String, Default: "", Description: "One address such as 203.0.113.7/32 that may use SSH; empty for none"}
   MonthlyLimitUSD: {Type: Number, Default: 100}
   Image:
     Type: "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>"
@@ -13,9 +14,10 @@ Parameters:
 
 Conditions:
   Alert: !Not [!Equals [!Ref AlertEmail, ""]]
+  Ssh: !Not [!Equals [!Ref SshFrom, ""]]
 
 Resources:
-  # Web traffic only. There is no SSH port: sign in with AWS Session Manager.
+  # Web traffic only, unless SshFrom is given. AWS Session Manager needs no port.
   Firewall:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -24,6 +26,7 @@ Resources:
       SecurityGroupIngress:
         - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
         - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+        - !If [Ssh, {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshFrom}, !Ref "AWS::NoValue"]
 
   Backups:
     Type: AWS::S3::Bucket
