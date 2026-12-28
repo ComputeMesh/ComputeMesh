@@ -32,7 +32,7 @@ We do not sell data and do not use it for advertising.
 
 ## Cookies and browser storage
 
-The application uses the browser's session storage to keep you signed in; it is cleared when you close the tab. The sign-in service sets cookies that are necessary for signing in. There is no analytics or advertising tracking.
+The application uses the browser's session storage to keep you signed in; it is cleared when you close the tab. It also keeps, in the browser's local storage, the names of partner companies you have already been shown. The sign-in service sets cookies that are necessary for signing in. There is no analytics or advertising tracking.
 
 ## How long we keep it
 
