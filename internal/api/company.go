@@ -24,6 +24,7 @@ type Directory interface {
 	Members(ctx context.Context, company string) ([]keycloak.Member, error)
 	Add(ctx context.Context, company string, m keycloak.Member) (string, error)
 	Update(ctx context.Context, m keycloak.Member) error
+	Invite(ctx context.Context, email, back string) error
 }
 
 var groupName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
@@ -175,14 +176,56 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 		fail(w, err)
 		return
 	}
-	if req.Approve {
-		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved",
-			"The company "+ask.Company+" is ready. Your ComputeMesh operator gives you your first password separately.")
-	} else {
+	if !req.Approve {
 		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration was not approved",
 			"The registration for the company "+ask.Company+" was not approved.")
+		reply(w, map[string]string{"email": ask.Email})
+		return
 	}
-	reply(w, map[string]string{"email": ask.Email, "password": password})
+	made, how := s.invited(r.Context(), ask.Email, password)
+	s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved", "The company "+ask.Company+" is ready. "+how)
+	reply(w, made)
+}
+
+// invited emails a new person their invitation. Where email is not set up, or
+// sending fails, the one-time password is handed to whoever added them.
+func (s *Server) invited(ctx context.Context, email, password string) (map[string]any, string) {
+	if s.Mail != nil && s.PublicURL != "" {
+		err := s.Directory.Invite(ctx, email, s.PublicURL+"/")
+		if err == nil {
+			return map[string]any{"email": email, "invited": true}, "A separate email has a link to set your password. It works for 3 days."
+		}
+		log.Print("invitation: ", err)
+	}
+	return map[string]any{"email": email, "password": password}, "The person who added you gives you your first password separately."
+}
+
+// resendInvite sends a new link to someone who has not chosen a password yet.
+func (s *Server) resendInvite(w http.ResponseWriter, r *http.Request, _ store.User, company string) {
+	members, err := s.Directory.Members(r.Context(), company)
+	if err != nil {
+		s.directoryFail(w, err)
+		return
+	}
+	i := slices.IndexFunc(members, func(m keycloak.Member) bool { return m.ID == r.PathValue("member") })
+	if i < 0 {
+		http.Error(w, "no such person", http.StatusNotFound)
+		return
+	}
+	m := members[i]
+	if !m.Enabled || !m.Pending {
+		http.Error(w, "this person is not waiting for an invitation", http.StatusConflict)
+		return
+	}
+	if s.Mail == nil || s.PublicURL == "" {
+		http.Error(w, "email is not set up", http.StatusConflict)
+		return
+	}
+	if err := s.Directory.Invite(r.Context(), m.Email, s.PublicURL+"/"); err != nil {
+		s.directoryFail(w, err)
+		return
+	}
+	reply(w, map[string]any{"email": m.Email, "invited": true})
 }
 
 // createCompany makes the company and its first admin, and returns that
@@ -227,9 +270,9 @@ func (s *Server) addCompany(w http.ResponseWriter, r *http.Request, _ store.User
 		s.directoryFail(w, err)
 		return
 	}
-	s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh",
-		"The company "+ask.Company+" is ready. Your ComputeMesh operator gives you your first password separately.")
-	reply(w, map[string]string{"email": ask.Email, "password": password})
+	made, how := s.invited(r.Context(), ask.Email, password)
+	s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh", "The company "+ask.Company+" is ready. "+how)
+	reply(w, made)
 }
 
 func (s *Server) listCompanies(w http.ResponseWriter, r *http.Request, _ store.User) {
@@ -331,9 +374,9 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, _ store.User,
 		s.directoryFail(w, err)
 		return
 	}
-	s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh",
-		"A company admin added you. They give you your first password separately.")
-	reply(w, map[string]string{"email": m.Email, "password": password})
+	made, how := s.invited(r.Context(), m.Email, password)
+	s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh", "A company admin added you. "+how)
+	reply(w, made)
 }
 
 // updateMember changes roles, removes someone or lets them back in.

@@ -292,6 +292,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/team", s.team(s.listTeam))
 	m.HandleFunc("POST /v1/team", s.team(s.addMember))
 	m.HandleFunc("POST /v1/team/{member}", s.team(s.updateMember))
+	m.HandleFunc("POST /v1/team/{member}/invite", s.team(s.resendInvite))
 	m.HandleFunc("GET /v1/activity", s.user(s.activity))
 	m.HandleFunc("GET /v1/webhook", s.user(s.webhook))
 	m.HandleFunc("POST /v1/webhook", s.user(s.webhook))

@@ -34,6 +34,7 @@ type Member struct {
 	Admin    bool   `json:"admin"`
 	Consumer bool   `json:"consumer"`
 	Provider bool   `json:"provider"`
+	Pending  bool   `json:"pending"` // has not chosen a password yet
 }
 
 // Client signs in as a service account that may manage users of one realm.
@@ -162,8 +163,9 @@ func (c *Client) Members(ctx context.Context, company string) ([]Member, error) 
 	var users []struct {
 		ID, Username, FirstName, LastName, Email string
 		Enabled                                  bool
+		RequiredActions                          []string
 	}
-	if _, err := c.call(ctx, "GET", "/groups/"+id+"/members?max=500", nil, &users); err != nil {
+	if _, err := c.call(ctx, "GET", "/groups/"+id+"/members?max=500&briefRepresentation=false", nil, &users); err != nil {
 		return nil, err
 	}
 	list := []Member{}
@@ -176,7 +178,7 @@ func (c *Client) Members(ctx context.Context, company string) ([]Member, error) 
 			return slices.ContainsFunc(roles, func(r group) bool { return r.Name == name })
 		}
 		list = append(list, Member{ID: u.ID, Username: u.Username, First: u.FirstName, Last: u.LastName, Email: u.Email,
-			Enabled: u.Enabled, Admin: has("company-admin"), Consumer: has("consumer"), Provider: has("provider")})
+			Enabled: u.Enabled, Pending: slices.Contains(u.RequiredActions, "UPDATE_PASSWORD"), Admin: has("company-admin"), Consumer: has("consumer"), Provider: has("provider")})
 	}
 	return list, nil
 }
@@ -225,6 +227,22 @@ func (c *Client) Add(ctx context.Context, company string, m Member) (string, err
 		return "", err
 	}
 	return password, nil
+}
+
+// Invite emails a person a link to choose their password. The link works once,
+// for three days, and leads back to the given address.
+func (c *Client) Invite(ctx context.Context, email, back string) error {
+	var users []struct{ ID string }
+	q := url.Values{"exact": {"true"}, "email": {email}}
+	if _, err := c.call(ctx, "GET", "/users?"+q.Encode(), nil, &users); err != nil {
+		return err
+	}
+	if len(users) != 1 {
+		return ErrNotFound
+	}
+	link := url.Values{"client_id": {"computemesh-web"}, "redirect_uri": {back}, "lifespan": {"259200"}}
+	_, err := c.call(ctx, "PUT", "/users/"+url.PathEscape(users[0].ID)+"/execute-actions-email?"+link.Encode(), []string{"UPDATE_PASSWORD"}, nil)
+	return err
 }
 
 // Update changes a person's roles and whether they may sign in.

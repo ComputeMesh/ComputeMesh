@@ -40,6 +40,12 @@ func (p people) Add(_ context.Context, c string, m keycloak.Member) (string, err
 	p[c] = append(p[c], m)
 	return "once-only", nil
 }
+func (p people) Invite(_ context.Context, email, _ string) error {
+	if strings.HasPrefix(email, "bounce") {
+		return errors.New("mail refused")
+	}
+	return nil
+}
 func (p people) Update(_ context.Context, m keycloak.Member) error {
 	for _, list := range p {
 		for i := range list {
@@ -70,6 +76,25 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 		defer res.Body.Close()
 		out, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(out)
+	}
+	// With email set up, the new person gets a link and nobody sees a password.
+	// If the invitation cannot be sent, the password is handed over instead.
+	mailed := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: people{}, Mail: noMail{}, PublicURL: "https://mesh.test"}).Handler())
+	defer mailed.Close()
+	for _, c := range []struct{ company, email, want string }{
+		{"linked", "new@linked.test", `"invited":true`},
+		{"bounced", "bounce@bounced.test", `"password":"once-only"`},
+	} {
+		req, _ := http.NewRequest("POST", mailed.URL+"/v1/admin/companies", strings.NewReader(
+			`{"company":"`+c.company+`","first_name":"A","last_name":"B","email":"`+c.email+`","consumer":true}`))
+		req.Header.Set("Authorization", "Bearer k")
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		out, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(out), c.want) || c.company == "linked" && strings.Contains(string(out), "password") {
+			t.Fatal("invite ", c.company, ": ", res.StatusCode, string(out))
+		}
 	}
 	// With registration off, the form is refused and nothing is kept.
 	closed := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir, NoSignup: true}).Handler())

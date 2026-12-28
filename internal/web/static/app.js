@@ -1580,9 +1580,20 @@ const canTeam = () => me.directory && (me.admin ? !!teamCompany() : me.company &
 const canAdmin = () => me.directory && me.admin;
 // The operator reaches one company's people at #/team/name.
 const teamCompany = () => location.hash.startsWith("#/team/") ? decodeURIComponent(location.hash.slice(7)) : "";
-const teamURL = id => "/v1/team" + (id ? "/" + encodeURIComponent(id) : "") + (me.admin ? "?company=" + encodeURIComponent(teamCompany()) : "");
+const teamURL = (id, action) => "/v1/team" + (id ? "/" + encodeURIComponent(id) : "") + (action ? "/" + action : "") + (me.admin ? "?company=" + encodeURIComponent(teamCompany()) : "");
 // A one-time password, shown once with a button to copy it.
 function showSecret(box, made) {
+  if (made.invited) {
+    const done = el("button", "Done", "ghost");
+    done.type = "button";
+    done.onclick = () => { box.hidden = true; box.replaceChildren(); };
+    const row = el("div", "", "toolbar-actions");
+    row.append(done);
+    box.replaceChildren(el("strong", `Invitation sent to ${made.email}`),
+      el("p", "The email has a link to set their password. It works once, for 3 days. Ask them to check spam.", "muted"), row);
+    box.hidden = false;
+    return;
+  }
   const copy = el("button", "Copy password", "ghost");
   copy.type = "button";
   copy.onclick = () => run(async () => { await navigator.clipboard.writeText(made.password); copy.textContent = "Copied"; });
@@ -1622,8 +1633,12 @@ function drawMembers() {
   const access = m => [m.admin && chip("Admin", "blue"), m.consumer && chip("Runs jobs"), m.provider && chip("Shares hardware")].filter(Boolean);
   const shown = teamList.filter(m => matches("memberSearch", m.first_name, m.last_name, m.email));
   rows($("members"), shown, m => [identityCell(`${m.first_name} ${m.last_name}`, m.email),
-    badges(access(m).length ? access(m) : [chip("No access", "amber")]), badges([chip(m.enabled ? "Active" : "Removed", m.enabled ? "green" : "red")]),
+    badges(access(m).length ? access(m) : [chip("No access", "amber")]), badges([!m.enabled ? chip("Removed", "red") : m.pending ? chip("Invited", "amber") : chip("Active", "green")]),
     dots(m.email, () => m.enabled ? [
+      ...m.pending ? [["Resend invitation", () => run(async () => {
+        const made = await (await api(teamURL(m.id, "invite"), { method: "POST" })).json();
+        showSecret($("secretNote"), made);
+      })]] : [],
       [m.admin ? "Remove admin rights" : "Make admin", () => m.admin ? reduce(m, { admin: false }, "Remove admin rights") : change(m, { admin: true })],
       [m.consumer ? "Stop running jobs" : "Allow running jobs", () => m.consumer ? reduce(m, { consumer: false }, "Stop running jobs") : change(m, { consumer: true })],
       [m.provider ? "Stop sharing hardware" : "Allow sharing hardware", () => m.provider ? reduce(m, { provider: false }, "Stop sharing hardware") : change(m, { provider: true })],

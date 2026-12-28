@@ -3,6 +3,7 @@ companies and people, and creates the platform operator. Safe to run again.
 Secrets are read from and written to files, never printed. In development these
 are in ~/.computemesh; a server sets MESH_KC_URL and MESH_SETUP_DIR, where the
 one file .env holds them."""
+import email.utils
 import json
 import os
 import secrets
@@ -59,6 +60,18 @@ client = found[0]["id"]
 for scope in call("GET", api + "/client-scopes", token=token):
     if scope["name"] == "kc-admin-api":
         call("PUT", api + f"/clients/{client}/default-client-scopes/{scope['id']}", token=token)
+# Invitations are sent by the sign-in service, through the same mail server.
+settings = env(SETTINGS)
+mail, sender = (settings.get(k, "").strip("'\"") for k in ("MESH_SMTP_URL", "MESH_SMTP_FROM"))
+if mail and sender:
+    u = urllib.parse.urlsplit(mail)
+    address = email.utils.parseaddr(sender)[1]
+    smtp = {"host": u.hostname, "port": str(u.port or (465 if u.scheme == "smtps" else 587)), "from": address,
+            "fromDisplayName": "ComputeMesh", "ssl": str(u.scheme == "smtps").lower(),
+            "starttls": str(u.scheme != "smtps").lower()}
+    if u.username:
+        smtp.update(auth="true", user=urllib.parse.unquote(u.username), password=urllib.parse.unquote(u.password or ""))
+    call("PUT", api, {"smtpServer": smtp}, token)
 account = call("GET", api + f"/clients/{client}/service-account-user", token=token)["id"]
 manager = call("GET", api + "/clients?clientId=realm-management", token=token)[0]["id"]
 # Only what managing companies and their people needs.
