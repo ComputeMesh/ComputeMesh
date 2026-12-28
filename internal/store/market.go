@@ -129,3 +129,9 @@ func (s *Store) changed(ctx context.Context, sql string, args ...any) error {
 	}
 	return err
 }
+
+// AccountName is the name an account is known by.
+func (s *Store) AccountName(ctx context.Context, id int64) (name string, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT name FROM accounts WHERE id=$1`, id).Scan(&name)
+	return name, err
+}

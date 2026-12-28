@@ -1813,7 +1813,17 @@ async function refresh() {
   };
   const waiting = badgeOn("nAsks", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
     + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0, "company profile");
-  document.title = (waiting ? `(${waiting}) ` : "") + "ComputeMesh";
+  // Requests of ours that were accepted since this browser last showed them.
+  const partners = (market.companies ?? []).filter(c => c.status === "partner").map(c => c.name);
+  const seenKey = "partners:" + me.account, stored = JSON.parse(localStorage.getItem(seenKey) || "null");
+  const onMarket = location.hash.startsWith("#/market");
+  if (!stored || onMarket) localStorage.setItem(seenKey, JSON.stringify(partners));
+  const news = stored && !onMarket ? partners.filter(p => !stored.includes(p)) : [];
+  const toSee = (+$("nReviews").textContent || 0) * !$("nReviews").hidden + news.length;
+  $("nReviews").textContent = toSee;
+  $("nReviews").hidden = !toSee;
+  if (news.length) $("nReviews").title = news.join(", ") + " accepted your request";
+  document.title = (waiting + news.length ? `(${waiting + news.length}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
   // An open menu keeps its place; redraw on the next tick.
   if ($("menu").hidden) draw();

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"strings"
 
@@ -73,6 +75,15 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if !req.End {
+		if owner, err := s.Sched.AccountName(r.Context(), req.Owner); err != nil {
+			log.Print("email: ", err)
+		} else {
+			s.tellAdmins(r.Context(), owner, u.Account+" asks to use your machines",
+				"The company "+u.Account+" sent a partnership request. Accept or decline it on the Hardware page.")
+		}
 	}
 }
 
@@ -98,6 +109,31 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if req.Accept {
+		s.tellAdmins(r.Context(), req.Company, u.Account+" accepted your request",
+			"You can now run jobs on the machines of "+u.Account+".")
+	} else {
+		s.tellAdmins(r.Context(), req.Company, "No partnership with "+u.Account,
+			u.Account+" declined your request or ended the partnership.")
+	}
+}
+
+// tellAdmins emails the admins of a company, if email is set up.
+func (s *Server) tellAdmins(ctx context.Context, company, subject, text string) {
+	if s.Mail == nil || s.Directory == nil {
+		return
+	}
+	members, err := s.Directory.Members(ctx, company)
+	if err != nil {
+		log.Print("email: ", err)
+		return
+	}
+	for _, m := range members {
+		if m.Admin && m.Enabled {
+			s.tell(ctx, m.Email, subject, text)
+		}
 	}
 }
 
