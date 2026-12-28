@@ -18,12 +18,11 @@ Without a virtual machine or gVisor, a machine runs only its owner's jobs.
 - **Linux with KVM:** run the installer as an ordinary user with sudo rights, not as root. The virtual machine tool does not run as root, so root gets gVisor instead. In an automated setup with no terminal, install QEMU first.
 - **Windows:** see [Windows](#windows-early).
 
-## Amazon Web Services
+## Container hosts and Kubernetes
 
-- **EC2:** add it like any Linux machine. For a virtual machine per job, use an instance type that offers nested virtualisation, and switch that on.
-- **ECS:** add each EC2 container instance as a Linux machine. ComputeMesh does not use ECS to schedule.
-- **EKS:** before adding the cluster, install gVisor on its nodes, create a `RuntimeClass` named `gvisor` with the handler `runsc`, and turn on network policy in the VPC CNI add-on. Without these the cluster runs only your own jobs.
-- **Fargate:** not supported, because it gives no access to the host.
+- **Container hosts in a cluster service:** add each underlying server as a Linux machine. ComputeMesh does its own scheduling.
+- **Kubernetes:** before adding the cluster, install gVisor on its nodes, create a `RuntimeClass` named `gvisor` with the handler `runsc`, and make sure its network plugin enforces `NetworkPolicy`. Without these the cluster runs only your own jobs.
+- **Serverless containers:** not supported, because they give no access to the host.
 
 ## You stay in control
 
@@ -63,7 +62,7 @@ In **Hardware**, open a machine's menu and choose **Location and power** to stat
 
 Customers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
 
-On AWS, Azure and Google Cloud the agent reads its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
+On cloud servers the agent can read its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
 
 ## Windows (early)
 

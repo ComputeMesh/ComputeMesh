@@ -10,7 +10,7 @@ Write the output to `/out/result` (up to 100 MB). Then download it from the job'
 
 ## Large files: connect your own storage
 
-Use your own Amazon S3 or compatible bucket for files up to 5 GB.
+Use your own S3-compatible bucket for files up to 5 GB.
 
 **Once:** on the **Storage** page, enter the bucket name, region, access key and secret key. ComputeMesh checks them straight away.
 

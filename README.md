@@ -77,13 +77,13 @@ Each of these connected to a hosted server, ran a job, and kept it away from the
 
 | Machine | Isolation | Notes |
 |---|---|---|
-| Amazon Linux on EC2, x86 and ARM | gVisor | Needs Docker first |
-| Amazon ECS node on EC2 | gVisor | Added as an ordinary Linux machine |
-| Ubuntu on EC2 with nested virtualisation | A VM for each job (KVM) | |
-| Amazon EKS | gVisor | gVisor and network policy set up first |
+| Linux cloud server, x86 and ARM | gVisor | Needs Docker first |
+| Linux container host | gVisor | Added as an ordinary Linux machine |
+| Linux with hardware virtualisation (KVM) | A VM for each job | |
+| Managed Kubernetes cluster | gVisor | gVisor and network policy set up first |
 | Windows Server 2025 with WSL2 | A VM for each job | A one-line job took about 4 minutes |
 
-Not tested: graphics processors, Windows 11, and other clouds. AWS Fargate is not supported, because it gives no access to the host. Macs are used for development.
+Not tested: graphics processors and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
 
 ## Try it
 
@@ -114,7 +114,7 @@ A preview runs at [computemesh.io](https://computemesh.io). To host your own, se
 - [Run a job](docs-site/guide/run-jobs.md)
 - [Share your hardware](docs-site/guide/providers.md)
 - [Security](docs-site/guide/security.md)
-- [Product status](docs-site/guide/status.md): what is tested and what is not
+- [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built
 
 ## Development
 
