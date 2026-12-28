@@ -55,6 +55,10 @@ if not found:
          "serviceAccountsEnabled": True, "standardFlowEnabled": False, "directAccessGrantsEnabled": False}, token)
     found = call("GET", api + "/clients?clientId=" + NAME, token=token)
 client = found[0]["id"]
+# From Keycloak 26.8.2 the admin API also wants this scope. Older versions lack it.
+for scope in call("GET", api + "/client-scopes", token=token):
+    if scope["name"] == "kc-admin-api":
+        call("PUT", api + f"/clients/{client}/default-client-scopes/{scope['id']}", token=token)
 account = call("GET", api + f"/clients/{client}/service-account-user", token=token)["id"]
 manager = call("GET", api + "/clients?clientId=realm-management", token=token)[0]["id"]
 # Only what managing companies and their people needs.
