@@ -64,7 +64,7 @@ cd deploy/hosted
 # edit .env: OPERATOR_EMAIL, ADMIN_IPS and the mail settings
 docker compose up -d --build
 docker compose run --rm setup         # creates the operator sign-in
-docker compose up -d api
+docker compose up -d                  # restarts the server and its proxy
 ```
 
 The first start of the sign-in service takes several minutes. The operator signs in as `operator` with `KC_OPERATOR_PASSWORD` from `.env` and must change it at once.

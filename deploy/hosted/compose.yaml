@@ -71,7 +71,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
 
-  # One-off: docker compose run --rm setup
+  # One-off: docker compose run --rm setup, then docker compose up -d
   setup:
     image: python:3.13-alpine
     profiles: [setup]
