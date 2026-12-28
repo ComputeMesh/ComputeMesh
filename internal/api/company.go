@@ -103,6 +103,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	var form struct {
 		store.Signup
 		Website string `json:"website"` // hidden on the page: only a bot fills it in
+		Captcha string `json:"captcha"`
 	}
 	if s.NoSignup {
 		http.Error(w, "registration is by invitation: contact the ComputeMesh operator", http.StatusForbidden)
@@ -123,6 +124,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.signups.allow(s.caller(r), time.Now()) {
 		http.Error(w, "too many registrations from your network: try again in an hour", http.StatusTooManyRequests)
+		return
+	}
+	if s.Captcha != nil && !s.Captcha.passed(r.Context(), form.Captcha, s.caller(r)) {
+		http.Error(w, "please complete the check that you are human", http.StatusBadRequest)
 		return
 	}
 	if err := s.Sched.AddSignup(r.Context(), req); err != nil {

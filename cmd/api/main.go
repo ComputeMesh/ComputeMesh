@@ -65,6 +65,12 @@ func main() {
 		}
 	}
 	srv.NoSignup = os.Getenv("MESH_SIGNUP") == "0"
+	if site, secret := os.Getenv("MESH_TURNSTILE_SITEKEY"), os.Getenv("MESH_TURNSTILE_SECRET"); site != "" || secret != "" {
+		if site == "" || secret == "" {
+			log.Fatal("the captcha needs both MESH_TURNSTILE_SITEKEY and MESH_TURNSTILE_SECRET")
+		}
+		srv.Captcha = &api.Turnstile{SiteKey: site, Secret: secret}
+	}
 	srv.MaxJobs, _ = strconv.Atoi(os.Getenv("MESH_MAX_JOBS"))
 	srv.ClientIPHeader = os.Getenv("MESH_CLIENT_IP_HEADER")
 	if address := os.Getenv("MESH_SMTP_URL"); address != "" {

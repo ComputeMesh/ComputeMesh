@@ -16,7 +16,7 @@ No key can accept partners, add or remove machines, add credit, or manage keys.
 
 ## Joining
 
-The operator decides whether the public registration form is offered (`MESH_SIGNUP`). On a hosted server it is off by default.
+The operator decides whether the public registration form is offered (`MESH_SIGNUP`). On a hosted server it is off by default. Set `MESH_TURNSTILE_SITEKEY` and `MESH_TURNSTILE_SECRET` to guard it with the Cloudflare Turnstile captcha. Cloudflare then sees the visitor's address, so name it in your privacy policy.
 
 1. On the home page, choose **Register your company** and send your company name, your name and your work email.
 2. The platform operator reviews the request under **Admin**.

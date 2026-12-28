@@ -57,9 +57,10 @@ type Mailer interface {
 }
 
 type Server struct {
-	NoSignup  bool   // the public registration form is turned off
-	Mail      Mailer // nil when no mail server is set up
-	PublicURL string // where people sign in, put in emails
+	Captcha   *Turnstile // nil for no captcha on registration
+	NoSignup  bool       // the public registration form is turned off
+	Mail      Mailer     // nil when no mail server is set up
+	PublicURL string     // where people sign in, put in emails
 	Sched     scheduler.Scheduler
 	// CA and AgentURL are set when the encrypted agent port is on.
 	// StorageClient replaces the guarded client for customers' storage; tests only.
@@ -316,6 +317,9 @@ func (s *Server) Handler() http.Handler {
 		out := map[string]string{"issuer": s.SSO.Issuer, "client": s.SSO.Client}
 		if s.Directory != nil && !s.NoSignup {
 			out["signup"] = "1"
+			if s.Captcha != nil {
+				out["captcha"] = s.Captcha.SiteKey
+			}
 		}
 		reply(w, out)
 	})
@@ -354,7 +358,7 @@ func (s *Server) Handler() http.Handler {
 	}))
 	m.HandleFunc("GET /import/{file}", s.importCluster)
 	m.HandleFunc("GET /downloads/{name}", download)
-	m.Handle("GET /", web.Handler(s.signOnOrigin()))
+	m.Handle("GET /", web.Handler(s.signOnOrigin(), s.Captcha != nil))
 	m.Handle("GET /blobs/{key}", s.Blobs)
 	m.Handle("PUT /blobs/{key}", s.Blobs)
 	return m
