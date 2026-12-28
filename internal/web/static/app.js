@@ -2151,6 +2151,8 @@ function showCommand() {
     `mkdir -p "$HOME/.computemesh" && docker run -d --restart unless-stopped --name computemesh-agent --network host ` +
     `-v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.computemesh:$HOME/.computemesh" -e HOME="$HOME" ` +
     `docker:cli sh -c 'if [ -f "$HOME/.computemesh/agent.json" ]; then exec "$HOME/.computemesh/bin/mesh-agent"; fi; apk add --no-cache curl && ${install("-runtime", '$(docker info -f "{{json .Runtimes}}" | grep -q runsc && echo gvisor || echo docker)')}'`;
+  $("winStep").hidden = kind !== "machine" || !enrollToken;
+  $("winCommand").textContent = [`& ([scriptblock]::Create((irm ${location.origin}/install.ps1)))`, location.origin, enrollToken, ...agentFlags, ...flags].join(" ");
   $("gvisorStep").hidden = kind !== "container";
   $("gvisorCommand").textContent = `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin} -gvisor-only`;
 }

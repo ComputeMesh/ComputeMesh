@@ -19,6 +19,7 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 
 ## Built, not fully verified
 
+- Windows through WSL2 (written, never run on Windows)
 - Always-on agents on your own machines (tested with a stand-in runtime)
 - Hosting on a server with `deploy/hosted` (the server and proxy started locally; sign-in setup not yet verified)
 - Using a rented cluster from another computer (tested with a stand-in cluster, not yet with `kubectl` on a real one)
@@ -38,4 +39,3 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 - A public hosted service
 - Online payments
 - Confidential level
-- Windows support

@@ -11,7 +11,7 @@ Choose **Add your hardware**, then run the command shown on the machine. It repo
 | Docker host | gVisor sandbox | Designed for it, not yet verified |
 | Kubernetes cluster | gVisor sandbox and network rules | Designed for it, not yet verified |
 
-Without a virtual machine or gVisor, a machine runs only its owner's jobs. Windows is not supported.
+Without a virtual machine or gVisor, a machine runs only its owner's jobs. Windows computers can join through WSL2 (see below); this has not been tested yet.
 
 ## You stay in control
 
@@ -52,3 +52,12 @@ In **Hardware**, open a machine's menu and choose **Location and power** to stat
 Customers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
 
 On AWS, Azure and Google Cloud the agent reads its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
+
+## Windows (not yet tested)
+
+The agent runs inside WSL2, the Linux that is built into Windows. In **Add hardware**, open **On Windows** and run the command in PowerShell.
+
+- It installs Ubuntu in WSL if needed, and asks you to run the command a second time afterwards.
+- With nested virtualisation (usually Windows 11) each job gets a virtual machine. Otherwise it uses gVisor, which needs Docker inside Ubuntu.
+- The computer stays connected while you are signed in to Windows.
+- Your Windows files are reachable from WSL itself, so share only a computer you control.
