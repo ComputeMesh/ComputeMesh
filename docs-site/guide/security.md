@@ -10,7 +10,7 @@
 
 ## Controls on a job
 
-- No network access (except agent tasks and CI builds on your own machines)
+- No network access (except agent tasks, always-on agents and CI builds on your own machines, and rented clusters, which reach the internet only)
 - Read-only system, unprivileged user, no extra Linux permissions
 - Limits on processors, memory, processes and time
 - Images pinned by digest

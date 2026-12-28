@@ -30,4 +30,4 @@ Removing someone signs them out, refuses them at once and revokes the access key
 
 The operator can **suspend** a company under **Admin**. Its people and keys are refused, its unfinished jobs are cancelled, and its machines take no work. Nothing is deleted, so it can be reactivated; access keys must be made again.
 
-Invitation emails and permanent deletion of a company's data are not built.
+With [email](./operations#email) set up, people are told when they are invited, removed or suspended. Passwords are never emailed. Permanent deletion of a company's data is not built.
