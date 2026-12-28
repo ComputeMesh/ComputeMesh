@@ -6,7 +6,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 
 - Accounts, companies and the partner marketplace
 - Jobs in virtual machines (Mac, and Linux with KVM)
-- Jobs in Firecracker microVMs (Linux with KVM, x86)
+- Jobs in Firecracker microVMs (Linux with KVM, x86 and ARM)
 - Jobs under gVisor (Linux servers, x86 and ARM, including a container host)
 - Sharing a Kubernetes cluster (with gVisor and network policy)
 - Hosting with `deploy/hosted`, which runs the preview at computemesh.io
