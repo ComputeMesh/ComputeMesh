@@ -199,3 +199,7 @@ Both can be shared with partners at the Standard level, when jobs run under gVis
 - **Docker host:** run `install.sh SERVER -gvisor-only` on the host once, then the Docker command from Add your hardware.
 - **Kubernetes:** the cluster needs a RuntimeClass named `gvisor` and a network plugin that enforces NetworkPolicy. The agent starts a test pod when the cluster is added and on every start, and shares only if the pod is under gVisor and cannot reach the cluster API or the internet.
 - A cluster or host already added stays as it was: remove it and add it again.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
