@@ -1,10 +1,12 @@
 package test
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,8 +27,21 @@ func (server) Run(ctx context.Context, _ runtime.Spec) (string, error) {
 	return "served", ctx.Err()
 }
 
-func (server) Exec(_ context.Context, _ string, in io.Reader, out io.Writer, _ ...string) error {
+// more lets a streamed answer go on.
+var more = make(chan struct{})
+
+func (server) Exec(ctx context.Context, _ string, in io.Reader, out io.Writer, args ...string) error {
 	body, _ := io.ReadAll(in)
+	if slices.Contains(args, "-N") {
+		io.WriteString(out, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: one\n\n")
+		select {
+		case <-more:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		_, err := io.WriteString(out, "data: two\n\n")
+		return err
+	}
 	_, err := io.WriteString(out, "you said "+string(body)+"\n200")
 	return err
 }
@@ -72,6 +87,24 @@ func endpoints(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	}
 	if code, _ := call("stranger-key", path, "mine?"); code != http.StatusNotFound {
 		t.Fatal("another account reached the endpoint: ", code)
+	}
+	// A streamed answer arrives piece by piece.
+	req, _ := http.NewRequest("POST", web.URL+path, strings.NewReader(`{"stream":true}`))
+	req.Header.Set("Authorization", "Bearer k")
+	res, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
+	must(t, err)
+	defer res.Body.Close()
+	lines := bufio.NewReader(res.Body)
+	first, err := lines.ReadString('\n')
+	must(t, err)
+	if first != "data: one\n" || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatal("first piece: ", first, res.Header)
+	}
+	more <- struct{}{}
+	rest, err := io.ReadAll(lines)
+	must(t, err)
+	if string(rest) != "\ndata: two\n\n" {
+		t.Fatalf("rest: %q", rest)
 	}
 	must(t, <-done)
 	j, err := st.Job(ctx, job)

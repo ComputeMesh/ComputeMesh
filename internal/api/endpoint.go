@@ -29,6 +29,7 @@ type Ask struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
 	Body   []byte `json:"body"`
+	Stream bool   `json:"stream,omitempty"` // the caller wants it as it is written
 }
 
 // Answer is what the model server said.
@@ -41,6 +42,7 @@ type Answer struct {
 type pending struct {
 	job    int64
 	answer chan Answer
+	stream chan streamed // nil unless a streamed answer was asked for
 }
 
 type relay struct {
@@ -85,15 +87,24 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	queue := s.relay.queue(job)
-	a := Ask{ID: s.relay.last.Add(1), Method: r.Method, Path: "/" + path, Body: body}
+	a := Ask{ID: s.relay.last.Add(1), Method: r.Method, Path: "/" + path, Body: body, Stream: wantsStream(body)}
 	answer := make(chan Answer, 1)
+	var stream chan streamed
+	if a.Stream {
+		stream = make(chan streamed, 1)
+	}
 	s.relay.mu.Lock()
-	s.relay.waiting[a.ID] = pending{job, answer}
+	s.relay.waiting[a.ID] = pending{job, answer, stream}
 	s.relay.mu.Unlock()
 	defer func() {
 		s.relay.mu.Lock()
 		delete(s.relay.waiting, a.ID)
 		s.relay.mu.Unlock()
+		select {
+		case got := <-stream:
+			close(got.done)
+		default:
+		}
 	}()
 	ctx, stop := context.WithTimeout(r.Context(), askWait)
 	defer stop()
@@ -104,6 +115,8 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	select {
+	case got := <-stream:
+		pass(w, got)
 	case got := <-answer:
 		// The model's output is untrusted: never let a browser render it.
 		w.Header().Set("Content-Type", "application/json")

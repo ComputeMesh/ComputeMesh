@@ -46,7 +46,8 @@ curl -H "Authorization: Bearer $KEY" https://your-server/v1/endpoints/42/v1/chat
 
 - The endpoint runs until its time limit (24 hours at most) or until you cancel it, and is billed for that time.
 - The model server has no network. ComputeMesh passes requests to it through the machine's agent.
-- Requests up to 1 MB and answers up to 4 MB. Answers arrive whole, not streamed, within 2 minutes.
+- Requests up to 1 MB. An ordinary answer is up to 4 MB and arrives whole, within 2 minutes.
+- Send `"stream": true` to receive the answer as the model writes it (server-sent events), for up to 10 minutes and 32 MB. Older agents answer all at once until they update.
 - Suited to light use: on virtual machines, each request adds some delay.
 - It does not move to another machine without restarting, and has no load balancing.
 

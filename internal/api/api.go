@@ -280,6 +280,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/leases/{id}/tunnel/{conn}", s.node(s.tunnel))
 	m.HandleFunc("POST /v1/leases/{id}/next", s.node(s.next))
 	m.HandleFunc("POST /v1/leases/{id}/reply", s.node(s.takeReply))
+	m.HandleFunc("POST /v1/leases/{id}/stream/{ask}", s.node(s.takeStream))
 	m.HandleFunc("POST /v1/signup", s.signup)
 	m.HandleFunc("GET /v1/admin/signups", s.operator(s.listSignups))
 	m.HandleFunc("POST /v1/admin/signups/{id}", s.operator(s.decideSignup))

@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -63,6 +65,14 @@ func (a *Agent) serve(ctx context.Context, box execer, lease int64, name string,
 			}(ask.ID)
 			continue
 		}
+		if ask.Stream {
+			go func() {
+				if err := a.stream(ctx, box, lease, name, port, ask); err != nil && ctx.Err() == nil {
+					log.Print("endpoint: ", err)
+				}
+			}()
+			continue
+		}
 		answer := forward(ctx, box, name, port, ask)
 		if _, err := a.post(ctx, base+"reply", answer, nil); err != nil && ctx.Err() == nil {
 			log.Print("endpoint: ", err)
@@ -89,6 +99,58 @@ func forward(ctx context.Context, box execer, name string, port int, ask api.Ask
 	}
 	return api.Answer{ID: ask.ID, Status: http.StatusBadGateway,
 		Body: []byte(`{"error":"the model server is not answering yet; it may still be loading"}`)}
+}
+
+// stream sends the model server's answer back while it is still being written.
+func (a *Agent) stream(ctx context.Context, box execer, lease int64, name string, port int, ask api.Ask) error {
+	ctx, stop := context.WithTimeout(ctx, 10*time.Minute)
+	defer stop() // ends curl when the server stops listening
+	method := ask.Method
+	if !slices.Contains([]string{"GET", "POST"}, method) {
+		method = "POST"
+	}
+	from, to := io.Pipe()
+	defer from.Close()
+	go func() {
+		// -N passes each piece on at once; -i puts the status first.
+		to.CloseWithError(box.Exec(ctx, name, bytes.NewReader(ask.Body), to, "curl", "-sS", "-N", "-i", "-X", method,
+			"-H", "Content-Type: application/json", "-H", "Expect:", "--data-binary", "@-",
+			"http://127.0.0.1:"+strconv.Itoa(port)+ask.Path))
+	}()
+	status, body := head(bufio.NewReader(from))
+	client, full := a.client(fmt.Sprintf("/v1/leases/%d/stream/%d?status=%d", lease, ask.ID, status))
+	req, err := http.NewRequestWithContext(ctx, "POST", full, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.Token)
+	res, err := (&http.Client{Transport: client.Transport}).Do(req)
+	if err != nil {
+		return quiet(err)
+	}
+	res.Body.Close()
+	return nil
+}
+
+// head reads the status line and headers curl printed, and returns the status
+// and what follows them.
+func head(r *bufio.Reader) (int, io.Reader) {
+	line, err := r.ReadString('\n')
+	fields := strings.Fields(line)
+	if err == nil && len(fields) >= 2 && strings.HasPrefix(fields[0], "HTTP/") {
+		if status, err := strconv.Atoi(fields[1]); err == nil {
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					break
+				}
+				if strings.TrimSpace(line) == "" {
+					return status, r
+				}
+			}
+		}
+	}
+	return http.StatusBadGateway, strings.NewReader(`{"error":"the model server is not answering yet; it may still be loading"}`)
 }
 
 var plainName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

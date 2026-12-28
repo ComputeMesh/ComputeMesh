@@ -32,6 +32,7 @@ func (s *Server) AgentHandler() http.Handler {
 	m.HandleFunc("POST /v1/leases/{id}/next", certified(s.next))
 	m.HandleFunc("POST /v1/leases/{id}/tunnel/{conn}", certified(s.tunnel))
 	m.HandleFunc("POST /v1/leases/{id}/reply", certified(s.takeReply))
+	m.HandleFunc("POST /v1/leases/{id}/stream/{ask}", certified(s.takeStream))
 	files := func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 			http.Error(w, "a machine certificate is required", http.StatusForbidden)
