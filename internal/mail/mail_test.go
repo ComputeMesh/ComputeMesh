@@ -66,6 +66,15 @@ func TestSend(t *testing.T) {
 			t.Errorf("missing %q in %q", want, text)
 		}
 	}
+	for _, want := range []string{"multipart/alternative", "text/plain", "text/html"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	laid := page("A <b>", "from <script>\n\nSign in: https://mesh.test")
+	if strings.Contains(laid, "<script>") || strings.Contains(laid, "<b>") || !strings.Contains(laid, `href="https://mesh.test"`) {
+		t.Error("bad page: " + laid)
+	}
 	if s.Send(context.Background(), "a@b.test\r\nRCPT TO:<x@evil.test>", "s", "b") == nil {
 		t.Error("a recipient with a line break was accepted")
 	}

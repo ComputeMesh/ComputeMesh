@@ -215,6 +215,7 @@ func (c *Client) Add(ctx context.Context, company string, m Member) (string, err
 	location, err := c.call(ctx, "POST", "/users", map[string]any{
 		"username": strings.ToLower(m.Email), "email": m.Email, "firstName": m.First, "lastName": m.Last,
 		"enabled": true, "groups": []string{"/companies/" + company}, "requiredActions": []string{"UPDATE_PASSWORD"},
+		"attributes":  map[string]any{"company": []string{company}}, // named in the invitation
 		"credentials": []any{map[string]any{"type": "password", "value": password, "temporary": true}},
 	}, nil)
 	if err != nil {

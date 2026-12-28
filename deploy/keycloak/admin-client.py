@@ -72,6 +72,12 @@ if mail and sender:
     if u.username:
         smtp.update(auth="true", user=urllib.parse.unquote(u.username), password=urllib.parse.unquote(u.password or ""))
     call("PUT", api, {"smtpServer": smtp}, token)
+# Our design for invitations, and let them name the company: an attribute that
+# only administrators can write.
+call("PUT", api, {"emailTheme": "computemesh"}, token)
+profile = call("GET", api + "/users/profile", token=token)
+profile["unmanagedAttributePolicy"] = "ADMIN_EDIT"
+call("PUT", api + "/users/profile", profile, token)
 account = call("GET", api + f"/clients/{client}/service-account-user", token=token)["id"]
 manager = call("GET", api + "/clients?clientId=realm-management", token=token)[0]["id"]
 # Only what managing companies and their people needs.

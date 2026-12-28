@@ -182,22 +182,27 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 		reply(w, map[string]string{"email": ask.Email})
 		return
 	}
-	made, how := s.invited(r.Context(), ask.Email, password)
-	s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved", "The company "+ask.Company+" is ready. "+how)
+	made, sent := s.invited(r.Context(), ask.Email, password)
+	if !sent {
+		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved", "The company "+ask.Company+" is ready."+passwordFollows)
+	}
 	reply(w, made)
 }
 
+const passwordFollows = " The person who added you gives you your first password separately."
+
 // invited emails a new person their invitation. Where email is not set up, or
-// sending fails, the one-time password is handed to whoever added them.
-func (s *Server) invited(ctx context.Context, email, password string) (map[string]any, string) {
+// sending fails, it reports false and the one-time password is handed to
+// whoever added them.
+func (s *Server) invited(ctx context.Context, email, password string) (map[string]any, bool) {
 	if s.Mail != nil && s.PublicURL != "" {
 		err := s.Directory.Invite(ctx, email, s.PublicURL+"/")
 		if err == nil {
-			return map[string]any{"email": email, "invited": true}, "A separate email has a link to set your password. It works for 3 days."
+			return map[string]any{"email": email, "invited": true}, true
 		}
 		log.Print("invitation: ", err)
 	}
-	return map[string]any{"email": email, "password": password}, "The person who added you gives you your first password separately."
+	return map[string]any{"email": email, "password": password}, false
 }
 
 // resendInvite sends a new link to someone who has not chosen a password yet.
@@ -270,8 +275,10 @@ func (s *Server) addCompany(w http.ResponseWriter, r *http.Request, _ store.User
 		s.directoryFail(w, err)
 		return
 	}
-	made, how := s.invited(r.Context(), ask.Email, password)
-	s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh", "The company "+ask.Company+" is ready. "+how)
+	made, sent := s.invited(r.Context(), ask.Email, password)
+	if !sent {
+		s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh", "The company "+ask.Company+" is ready."+passwordFollows)
+	}
 	reply(w, made)
 }
 
@@ -374,8 +381,10 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, _ store.User,
 		s.directoryFail(w, err)
 		return
 	}
-	made, how := s.invited(r.Context(), m.Email, password)
-	s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh", "A company admin added you. "+how)
+	made, sent := s.invited(r.Context(), m.Email, password)
+	if !sent {
+		s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh", "A company admin added you."+passwordFollows)
+	}
 	reply(w, made)
 }
 
