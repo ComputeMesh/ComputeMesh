@@ -27,7 +27,7 @@ features:
 
 1. **Connect.** A provider adds a machine with one command.
 2. **Agree.** The two companies accept the terms and become partners.
-3. **Run.** Choose a task and a machine, add your file and download the result.
+3. **Run.** Choose a task and a machine. Your data goes from your storage to the machine and back.
 
 ::: info
 Early preview: online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine. See [Product status](/guide/status).

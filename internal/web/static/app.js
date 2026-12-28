@@ -650,7 +650,7 @@ function machineRow(m, best) {
   const buy = el("div", "", "buy"), price = el("div", "", "price");
   price.append(el("strong", m.own ? "Free" : m.amount ? money(m.amount) : "No price"), el("span", m.own ? "your machine" : "per hour", "sub"));
   const act = el("div", "", "row-actions");
-  if (m.rentable) act.append(button("Rent cluster", () => openRent(m)));
+  if (m.rentable && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
   act.append(button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
@@ -2028,9 +2028,11 @@ function card(value, title, text) {
 function drawTemplates() {
   const groups = new Map();
   const add = (group, node) => groups.set(group, [...(groups.get(group) ?? []), node]);
+  // A web app is reached through the server, so it is off when data may not pass.
+  const usable = types.filter(t => !(me.signal_only && t.port));
   for (const [id, [group, title, text]] of Object.entries(TEMPLATES))
-    if (types.some(t => t.id === id)) add(group, card(id, title, text));
-  for (const t of types) if (!TEMPLATES[t.id]) add("Other", card(t.id, t.name, ""));
+    if (usable.some(t => t.id === id)) add(group, card(id, title, text));
+  for (const t of usable) if (!TEMPLATES[t.id]) add("Other", card(t.id, t.name, ""));
   add("Developer", card("", "Custom container", "Your image and command"));
   const order = ["Documents", "Text and AI", "Data and media", "Developer", "Other", "GPU"];
   $("typeCards").replaceChildren(...order.filter(g => groups.has(g)).flatMap(g => [el("p", g, "group"), ...groups.get(g)]));
@@ -2137,13 +2139,28 @@ function fitSize() {
   $("advanced").open = true;
 }
 
+// With data kept off the server, offer only what the server will accept.
+function signalForm() {
+  if (!me.signal_only) return;
+  const f = $("submitForm").elements;
+  $("dropBox").hidden = $("runOptions").hidden = $("asYaml").hidden = true;
+  $("signalNote").hidden = false;
+  $("storageBox").open = true;
+  $("storageBox").querySelector("summary").textContent = "Or give signed links";
+  $("deploySub").textContent = "Choose a task, say where your data is and deploy.";
+  $("fileStep").textContent = "Your data";
+  $("outLabel").textContent = "Save the result as";
+  f.outobject.placeholder = "results/output.txt";
+}
+
 async function openDeploy(from = 0, node = 0) {
-  cloneFrom = from;
+  cloneFrom = me.signal_only ? 0 : from; // a copied input would pass through the server
   $("submitForm").reset();
   $("submitError").textContent = "";
     types = await (await api("/v1/job-types")).json();
     await loadLatency(true).catch(() => {});
     drawTemplates();
+    signalForm();
     pick("type", "");
     $("advanced").open = false;
     $("more").open = false;
@@ -2164,7 +2181,7 @@ $("submitForm").onsubmit = async e => {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
     const extra = { latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
-      split: +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
+      split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
     if (file && file.size > 100 * 1024 * 1024) throw new Error("Input must be 100 MB or smaller.");

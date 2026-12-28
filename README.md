@@ -14,7 +14,7 @@
 
 <p align="center">Apache 2.0 · Self-hosted or hosted preview · Early preview</p>
 
-ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price, and downloads the result. Both companies must agree before anything runs.
+ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run as a control plane only, so data moves between the customer's storage and the machine. Both companies must agree before anything runs.
 
 ![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
 <p align="center"><sub>Example data</sub></p>

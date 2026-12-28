@@ -42,7 +42,7 @@
     <ol class="flow">
       <li><strong>Connect.</strong> A provider adds a machine with one command.</li>
       <li><strong>Agree.</strong> The two companies accept the terms and become partners.</li>
-      <li><strong>Run.</strong> Choose a task and a machine, add your file and download the result.</li>
+      <li><strong>Run.</strong> Choose a task and a machine. Your data goes from your storage to the machine and back.</li>
     </ol>
     <div class="shots">
       <figure class="shot"><a href="/screens/hardware.png" target="_blank" rel="noopener"><img src="/screens/hardware.png" width="1440" height="900" alt="The hardware page with two machines and a partnership request to accept or decline" loading="lazy"></a><figcaption>Connect your machines and accept partners</figcaption></figure>
@@ -513,7 +513,7 @@ jobs:
 <dialog id="submit" class="drawer" aria-labelledby="deployTitle">
   <form id="submitForm">
     <header>
-      <div><h2 id="deployTitle">Deploy a job</h2><p class="muted">Choose a task, add your file and deploy.</p></div>
+      <div><h2 id="deployTitle">Deploy a job</h2><p class="muted" id="deploySub">Choose a task, add your file and deploy.</p></div>
       <button type="button" id="asYaml" class="ghost">Edit as YAML</button>
     </header>
 
@@ -530,12 +530,13 @@ jobs:
         </section>
       </div>
 
-      <section><h3><b>2</b> Add your file</h3>
-        <label class="drop"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
+      <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
+        <p class="muted" id="signalNote" hidden>Your data never passes through ComputeMesh. The machine reads it from your storage, or from a link you give, and writes the result back there.</p>
+        <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
           <label>Or pick a file from your storage<select name="object"></select></label>
           <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
-          <label>Save the result as (optional)<input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
+          <label><span id="outLabel">Save the result as (optional)</span><input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
         </div>
         <p class="muted" id="bucketHint" hidden>Large files? <a href="#/storage" id="toStorage">Connect your S3 storage</a> once, then just pick a file here.</p>
         <details id="storageBox"><summary>Large files: use your own storage (S3 or compatible)</summary>
