@@ -170,7 +170,7 @@ func pod(s Spec, sandbox string) obj {
 // probe runs inside the sandbox. It succeeds only under gVisor, and only if the
 // pod can reach neither the cluster's API nor the internet.
 const probe = `sleep 5
-dmesg | grep -q gVisor || { echo "the pod is not running under gVisor"; exit 1; }
+uname -r | grep -q gvisor || dmesg 2>/dev/null | grep -q gVisor || { echo "the pod is not running under gVisor"; exit 1; }
 for target in "$KUBERNETES_SERVICE_HOST 443" "1.1.1.1 443"; do
   if nc -w 4 $target </dev/null; then echo "a job pod reached $target: the network plugin does not enforce NetworkPolicy"; exit 1; fi
 done`

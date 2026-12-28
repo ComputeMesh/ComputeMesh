@@ -160,7 +160,12 @@ fi
 # Docker and Kubernetes can also be chosen on purpose with -runtime.
 if [ -z "$runtime" ] || [ "$runtime" = vm ]; then
   vm=
-  if [ "$os" = Darwin ] || [ -e /dev/kvm ]; then
+  if [ "$(id -u)" = 0 ] && [ "$runtime" = vm ]; then
+    echo "The VM tool does not run as root. Run this as an ordinary user with sudo rights." >&2
+    exit 1
+  elif [ "$(id -u)" = 0 ]; then
+    echo "Running as root, so jobs cannot get their own VM. For that, run this as an ordinary user with sudo rights."
+  elif [ "$os" = Darwin ] || [ -e /dev/kvm ]; then
     if prepare_vm; then
       vm=1
     elif [ "$os" = Darwin ] || [ "$runtime" = vm ]; then
