@@ -33,7 +33,9 @@ PEOPLE = [] if HOSTED else [
 print(json.dumps({
     "realm": "computemesh", "displayName": "ComputeMesh", "displayNameHtml": "ComputeMesh",
     "enabled": True, "loginTheme": "computemesh", "sslRequired": "external",
-    "registrationAllowed": False, "bruteForceProtected": True,
+    "registrationAllowed": False, "bruteForceProtected": True, "failureFactor": 10,
+    "passwordPolicy": "length(12) and notUsername and notEmail",
+    "eventsEnabled": True, "eventsExpiration": 30 * 24 * 3600, "adminEventsEnabled": True,
     "roles": {"realm": [{"name": "consumer", "description": "Deploys jobs"},
                         {"name": "provider", "description": "Shares hardware"},
                         {"name": "company-admin", "description": "Acts for a company in the marketplace"},

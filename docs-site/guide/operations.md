@@ -77,3 +77,7 @@ The first start of the sign-in service takes several minutes. The operator signs
 ::: warning Before real customers
 This setup runs the preview at computemesh.io. It has no automatic backups or monitoring yet, and ComputeMesh has had no outside security review. You also need terms of service and a privacy policy.
 :::
+
+## Backups
+
+`deploy/hosted/backup.sh DIRECTORY` saves both databases, stored files, keys and settings. `deploy/hosted/nightly.sh s3://BUCKET/backups` does the same and uploads it to object storage; run it from a daily timer. A backup holds secrets, so the bucket must be private and encrypted. Test a restore from time to time.

@@ -1,5 +1,6 @@
 {$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
+	header Referrer-Policy "no-referrer"
 	reverse_proxy 127.0.0.1:8080 {
 		header_up X-Real-IP {remote_host}
 	}
@@ -8,6 +9,9 @@
 # The documentation, if it has been built into ./docs.
 docs.{$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options "nosniff"
+	header X-Frame-Options "DENY"
+	header Referrer-Policy "no-referrer"
 	root * /srv/docs
 	try_files {path} {path}.html {path}/index.html
 	file_server
