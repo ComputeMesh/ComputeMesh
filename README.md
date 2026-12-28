@@ -1,21 +1,44 @@
-# ComputeMesh
+<p align="center"><img src="docs-site/public/logo.svg" width="72" alt=""></p>
 
-**Run workloads close to where you need them, on computers from companies you trust.**
+<h1 align="center">ComputeMesh</h1>
 
-ComputeMesh is a marketplace where companies share idle machines and run isolated jobs on each other's hardware. Customers choose a machine by latency, location and price. Providers earn from capacity that would otherwise sit unused.
+<p align="center"><strong>Share idle computers with companies you trust, and run work close to where you need it.</strong></p>
+
+<p align="center">
+  <a href="#try-it-in-one-minute">Try it</a> ·
+  <a href="docs-site/guide/getting-started.md">Get started</a> ·
+  <a href="https://docs.computemesh.io">Documentation</a> ·
+  <a href="docs-site/guide/security.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+<p align="center">Apache 2.0 · Self-hosted or hosted preview · Early preview</p>
+
+ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price, and downloads the result. Both companies must agree before anything runs.
+
+![A job with location and latency rules is matched to nearby machines. The figures are examples.](docs-site/public/arch-placement.svg)
+
+| If you need computing power | If you have idle machines |
+|---|---|
+| Run jobs, notebooks and model endpoints without buying servers | Earn from capacity that would sit unused |
+| Choose machines near your users or data | Set your price and accept each partner |
+| Keep work in a country or in the EU | Open no inbound ports: the agent connects outwards |
+| Pay per second of use | Remove a machine at any time |
+
+## Try it in one minute
+
+You need only [Go](https://go.dev/dl/) 1.26.5 or later. The demo simulates jobs and keeps nothing.
+
+```sh
+git clone https://github.com/maradwan/ComputeMesh.git
+cd ComputeMesh
+go run ./cmd/demo        # open the link it prints
+```
+
+To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/maradwan/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
 
 > [!WARNING]
 > ComputeMesh is an early preview. It has had no outside security review, and online payments are not built. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine.
-
-## Why we built it
-
-- **Idle hardware is wasted.** Many companies own computers that do nothing for much of the day, while others need more power for a few hours.
-- **Distance costs time.** A large cloud has a limited number of regions. A partner's machine can be in your city or country.
-- **Trust matters.** You should know who runs your work, and where.
-
-Proximity helps only if a partner machine really is closer than your alternative. ComputeMesh has not been benchmarked against public clouds.
-
-![A job with location and latency rules is matched to nearby machines. The figures are examples.](docs-site/public/arch-placement.svg)
 
 ## Features
 
@@ -81,49 +104,30 @@ Each of these connected to a hosted server, ran a job, and kept it away from the
 | Linux cloud server, x86 and ARM | gVisor | Needs Docker first |
 | Linux container host | gVisor | Added as an ordinary Linux machine |
 | Linux with hardware virtualisation (KVM) | A VM for each job | |
+| Linux with KVM and Firecracker, x86 and ARM | A microVM for each job | Batch jobs only |
 | Managed Kubernetes cluster | gVisor | gVisor and network policy set up first |
 | Windows Server 2025 with WSL2 | A VM for each job | A one-line job took about 4 minutes |
 
 Not tested: graphics processors and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
 
-## Try it
-
-The demo needs only Go. Jobs are simulated and nothing is kept:
-
-```sh
-go run ./cmd/demo
-```
-
-To run real jobs on a Mac, you need Go, Docker and [Lima](https://lima-vm.io):
-
-```sh
-docker run -d --name mesh-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=mesh postgres:17-alpine
-export DATABASE_URL="postgres://postgres:dev@127.0.0.1:5432/mesh?sslmode=disable"
-export MESH_API_KEY=$(openssl rand -hex 16)
-echo "$MESH_API_KEY"     # you sign in with this
-go run ./cmd/api         # then open http://127.0.0.1:8080
-```
-
-Choose **Add your hardware** and run the command it shows. Build the agent downloads first with `tools/build-agents.sh`.
-
-A preview runs at [computemesh.io](https://computemesh.io). To host your own, see [`deploy/hosted`](deploy/hosted) and [Running ComputeMesh](docs-site/guide/operations.md). The preview runs on that setup. It has no automatic backups or monitoring yet.
-
 ## Documentation
 
+- [Get started](docs-site/guide/getting-started.md)
 - [Why ComputeMesh](docs-site/guide/why.md)
 - [How it works](docs-site/guide/how-it-works.md)
 - [Run a job](docs-site/guide/run-jobs.md)
 - [Share your hardware](docs-site/guide/providers.md)
 - [Security](docs-site/guide/security.md)
+- [Host your own](docs-site/guide/operations.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built
 
-## Development
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ```sh
 go vet ./... && go test ./...
 ```
-
-The tests download a temporary PostgreSQL on first run and use a stand-in for the job runtime.
 
 ## License
 

@@ -6,6 +6,9 @@ hero:
   tagline: "Use computers from companies you trust. Choose them by latency, location and price."
   actions:
     - theme: brand
+      text: Get started
+      link: /guide/getting-started
+    - theme: alt
       text: Why ComputeMesh
       link: /guide/why
     - theme: alt

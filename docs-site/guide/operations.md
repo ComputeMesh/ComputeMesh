@@ -75,7 +75,7 @@ The first start of the sign-in service takes several minutes. The operator signs
 - **Not included:** notebooks (they need a wildcard certificate), the separate encrypted agent port, monitoring and payments.
 
 ::: warning Before real customers
-This setup runs the preview at computemesh.io. It has no automatic backups or monitoring yet, and ComputeMesh has had no outside security review. You also need terms of service and a privacy policy.
+This setup runs the preview at computemesh.io. It is backed up nightly. It has no monitoring yet, and ComputeMesh has had no outside security review. You also need terms of service and a privacy policy.
 :::
 
 ## Backups

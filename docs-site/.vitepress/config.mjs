@@ -8,6 +8,7 @@ export default defineConfig({
     logo: '/logo.svg',
     search: { provider: "local" },
     nav: [
+      { text: "Get started", link: "/guide/getting-started" },
       { text: "Why ComputeMesh", link: "/guide/why" },
       { text: "How it works", link: "/guide/how-it-works" },
       { text: "Architecture", link: "/guide/architecture" },
@@ -17,6 +18,7 @@ export default defineConfig({
     ],
     sidebar: [
       { text: "Start here", items: [
+        { text: "Get started", link: "/guide/getting-started" },
         { text: "Why ComputeMesh", link: "/guide/why" },
         { text: "How it works", link: "/guide/how-it-works" },
         { text: "Who it is for", link: "/guide/use-cases" },
@@ -39,6 +41,7 @@ export default defineConfig({
         { text: "Product status", link: "/guide/status" },
       ] },
     ],
+    socialLinks: [{ icon: "github", link: "https://github.com/maradwan/ComputeMesh" }],
     outline: [2, 3],
   },
 });
