@@ -513,3 +513,6 @@ ul.plain{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 @media (max-width:640px){.pick{grid-template-columns:18px 1fr 1fr}.pick span.who{grid-column:2/-1}.pick .distance,.pick .size{grid-column:2}}
 
 .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; white-space: normal; }
+
+nav .alert { background: #e11d48; color: #fff; border-radius: 999px; min-width: 20px; padding: 0 6px; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+nav .alert[hidden] { display: none; }

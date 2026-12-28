@@ -1803,6 +1803,13 @@ async function refresh() {
   document.querySelector('nav a[data-page="team"]').hidden = !(canTeam() && !me.admin);
   document.querySelector('nav a[data-page="admin"]').hidden = !canAdmin();
   $("nJobs").textContent = total(jobCounts);
+  // What waits for this person's answer, counted like unread messages.
+  const asks = (me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0)
+    + (me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0);
+  $("nAsks").textContent = asks > 99 ? "99+" : asks;
+  $("nAsks").hidden = !asks;
+  $("nAsks").title = plural(asks, "request") + " waiting for your answer";
+  document.title = (asks ? `(${asks}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
   // An open menu keeps its place; redraw on the next tick.
   if ($("menu").hidden) draw();
