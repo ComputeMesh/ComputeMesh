@@ -732,7 +732,7 @@ function drawOverview() {
   $("ovAdd").hidden = !me.provider;
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   $("ovNotice").hidden = !asked.length;
-  $("ovNotice").textContent = asked.length ? `${asked.map(r => r.company).join(", ")} asked to use your machines. Review the request →` : "";
+  $("ovNotice").textContent = asked.length ? `${asked.map(r => r.company).join(", ")} asked to use your machines. Answer on the Hardware page →` : "";
   $("kpis").replaceChildren(...headline());
   run(drawCharts);
   drawCapacity();
@@ -1803,13 +1803,17 @@ async function refresh() {
   document.querySelector('nav a[data-page="team"]').hidden = !(canTeam() && !me.admin);
   document.querySelector('nav a[data-page="admin"]').hidden = !canAdmin();
   $("nJobs").textContent = total(jobCounts);
-  // What waits for this person's answer, counted like unread messages.
-  const asks = (me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0)
-    + (me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0);
-  $("nAsks").textContent = asks > 99 ? "99+" : asks;
-  $("nAsks").hidden = !asks;
-  $("nAsks").title = plural(asks, "request") + " waiting for your answer";
-  document.title = (asks ? `(${asks}) ` : "") + "ComputeMesh";
+  // What waits for this person's answer, counted like unread messages, on the
+  // page where it is answered.
+  const badgeOn = (id, n, what) => {
+    $(id).textContent = n > 99 ? "99+" : n;
+    $(id).hidden = !n;
+    $(id).title = plural(n, what) + " waiting for your answer";
+    return n;
+  };
+  const waiting = badgeOn("nAsks", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
+    + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0, "company profile");
+  document.title = (waiting ? `(${waiting}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
   // An open menu keeps its place; redraw on the next tick.
   if ($("menu").hidden) draw();

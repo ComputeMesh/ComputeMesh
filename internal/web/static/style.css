@@ -516,3 +516,4 @@ ul.plain{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 
 nav .alert { background: #e11d48; color: #fff; border-radius: 999px; min-width: 20px; padding: 0 6px; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 nav .alert[hidden] { display: none; }
+.tally { display: flex; align-items: center; gap: 8px; }
