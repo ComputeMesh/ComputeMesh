@@ -44,6 +44,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 		// One job per node at a time.
 		err := tx.QueryRow(ctx, `SELECT j.id FROM jobs j, nodes n
 			WHERE n.id=$1 AND NOT n.removed AND NOT n.paused AND n.blocked='' AND j.state='pending'
+			  AND (j.restart_at IS NULL OR j.restart_at <= now())
 			  AND j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus
 			  AND (j.target_node IS NULL OR j.target_node = n.id)
 			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))

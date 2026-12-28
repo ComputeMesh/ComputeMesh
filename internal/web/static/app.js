@@ -321,6 +321,7 @@ async function clone(id) {
   }
   f.public.checked = job.public;
   f.network.checked = !!job.network;
+  f.always.checked = !!job.always;
   f.isolation.value = job.allow_standard ? "standard" : "isolated";
   pick("type", job.type ?? "");
   f.image.value = job.type ? "" : job.image;
@@ -995,6 +996,7 @@ async function drawJob(id) {
     ...(energy(job) ? [["Energy used", energy(job)]] : [])];
   if (job.cluster) facts.splice(0, 1, ["Type", "Kubernetes cluster"], ["kubectl", job.state === "running" ? `Run "mesh kube ${id}" with your server address and an access key, then use kubectl with the file it writes.` : "Available while the cluster is running"]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
+  if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
   $("dFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
   drawRanOn(job);
@@ -1911,7 +1913,8 @@ function readiness(f) {
 }
 function checkFit() {
   const f = $("submitForm").elements;
-  $("networkNote").hidden = !f.network.checked;
+  $("networkNote").hidden = $("alwaysBox").hidden = !f.network.checked;
+  if (!f.network.checked) f.always.checked = false;
   const r = yamlMode ? { tone: "", text: "" } : readiness(f);
   $("fit").textContent = r.text;
   $("fit").className = r.tone ? "status is-" + r.tone : "status";
@@ -2108,7 +2111,7 @@ $("submitForm").onsubmit = async e => {
       r.onerror = () => fail(r.error);
       r.readAsDataURL(file);
     });
-    await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
+    await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, always: f.always.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, always: f.always.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
       from: cloneFrom, node_id: +f.node.value, name: f.name.value,
       type: f.type.value, image: f.image.value.trim(), command: ["sh", "-c", f.command.value], input,
       cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: +f.timeout.value,

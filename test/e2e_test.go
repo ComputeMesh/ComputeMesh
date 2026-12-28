@@ -591,6 +591,7 @@ func TestEndToEnd(t *testing.T) {
 	t.Run("day to day", func(t *testing.T) { operations(t, st, blobs, sched) })
 	t.Run("model endpoint", func(t *testing.T) { endpoints(t, st, blobs, sched) })
 	t.Run("rented cluster", func(t *testing.T) { clusters(t, st, blobs, sched) })
+	t.Run("always on", func(t *testing.T) { alwaysOn(t, st, blobs, sched) })
 	t.Run("companies", func(t *testing.T) { companies(t, st, blobs, sched) })
 }
 

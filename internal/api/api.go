@@ -515,6 +515,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.BatchID, j.CheckOf = 0, 0
 	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
 	maxPrice, network := j.MaxPrice, j.Network
+	always := j.Always
 	country, green := j.Country, j.Green
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
 	if req.YAML != "" {
@@ -550,6 +551,12 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	j.Network = network
+	j.Always, j.Restarts = always, 0
+	// A restarted job needs files that do not expire, so none from storage.
+	if always && (!network || j.InputURL != "" || j.OutputURL != "" || j.InputObject != "" || j.OutputObject != "" || req.Endpoint > 0 || j.Endpoint > 0) {
+		http.Error(w, "an always-on agent needs network access, and cannot use storage files or serve requests", http.StatusBadRequest)
+		return
+	}
 	if network && u.KeyRole != "" {
 		http.Error(w, "an access key cannot give a job network access", http.StatusForbidden)
 		return

@@ -328,3 +328,20 @@ CREATE TABLE IF NOT EXISTS email_outbox (
   tries   integer NOT NULL DEFAULT 0,
   next_at timestamptz NOT NULL DEFAULT now()
 );
+-- An always-on agent: when a run ends it is queued again, until cancelled.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS always boolean NOT NULL DEFAULT false;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS restarts integer NOT NULL DEFAULT 0;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS restart_at timestamptz;
+CREATE OR REPLACE FUNCTION keep_running() RETURNS trigger LANGUAGE plpgsql AS
+$$ BEGIN
+	NEW.state := 'pending';
+	NEW.attempts := 0;
+	NEW.restarts := OLD.restarts + 1;
+	-- A program that keeps crashing is started less often, up to every 5 minutes.
+	NEW.restart_at := now() + least(NEW.restarts, 30) * interval '10 seconds';
+	RETURN NEW;
+END $$;
+-- Named to run before the triggers that erase secrets from finished jobs.
+DROP TRIGGER IF EXISTS a_keep_running ON jobs;
+CREATE TRIGGER a_keep_running BEFORE UPDATE OF state ON jobs FOR EACH ROW
+	WHEN (NEW.always AND NEW.state IN ('succeeded','failed')) EXECUTE FUNCTION keep_running();

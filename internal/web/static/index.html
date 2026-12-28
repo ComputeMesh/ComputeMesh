@@ -574,6 +574,7 @@ jobs:
 
           <label>Environment variables, one KEY=VALUE per line. The machine's owner can read them, so give no secrets to another company's machine.<textarea name="env" rows="3"></textarea></label>
       <label class="check" id="networkBox" hidden><input type="checkbox" name="network"> Network access, for agents and API calls. Runs only on your own machines.</label>
+      <label class="check" id="alwaysBox" hidden><input type="checkbox" name="always"> Always on: start it again whenever it ends, until I stop it.</label>
       <p class="muted" id="networkNote" hidden>The job can reach anything the machine can. Put keys in Advanced, under environment variables: they are hidden after you deploy and erased when the job ends. Use a key with a spending limit.</p>
       <label class="check" id="publicBox" hidden><input type="checkbox" name="public"> This data is public. Unverified community machines may run the job.</label>
 

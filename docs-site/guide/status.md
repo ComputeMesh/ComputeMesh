@@ -19,6 +19,7 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 
 ## Built, not fully verified
 
+- Always-on agents on your own machines (tested with a stand-in runtime)
 - Hosting on a server with `deploy/hosted` (the server and proxy started locally; sign-in setup not yet verified)
 - Using a rented cluster from another computer (tested with a stand-in cluster, not yet with `kubectl` on a real one)
 - Streaming answers from endpoints (tested with a stand-in model server, not a real model in a virtual machine)
@@ -37,5 +38,4 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 - A public hosted service
 - Online payments
 - Confidential level
-- Always-on agents with network access
 - Windows support
