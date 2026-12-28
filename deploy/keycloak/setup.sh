@@ -14,4 +14,4 @@ docker run -d --name mesh-keycloak -p 127.0.0.1:8180:8080 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KC_ADMIN_PASSWORD" \
   -v "$dir/theme/computemesh:/opt/keycloak/themes/computemesh:ro" \
   -v "$home/keycloak-import:/opt/keycloak/data/import:ro" \
-  quay.io/keycloak/keycloak:26.3 start-dev --import-realm
+  quay.io/keycloak/keycloak:26.8.4 start-dev --import-realm
