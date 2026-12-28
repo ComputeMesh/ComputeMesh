@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -40,7 +41,8 @@ type apps struct {
 	mu       sync.Mutex
 	sessions map[string]session // by hash of the secret in the cookie
 	proxies  map[int64]*httputil.ReverseProxy
-	dials    map[int64]dial // connections a machine has been asked for
+	dials    map[int64]dial        // connections a machine has been asked for
+	open     map[io.Closer]session // cluster connections in use
 }
 
 type dial struct {
@@ -78,6 +80,21 @@ func (a *apps) find(secret string) (session, bool) {
 	return s, ok && time.Now().Before(s.until)
 }
 
+// hold remembers an open connection until the returned function is called.
+func (a *apps) hold(account int64, user string, c io.Closer) func() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.open == nil {
+		a.open = map[io.Closer]session{}
+	}
+	a.open[c] = session{account: account, user: user}
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		delete(a.open, c)
+	}
+}
+
 // drop closes the door for someone whose rights were reduced or removed.
 func (a *apps) drop(account int64, user string) {
 	a.mu.Lock()
@@ -85,6 +102,11 @@ func (a *apps) drop(account int64, user string) {
 	for k, s := range a.sessions {
 		if s.account == account && s.user == user {
 			delete(a.sessions, k)
+		}
+	}
+	for c, s := range a.open {
+		if s.account == account && s.user == user {
+			c.Close()
 		}
 	}
 }

@@ -3,11 +3,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"computemesh/internal/api"
+	"computemesh/internal/kube"
 	"computemesh/internal/store"
 )
 
@@ -23,6 +26,7 @@ const usage = `usage:
   mesh submit -image IMAGE@sha256:... [-input FILE] [-cpu 1 -mem 512 -disk 1024 -timeout 3600] [-- command...]
   mesh map -type TYPE -input FILE -parts N [-header]   (split lines, run in parallel, merge)
   mesh status ID | logs ID | output ID | cancel ID
+  mesh kube ID            (use a rented cluster with kubectl from this computer)
   mesh pause | resume`
 
 var server = "http://127.0.0.1:8080"
@@ -140,6 +144,27 @@ func main() {
 				}
 				time.Sleep(3 * time.Second)
 			}
+		}
+	case "kube":
+		if len(args) != 1 {
+			log.Fatal(usage)
+		}
+		id, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil {
+			log.Fatal(usage)
+		}
+		config := string(call("GET", fmt.Sprintf("/v1/jobs/%d/kubeconfig", id), nil))
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			log.Fatal(err)
+		}
+		file := fmt.Sprintf("cluster-%d.kubeconfig", id)
+		if err := os.WriteFile(file, []byte(kube.Point(config, l.Addr().(*net.TCPAddr).Port)), 0o600); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("connected. In another terminal:\n  kubectl --kubeconfig %s get pods\nPress Ctrl+C to disconnect.", file)
+		if err := kube.Forward(context.Background(), l, server, os.Getenv("MESH_API_KEY"), id, func(err error) { log.Print(err) }); err != nil {
+			log.Fatal(err)
 		}
 	case "status", "logs", "output", "cancel":
 		if len(args) != 1 {

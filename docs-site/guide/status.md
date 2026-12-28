@@ -8,7 +8,7 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 - Jobs in virtual machines (Mac) and under gVisor (Linux cloud server)
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
-- Renting a cluster, used on the hosting computer
+- Renting a cluster
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts
 - Notebooks (JupyterLab) in the browser
@@ -19,6 +19,7 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 
 ## Built, not fully verified
 
+- Using a rented cluster from another computer (tested with a stand-in cluster, not yet with `kubectl` on a real one)
 - Streaming answers from endpoints (tested with a stand-in model server, not a real model in a virtual machine)
 - Email notifications (tested with a test server, not with a real mail provider)
 - Virtual machines on Linux with KVM
@@ -35,6 +36,5 @@ ComputeMesh is an **early preview**. It is not yet hosted as a public service. C
 - A public hosted service
 - Online payments
 - Confidential level
-- Using rented clusters remotely
 - Always-on agents with network access
 - Windows support

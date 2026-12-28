@@ -16,6 +16,7 @@ var keyRoles = func() map[string]*regexp.Regexp {
 		read   = `GET /v1/(me|jobs|jobs/\d+|jobs/\d+/logs|batches/\d+/result|capacity|nodes|job-types)`
 		money  = `GET /v1/(billing|market)`
 		deploy = `POST /v1/(jobs|jobs/\d+/cancel|endpoints/\d+/[A-Za-z0-9/_.-]*)`
+		reach  = `GET /v1/jobs/\d+/(kubeconfig|connect)` // use a rented cluster
 		manage = `POST /v1/nodes/\d+/(price|access)`
 	)
 	any := func(rules ...string) *regexp.Regexp {
@@ -23,8 +24,8 @@ var keyRoles = func() map[string]*regexp.Regexp {
 	}
 	return map[string]*regexp.Regexp{
 		"viewer":  any(read, money),
-		"jobs":    any(read, deploy),
-		"manager": any(read, money, deploy, manage),
+		"jobs":    any(read, deploy, reach),
+		"manager": any(read, money, deploy, reach, manage),
 	}
 }()
 

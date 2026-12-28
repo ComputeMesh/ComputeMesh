@@ -993,7 +993,7 @@ async function drawJob(id) {
     ...(job.country ? [["Location", countryName(job.country)]] : []),
     ...(job.green ? [["Power", "Prefers renewable"]] : []),
     ...(energy(job) ? [["Energy used", energy(job)]] : [])];
-  if (job.cluster) facts.splice(0, 1, ["Type", "Kubernetes cluster"], ["kubectl", job.state === "running" ? "Download the kubeconfig, then: kubectl --kubeconfig cluster-" + id + ".kubeconfig get pods. Works on the computer that hosts the cluster." : "Available while the cluster is running"]);
+  if (job.cluster) facts.splice(0, 1, ["Type", "Kubernetes cluster"], ["kubectl", job.state === "running" ? `Run "mesh kube ${id}" with your server address and an access key, then use kubectl with the file it writes.` : "Available while the cluster is running"]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
   $("dFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));

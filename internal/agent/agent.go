@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -269,6 +270,8 @@ func (a *Agent) Once(ctx context.Context) error {
 }
 
 // execute downloads the input, runs the job, uploads the output and deletes scratch.
+var clusterAddress = regexp.MustCompile(`server: https://(127\.0\.0\.1:\d+)`)
+
 func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error) {
 	scratch := filepath.Join(a.Home, "scratch", fmt.Sprintf("lease-%d", c.ID))
 	in, out := filepath.Join(scratch, "in"), filepath.Join(scratch, "out")
@@ -294,11 +297,16 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 	if err := retry(ctx, func() (int, error) { return a.download(ctx, c.InputURL, input, in100) }); err != nil {
 		return "", err
 	}
+	reaching, stopReaching := context.WithCancel(ctx)
+	defer stopReaching()
 	spec := runtime.Spec{
 		Name: fmt.Sprintf("mesh-lease-%d", c.ID), Image: c.Job.Image, Command: c.Job.Command, Env: c.Job.Env,
 		CPU: c.Job.CPU, MemMB: c.Job.MemMB, GPUs: c.Job.GPUs, InDir: in, OutDir: out, MaxResult: most, Network: c.Job.Network, Cluster: c.Job.Cluster,
 		Serve: c.Job.Endpoint > 0,
 		Ready: func(kubeconfig string) error {
+			if at := clusterAddress.FindStringSubmatch(kubeconfig); at != nil {
+				go a.reachCluster(reaching, c.ID, at[1])
+			}
 			return retry(ctx, func() (int, error) {
 				return a.post(ctx, fmt.Sprintf("/v1/leases/%d/kubeconfig", c.ID), map[string]string{"kubeconfig": kubeconfig}, nil)
 			})

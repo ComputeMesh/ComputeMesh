@@ -49,7 +49,7 @@ type Probed struct {
 }
 
 // The only files offered for download.
-var agentBuild = regexp.MustCompile(`^(agent|mcp)-(darwin|linux)-(amd64|arm64)(\.json)?$`)
+var agentBuild = regexp.MustCompile(`^(agent|mcp|mesh)-(darwin|linux)-(amd64|arm64)(\.json)?$`)
 
 // Mailer sends one plain text message.
 type Mailer interface {
@@ -269,6 +269,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/jobs", s.consumer(s.submit))
 	m.HandleFunc("POST /v1/clusters", s.consumer(s.createCluster))
 	m.HandleFunc("GET /v1/jobs/{id}/kubeconfig", s.owned(s.kubeconfig))
+	m.HandleFunc("GET /v1/jobs/{id}/connect", s.consumer(s.connect))
 	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", s.node(s.putKubeconfig))
 	m.HandleFunc("POST /v1/nodes/{id}/clusters", s.provider(s.setClusters))
 	m.HandleFunc("GET /v1/jobs/{id}", s.owned(s.get))
