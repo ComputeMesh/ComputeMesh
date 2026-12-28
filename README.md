@@ -16,6 +16,9 @@
 
 ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price, and downloads the result. Both companies must agree before anything runs.
 
+![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
+<p align="center"><sub>Example data</sub></p>
+
 ![A job with location and latency rules is matched to nearby machines. The figures are examples.](docs-site/public/arch-placement.svg)
 
 | If you need computing power | If you have idle machines |
