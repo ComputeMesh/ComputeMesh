@@ -99,25 +99,26 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 
 // Offer is a shared machine. Only partners learn which company and machine it is.
 type Offer struct {
-	CPU      int    `json:"cpu"`
-	MemMB    int    `json:"mem_mb"`
-	DiskMB   int    `json:"disk_mb"`
-	GPUs     int    `json:"gpus"`
-	Arch     string `json:"arch"`
-	Busy     bool   `json:"busy"`
-	Partner  bool   `json:"partner"`           // shared with the caller by agreement
-	Standard bool   `json:"standard"`          // gVisor, not a VM
-	ID       int64  `json:"id,omitempty"`      // partners only; lets them choose it
-	Company  string `json:"company,omitempty"` // partners only
-	Price    int64  `json:"price"`             // per hour; 0 is not set
-	Clusters bool   `json:"clusters"`          // partners only; clusters can be rented
-	Finished int    `json:"finished"`
-	Lost     int    `json:"lost"`
-	Country  string `json:"country"`
-	Green    bool   `json:"green"`
-	PingMS   int    `json:"ping_ms"` // its round trip to this server; 0 unknown
-	Cloud    string `json:"cloud"`
-	Verified bool   `json:"verified"`
+	CPU       int    `json:"cpu"`
+	MemMB     int    `json:"mem_mb"`
+	DiskMB    int    `json:"disk_mb"`
+	GPUs      int    `json:"gpus"`
+	Arch      string `json:"arch"`
+	Busy      bool   `json:"busy"`
+	Partner   bool   `json:"partner"`           // shared with the caller by agreement
+	Standard  bool   `json:"standard"`          // gVisor, not a VM
+	ID        int64  `json:"id,omitempty"`      // partners only; lets them choose it
+	Company   string `json:"company,omitempty"` // partners only
+	Price     int64  `json:"price"`             // per hour; 0 is not set
+	Clusters  bool   `json:"clusters"`          // partners only; clusters can be rented
+	Finished  int    `json:"finished"`
+	Lost      int    `json:"lost"`
+	Country   string `json:"country"`
+	Green     bool   `json:"green"`
+	PingMS    int    `json:"ping_ms"` // its round trip to this server; 0 unknown
+	Cloud     string `json:"cloud"`
+	Verified  bool   `json:"verified"`
+	BatchOnly bool   `json:"batch_only"` // a microVM: batch jobs only
 }
 
 // Offers lists online shareable machines that belong to someone else. With
@@ -133,7 +134,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		clusters AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
-		country, green, ping_ms, cloud, verified
+		country, green, ping_ms, cloud, verified, batch_only
 		FROM nodes n WHERE NOT removed AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {

@@ -1303,7 +1303,7 @@ function companyCard(c) {
     stats.append(box);
   }
   const levels = el("div", "", "chips");
-  if (c.online > c.standard) levels.append(chip(`Isolated (VM) × ${c.online - c.standard}`, "blue"));
+  if (c.online > c.standard) levels.append(chip(`Isolated × ${c.online - c.standard}`, "blue"));
   if (c.standard) levels.append(chip(`Standard (gVisor) × ${c.standard}`));
   if (me.pricing && c.price_to) levels.append(chip(c.price_from === c.price_to ? hourly(c.price_to) : `From ${hourly(c.price_from)}`));
   const foot = el("footer", "");
@@ -2060,7 +2060,7 @@ $("submitForm").elements.maxlat.addEventListener("change", checkFit);
   if (n === "cpu" || n === "mem") pick("size", "");
   checkFit();
 });
-const offerLevel = o => o.standard ? "Standard (gVisor)" : "Isolated (VM)";
+const offerLevel = o => o.standard ? "Standard (gVisor)" : o.batch_only ? "Isolated (microVM)" : "Isolated (VM)";
 // One row per machine, so latency, size and price can be compared before choosing.
 function pickRow(m, title, from, best) {
   const label = el("label", "", "pick"), input = document.createElement("input"), who = el("span", "", "who");
