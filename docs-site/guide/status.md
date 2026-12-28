@@ -1,6 +1,6 @@
 # Product status
 
-ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not ready for customer data. Companies register and the operator approves them.
+ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not ready for customer data. Companies join by invitation from the operator.
 
 ## Working and tested
 

@@ -16,9 +16,6 @@ MESH_API_KEY=$(random)
 OPERATOR_EMAIL=
 # 1 lets anyone ask to register a company. Off: the operator adds companies.
 MESH_SIGNUP=0
-# Captcha for that form, from dash.cloudflare.com under Turnstile.
-MESH_TURNSTILE_SITEKEY=
-MESH_TURNSTILE_SECRET=
 ADMIN_IPS=127.0.0.1
 # Email, for example smtp://user:password@mail.example.com:587
 MESH_SMTP_URL=

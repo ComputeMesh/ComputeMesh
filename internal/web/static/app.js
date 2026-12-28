@@ -1702,31 +1702,13 @@ $("addCompanyForm").onsubmit = async e => {
   } catch (err) { $("addCompanyMessage").textContent = err.message; }
 };
 
-// The captcha's script is loaded only when someone opens the form.
-let captcha = null, captchaAnswer = "";
-function showCaptcha() {
-  if (!sso.captcha) return;
-  if (window.turnstile) {
-    captchaAnswer = "";
-    if (captcha === null) captcha = turnstile.render($("captcha"), { sitekey: sso.captcha, callback: t => captchaAnswer = t, "expired-callback": () => captchaAnswer = "" });
-    else turnstile.reset(captcha);
-  } else if (!$("captchaScript")) {
-    const script = el("script");
-    script.id = "captchaScript";
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.onload = showCaptcha;
-    script.onerror = () => { script.remove(); $("signupMessage").textContent = "The human check could not load. Please try again."; };
-    document.head.append(script);
-  }
-}
-$("register").onclick = () => { $("signupForm").reset(); $("signupMessage").textContent = ""; $("signup").showModal(); showCaptcha(); };
+$("register").onclick = () => { $("signupForm").reset(); $("signupMessage").textContent = ""; $("signup").showModal(); };
 $("signupForm").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements;
-  const body = { company: f.company.value.trim().toLowerCase().replace(/\s+/g, "-"), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value, captcha: captchaAnswer };
+  const body = { company: f.company.value.trim().toLowerCase().replace(/\s+/g, "-"), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value };
   const res = await fetch("/v1/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.ok) e.target.reset();
-  showCaptcha(); // an answer works once
   $("signupMessage").textContent = res.ok ? "Thank you. We will contact you when your company is approved." : await res.text();
 };
 

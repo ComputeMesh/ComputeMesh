@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -92,24 +91,6 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	if code, _ := call("", "POST", "/v1/admin/companies", invite); code != http.StatusUnauthorized {
 		t.Fatal("anyone can add a company: ", code)
 	}
-	// With a captcha set, only a genuine answer gets a request into the queue.
-	checker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, `{"success":%t}`, r.FormValue("secret") == "s3" && r.FormValue("response") == "human")
-	}))
-	defer checker.Close()
-	guarded := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir,
-		Captcha: &api.Turnstile{SiteKey: "site", Secret: "s3", Verify: checker.URL}}).Handler())
-	defer guarded.Close()
-	for answer, want := range map[string]int{"": 400, "robot": 400, "human": 200} {
-		res, err := http.Post(guarded.URL+"/v1/signup", "application/json", strings.NewReader(`{"company":"cap-`+answer+`x","first_name":"A","last_name":"B","email":"`+answer+`x@cap.test","consumer":true,"captcha":"`+answer+`"}`))
-		must(t, err)
-		res.Body.Close()
-		if res.StatusCode != want {
-			t.Fatal("captcha answer ", answer, ": ", res.StatusCode)
-		}
-	}
-	_, err = st.DB.Exec(ctx, `DELETE FROM signups WHERE company LIKE 'cap-%'`)
-	must(t, err)
 	ask := func(company, email string) int {
 		code, _ := call("", "POST", "/v1/signup", map[string]any{"company": company, "first_name": "Ann", "last_name": "Lee", "email": email, "consumer": true})
 		return code

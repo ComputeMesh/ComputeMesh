@@ -16,11 +16,13 @@ No key can accept partners, add or remove machines, add credit, or manage keys.
 
 ## Joining
 
-The operator decides whether the public registration form is offered (`MESH_SIGNUP`). On a hosted server it is off by default. Set `MESH_TURNSTILE_SITEKEY` and `MESH_TURNSTILE_SECRET` to guard it with the Cloudflare Turnstile captcha. Cloudflare then sees the visitor's address, so name it in your privacy policy.
+On a hosted server, companies join **by invitation**.
 
-1. On the home page, choose **Register your company** and send your company name, your name and your work email.
-2. The platform operator reviews the request under **Admin**.
-3. On approval you are the company's first admin. The operator sends you a one-time password; you choose your own when you first sign in.
+1. The platform operator opens **Admin**, fills in **Add company** with the company name and its first admin, and chooses whether it runs jobs, shares hardware, or both.
+2. The operator passes the one-time password to that person privately.
+3. They sign in, choose their own password and invite colleagues under **Team**.
+
+A self-hosted server can also offer a public registration form (`MESH_SIGNUP`; hosted servers have it off). The operator approves each request under **Admin**. The form limits requests per network address, but has no human check, so keep it off where strangers can flood it.
 
 ## Managing people
 
