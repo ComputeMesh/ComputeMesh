@@ -35,7 +35,7 @@ The provider can add a written note, for conditions that software cannot check.
 - Terms are checked when a job starts. A job that is running is not stopped.
 - A job that waits because of an agreement says which limit holds it back.
 
-Agreements are a step towards data space frameworks such as Catena-X and Gaia-X. ComputeMesh is not certified by either, and an agreement here is not legal advice.
+Like data spaces such as Catena-X, providers set terms, customers accept them, and the platform enforces them. ComputeMesh does not implement the Catena-X or Gaia-X standards and is not certified by them. An agreement here is not legal advice.
 
 ## What happens during a job
 
