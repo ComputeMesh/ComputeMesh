@@ -65,6 +65,12 @@ func TestHosted(t *testing.T) {
 	if _, out := send(quiet, "good", "", call("add_machine", `{}`)); !strings.Contains(out, "https://example.com/install.sh | sh -s -- https://example.com abc123") {
 		t.Error("add machine:", out)
 	}
+	for _, args := range []string{`{"method":"GET","path":"http://169.254.169.254/v1/x"}`, `{"method":"GET","path":"//evil.example/v1/x"}`,
+		`{"method":"GET","path":"/v1/../metrics"}`, `{"method":"POST","path":"/v1/jobs"}`} {
+		if _, out := send(open, "good", "", call("api_request", args)); !strings.Contains(out, `"isError":true`) || submitted != 0 {
+			t.Error("api_request:", args, out)
+		}
+	}
 	// The server's own files and addresses users supply stay out of reach.
 	for _, c := range []string{call("submit_job", `{"input_file":"/etc/hosts"}`), call("job_result", `{"job_id":1,"save_to":"/tmp/x"}`), call("job_result", `{"job_id":1}`)} {
 		if _, out := send(open, "good", "", c); !strings.Contains(out, `"isError":true`) {

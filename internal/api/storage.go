@@ -129,7 +129,7 @@ func (s *Server) storageFiles(w http.ResponseWriter, r *http.Request, u store.Us
 		return
 	}
 	prefix := r.URL.Query().Get("prefix")
-	if u.KeyRole != "" && !strings.HasPrefix(prefix, keyInputs) {
+	if u.KeyRole != "" && u.KeyRole != "admin" && !strings.HasPrefix(prefix, keyInputs) {
 		prefix = keyInputs
 	}
 	files, err := b.List(r.Context(), s.storageClient(b), prefix)

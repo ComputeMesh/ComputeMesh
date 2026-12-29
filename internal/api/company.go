@@ -343,7 +343,7 @@ func (s *Server) team(h func(http.ResponseWriter, *http.Request, store.User, str
 		company := u.Account
 		if u.Admin() {
 			company = r.URL.Query().Get("company")
-		} else if !u.Company || !u.CompanyAdmin || u.KeyRole != "" {
+		} else if !u.Company || !u.CompanyAdmin || u.KeyRole != "" && u.KeyRole != "admin" {
 			http.Error(w, "only a company admin can manage people", http.StatusForbidden)
 			return
 		}

@@ -355,7 +355,8 @@ func TestEndToEnd(t *testing.T) {
 			want         int
 		}{
 			{"POST", "/v1/market/incoming", 404}, // allowed, and there is no such request
-			{"POST", "/v1/keys", 403}, {"POST", "/v1/market/listing", 403}, {"POST", "/v1/enroll-tokens", 200},
+			{"POST", "/v1/enroll-tokens", 200}, {"GET", "/v1/keys", 200},
+			{"POST", "/v1/billing/credit", 403}, {"GET", "/v1/admin/companies", 403}, {"GET", "/metrics", 403},
 		} {
 			if got, body := call(c.method, c.path, "cm_admin", `{"company":"nobody","accept":true,"terms":true}`); got != c.want {
 				t.Fatalf("admin %s: %d %s, want %d", c.path, got, body, c.want)
@@ -364,6 +365,7 @@ func TestEndToEnd(t *testing.T) {
 		if got, _ := call("POST", "/v1/keys", "k", `{"name":"x","role":"admin"}`); got != http.StatusForbidden {
 			t.Fatal("the operator made an admin key: ", got)
 		}
+		must(t, st.CreateAccessKey(ctx, boss, "j", "jobs", api.Hash("cm_jobs")))
 		// A key reaches only its own folders of the account's storage.
 		job := `"image":"a@sha256:` + strings.Repeat("a", 64) + `","command":["x"],"cpu":1,"mem_mb":64,"disk_mb":1,"timeout_s":30,"arch":"amd64"`
 		for _, objects := range []string{
@@ -372,12 +374,12 @@ func TestEndToEnd(t *testing.T) {
 			`"input_object":"assistant/data","output_object":"private/data"`,
 			`"model_object":"assistant/model","endpoint":80`,
 		} {
-			if got, body := call("POST", "/v1/jobs", "cm_admin", "{"+job+","+objects+"}"); got != http.StatusForbidden {
+			if got, body := call("POST", "/v1/jobs", "cm_jobs", "{"+job+","+objects+"}"); got != http.StatusForbidden {
 				t.Fatalf("%s: %d %s", objects, got, body)
 			}
 		}
 		// Its own folders pass, and then fail only for lack of connected storage.
-		if got, body := call("POST", "/v1/jobs", "cm_admin", "{"+job+`,"input_object":"assistant/data"}`); got != http.StatusBadRequest || !strings.Contains(body, "storage") {
+		if got, body := call("POST", "/v1/jobs", "cm_jobs", "{"+job+`,"input_object":"assistant/data"}`); got != http.StatusBadRequest || !strings.Contains(body, "storage") {
 			t.Fatal("assistant folder: ", got, body)
 		}
 		boss.CompanyAdmin = false

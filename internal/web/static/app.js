@@ -1582,10 +1582,9 @@ const KEY_ROLES = {
   viewer: { name: "Viewer", can: ["See jobs, logs and results", "See machines and prices", "See spending, earnings and partners"], cannot: ["Deploy or cancel jobs", "Change machines"] },
   jobs: { name: "Jobs", can: ["Everything a Viewer can", "Deploy and cancel jobs, using files in the assistant/ folder of your storage"], cannot: ["Change machines"] },
   manager: { name: "Manager", can: ["Everything Jobs can", "Change your machines' prices", "Make a machine owner-only or shared"], cannot: [] },
-  admin: { name: "Admin", can: ["Everything a Manager can", "Request, accept, decline and end partnerships", "Add and remove your machines"], cannot: [] },
+  admin: { name: "Admin", can: ["Everything a Manager can", "Partnerships, and adding and removing machines", "Manage team members, access keys, storage, profile and listing"], cannot: [] },
 };
-const NEVER = ["Manage keys or team members"];
-const NOT_ADMIN = ["Accept or end partnerships", "Add or remove machines"];
+const NOT_ADMIN = ["Accept or end partnerships", "Add or remove machines", "Manage keys or team members"];
 
 function drawRoles() {
   const form = $("keyCreate"), options = [...form.querySelectorAll("[name=role]")];
@@ -1599,7 +1598,7 @@ function drawRoles() {
   const can = role === KEY_ROLES.manager
     ? [me.consumer ? "Everything Jobs can" : "Everything a Viewer can", ...role.can.slice(1)] : role.can;
   $("roleCan").replaceChildren(...can.map(t => el("li", t)));
-  $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...(role === KEY_ROLES.admin ? [] : NOT_ADMIN), ...NEVER].map(t => el("li", t)));
+  $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...(role === KEY_ROLES.admin ? [] : NOT_ADMIN)].map(t => el("li", t)));
 }
 $("keyCreate").onchange = () => { drawRoles(); drawSetup(); };
 let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
@@ -1672,7 +1671,7 @@ $("keyCreate").onsubmit = e => {
   $("keyError").textContent = "";
   run(async () => {
     if (f.elements.role.value === "admin" && !await ask({ title: "Create an admin key?", danger: true, ok: "Create admin key",
-      text: "Whoever has this key, or an assistant that is misled, can accept partners who then run jobs on your machines, and can remove machines. Keep it private and revoke it when you no longer need it." })) return;
+      text: "This key can do everything you can for your company. Whoever has it, or an assistant that is misled, can invite people as company admins, create more keys, read your storage and remove machines. Revoking this key does not undo that: also check your Team page and key list." })) return;
     try {
       freshKey = (await (await api("/v1/keys", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, role: f.elements.role.value }) })).json()).key;
       f.elements.name.value = "";

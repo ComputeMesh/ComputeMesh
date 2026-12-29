@@ -575,7 +575,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "an always-on agent needs network access, and cannot use storage files or serve requests", http.StatusBadRequest)
 		return
 	}
-	if network && u.KeyRole != "" {
+	if network && u.KeyRole != "" && u.KeyRole != "admin" {
 		http.Error(w, "an access key cannot give a job network access", http.StatusForbidden)
 		return
 	}
@@ -680,7 +680,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.ModelObject, j.ModelID = strings.TrimSpace(req.ModelObject), ""
 	j.Endpoint = req.Endpoint
 	if u.KeyRole != "" {
-		if !inFolder(j.InputObject, keyInputs) || !inFolder(j.OutputObject, keyResults) || j.ModelObject != "" {
+		if u.KeyRole != "admin" && (!inFolder(j.InputObject, keyInputs) || !inFolder(j.OutputObject, keyResults) || j.ModelObject != "") {
 			http.Error(w, "an access key can only read files in "+keyInputs+" of your storage, and write results to "+keyResults, http.StatusForbidden)
 			return
 		}

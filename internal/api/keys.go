@@ -9,9 +9,9 @@ import (
 	"computemesh/internal/store"
 )
 
-// What each role of access key may call. Only admin manages partners and removes
-// or removes machines. No role touches credit or handles keys. Of the account's
-// storage, a key reaches only the folders below.
+// What each role of access key may call. Each includes the one before it. Admin
+// does all its company can, team and keys included; the operator's routes check
+// for the operator themselves. The other roles reach only two storage folders.
 var keyRoles = func() map[string]*regexp.Regexp {
 	const (
 		read   = `GET /v1/(me|jobs|jobs/\d+|jobs/\d+/logs|batches/\d+/result|capacity|nodes|job-types)`
@@ -19,7 +19,7 @@ var keyRoles = func() map[string]*regexp.Regexp {
 		deploy = `POST /v1/(jobs|jobs/\d+/cancel|endpoints/\d+/[A-Za-z0-9/_.-]*)|GET /v1/storage/files`
 		reach  = `GET /v1/jobs/\d+/(kubeconfig|connect)` // use a rented cluster
 		manage = `POST /v1/nodes/\d+/(price|access)`
-		admin  = `POST /v1/(market/(requests|incoming)|nodes/\d+/(remove|partners)|enroll-tokens)`
+		admin  = `(GET|POST|DELETE) /v1/.+`
 	)
 	any := func(rules ...string) *regexp.Regexp {
 		return regexp.MustCompile("^(" + strings.Join(rules, "|") + ")$")

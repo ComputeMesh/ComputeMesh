@@ -11,9 +11,11 @@ A **company admin** accepts partners, manages machines and publishes the company
 | Viewer | See jobs, results, machines, spending and partners |
 | Jobs | Everything a Viewer can, plus run and cancel jobs |
 | Manager | Everything Jobs can, plus machine price and sharing |
-| Admin | Everything a Manager can, plus request, accept, decline and end partnerships, and add or remove machines. Only a company admin can create one |
+| Admin | Everything the company can do: partnerships, machines, team, access keys, storage, profile and listing. Only a company admin can create one |
 
-No key can manage keys or team members. A key that can run jobs reads only the `assistant/` folder of your storage and writes results only to `computemesh-results/`. An agreement accepted with a key is recorded as accepted by an access key.
+A Jobs or Manager key reads only the `assistant/` folder of your storage and writes results only to `computemesh-results/`.
+
+**Treat an Admin key like your own sign-in.** It can invite company admins and create more keys, and revoking it does not undo that. After a leak, also check the Team page and the key list. An agreement accepted with a key is recorded as accepted by an access key.
 
 ## Joining
 
