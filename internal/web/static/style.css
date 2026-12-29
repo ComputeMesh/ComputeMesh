@@ -537,3 +537,44 @@ small.block { display: block; max-width: 34rem; }
 .profileFacts{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .profileFacts:empty{display:none}
 .profileFacts a{color:var(--accent)}
+
+/* Look: plain and square, white surfaces, one blue. */
+:root{--bg:#f4f6f9;--line:#dde2ea;--text:#101828;--muted:#5b6577;--accent:#0b57d0;--tint:#e8f0fd;--banner:#0a2f6b}
+:root[data-theme=dark]{--bg:#0d1117;--line:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#4c7df0;--tint:#1b2a47;--banner:#0b2352}
+.card,#login article,#login>.shot img,.shot img{border-radius:6px}
+button,input,select,textarea,nav a,.hero pre{border-radius:4px}
+.badge,.chip{border-radius:4px}
+.badge{padding-left:22px}
+button{font-weight:600;padding:8px 16px}
+h1,h2{letter-spacing:-.01em}
+h2{font-weight:700}
+th{text-transform:uppercase;letter-spacing:.05em;font-size:11px;font-weight:700}
+.pageHead h1{font-size:28px;font-weight:800}
+.pageHead{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.kpi{border-top:3px solid var(--accent)}
+.kpi strong{font-weight:800}
+
+aside{background:var(--card);color:var(--text);border-right:1px solid var(--line)}
+aside .brand{color:var(--text)}
+nav a{color:var(--text);border-left:3px solid transparent}
+nav a:hover{background:var(--bg)}
+nav a[aria-current=page]{background:var(--tint);color:var(--accent);border-left-color:var(--accent);font-weight:700}
+nav .navgroup p{color:var(--muted)}
+.profile{color:var(--text);border-top-color:var(--line)}
+.id small{color:var(--muted)}
+
+#login .top{background:var(--card);color:var(--text);border-bottom:1px solid var(--line)}
+#login .top a{color:var(--text);font-weight:600}
+#login .hero{justify-items:start;text-align:left;background:var(--banner);padding:80px max(24px,calc(50% - 540px))}
+#login .hero h1{font-weight:800;max-width:780px}
+.hero p{max-width:640px}
+.hero .cta button{background:#fff;border-color:#fff;color:#0a2f6b}
+.hero .linkish{background:none;border-color:#ffffff80;color:#fff}
+.cta a{color:#fff}
+#login h2{font-size:28px;font-weight:800}
+#login article{border-top:3px solid var(--accent)}
+#login .flow li::before{border-radius:4px}
+@media(max-width:700px){#login .hero{padding:48px 24px}}
+.id small{font-weight:400}
+#profileForm{display:grid;gap:14px}
+#profileForm .actions{justify-content:flex-end;display:flex}
