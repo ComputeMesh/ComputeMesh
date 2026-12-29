@@ -474,11 +474,11 @@ jobs:
               <p class="error" id="keyError" role="alert"></p>
               <p class="notice" id="keyFresh" hidden>Key created. It is filled into the commands below and is not shown again, so copy them now.</p>
             </li>
-            <li><h3>Download the connector</h3><p class="muted">In a terminal on your Mac or Linux computer:</p><div class="code"><pre id="aiDownload"></pre><button type="button" class="copy" data-copy="aiDownload">Copy</button></div></li>
             <li><h3>Connect your assistant</h3>
               <nav class="tabs" id="aiTabs"></nav>
-              <div id="aiClaudeBox"><p class="muted">Run this once:</p><div class="code"><pre id="aiClaude"></pre><button type="button" class="copy" data-copy="aiClaude">Copy</button></div></div>
-              <div id="aiOtherBox" hidden><p class="muted">Add this to the assistant's MCP settings, with the full path to your home folder:</p><div class="code"><pre id="aiConfig"></pre><button type="button" class="copy" data-copy="aiConfig">Copy</button></div></div>
+              <p class="muted" id="aiHelp"></p>
+              <div class="code"><pre id="aiConfig"></pre><button type="button" class="copy" data-copy="aiConfig">Copy</button></div>
+              <p class="muted" id="aiAfter"></p>
             </li>
             <li><h3>Ask it</h3><ul class="prompts">
               <li><span id="ex1">List the machines I can use on ComputeMesh.</span><button type="button" class="copy" data-copy="ex1">Copy</button></li>
@@ -493,8 +493,9 @@ jobs:
             <ul class="cannot" id="roleCannot"></ul>
           </div>
           <div class="card"><h2>Before you connect</h2>
-            <p class="muted">Jobs deployed with a key are charged to your account.</p>
-            <p class="muted">The assistant can upload files from your computer. Review each request before you allow it.</p>
+            <p class="muted" id="aiSignal" hidden>This server only coordinates, so assistants cannot deploy jobs or read results here. Do that in the app.</p>
+            <p class="muted">Jobs deployed with a key are charged to your account. Anyone who has the key can use it, so keep it private.</p>
+            <p class="muted">With the downloaded connector the assistant can upload files from your computer. Review each request before you allow it.</p>
           </div>
         </div>
       </div>

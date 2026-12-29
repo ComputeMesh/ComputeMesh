@@ -19,6 +19,7 @@ import (
 	"computemesh/internal/agent"
 	"computemesh/internal/api"
 	"computemesh/internal/blob"
+	"computemesh/internal/mcp"
 	"computemesh/internal/runtime"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
@@ -84,7 +85,11 @@ func run() error {
 		return err
 	}
 	srv := &api.Server{Sched: scheduler.Scheduler{Store: st}, Blobs: blobs, AdminKey: api.Token()}
-	server := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	app := srv.Handler()
+	routes := http.NewServeMux()
+	routes.Handle("/mcp", mcp.HTTP(app, false))
+	routes.Handle("/", app)
+	server := &http.Server{Handler: routes, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
 

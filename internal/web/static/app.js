@@ -1597,7 +1597,7 @@ function drawRoles() {
   $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...NEVER].map(t => el("li", t)));
 }
 $("keyCreate").onchange = drawRoles;
-let freshKey = "", aiTab = "claude"; // the key is kept only while the page is open
+let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
 
 async function drawKeys() {
   drawRoles();
@@ -1615,19 +1615,42 @@ async function drawKeys() {
     }))], "No access keys yet. Create one in step 1.");
 }
 
+// How each assistant is connected. Those that can reach a web address use the
+// hosted connector; Claude Desktop needs the small program on the computer.
+function assistants(server, key) {
+  const url = server + "/mcp", headers = { Authorization: "Bearer " + key }, json = o => JSON.stringify(o, null, 2);
+  const program = `os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')\n` +
+    `mkdir -p ~/.computemesh/bin\ncurl -fsSL ${server}/downloads/mcp-$os-$arch -o ~/.computemesh/bin/mcp\nchmod +x ~/.computemesh/bin/mcp\n` +
+    `cat <<EOF\n{ "mcpServers": { "computemesh": {\n  "command": "$HOME/.computemesh/bin/mcp",\n` +
+    `  "env": { "MESH_SERVER": "${server}", "MESH_API_KEY": "${key}" }\n} } }\nEOF`;
+  return {
+    claudeCode: { name: "Claude Code", help: "Run this once in a terminal:",
+      text: `claude mcp add --transport http computemesh ${url} --header "Authorization: Bearer ${key}"` },
+    cursor: { name: "Cursor", help: "Add this to ~/.cursor/mcp.json:",
+      text: json({ mcpServers: { computemesh: { url, headers } } }) },
+    vscode: { name: "VS Code", help: "Run “MCP: Open User Configuration” from the command palette and add:",
+      text: json({ servers: { computemesh: { type: "http", url, headers } } }) },
+    desktop: { name: "Claude Desktop", help: "Run this in a terminal on your Mac or Linux computer. It downloads the connector and prints the settings:", text: program,
+      after: "Then in Claude Desktop open Settings, Developer, Edit Config, add the printed settings and restart the app." },
+    other: { name: "Other", help: "For assistants that connect to an MCP web address and let you set a header:",
+      text: json({ mcpServers: { computemesh: { type: "http", url, headers } } }),
+      after: "ChatGPT and Claude's web connectors need sign-in support that ComputeMesh does not have yet." },
+  };
+}
+
 function drawSetup() {
-  const key = freshKey || "YOUR_ACCESS_KEY", server = location.origin;
+  const all = assistants(location.origin, freshKey || "YOUR_ACCESS_KEY");
   // Unchanged text is left alone, so a selection survives the periodic redraw.
   const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-  set("aiDownload", `os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')\n` +
-    `mkdir -p ~/.computemesh/bin\ncurl -fsSL ${server}/downloads/mcp-$os-$arch -o ~/.computemesh/bin/mcp\nchmod +x ~/.computemesh/bin/mcp`);
-  set("aiClaude", `claude mcp add --env MESH_SERVER=${server} --env MESH_API_KEY=${key} --transport stdio computemesh -- "$HOME/.computemesh/bin/mcp"`);
-  set("aiConfig", JSON.stringify({ mcpServers: { computemesh: { command: "/FULL/PATH/TO/.computemesh/bin/mcp",
-    env: { MESH_SERVER: server, MESH_API_KEY: key } } } }, null, 2));
+  set("aiHelp", all[aiTab].help);
+  set("aiConfig", all[aiTab].text);
+  set("aiAfter", all[aiTab].after ?? "");
+  $("aiAfter").hidden = !all[aiTab].after;
   $("keyFresh").hidden = !freshKey;
-  tabs($("aiTabs"), [["claude", "Claude Code"], ["other", "Other assistants"]], aiTab, t => { aiTab = t; drawSetup(); });
-  $("aiClaudeBox").hidden = aiTab !== "claude";
-  $("aiOtherBox").hidden = aiTab !== "other";
+  tabs($("aiTabs"), Object.entries(all).map(([id, a]) => [id, a.name]), aiTab, t => { aiTab = t; drawSetup(); });
+  // A signal-only server takes no jobs from assistants, so do not suggest it.
+  $("aiSignal").hidden = !me.signal_only;
+  set("ex2", me.signal_only ? "What have we spent this month, and on which jobs?" : "Run a job that counts the words in this text, and show me the result.");
 }
 
 function forgetKey() {

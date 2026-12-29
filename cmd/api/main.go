@@ -18,6 +18,7 @@ import (
 	"computemesh/internal/blob"
 	"computemesh/internal/keycloak"
 	"computemesh/internal/mail"
+	"computemesh/internal/mcp"
 	"computemesh/internal/pki"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
@@ -107,8 +108,17 @@ func main() {
 	}
 	fmt.Println("listening on 127.0.0.1:" + port())
 	// The web app and API stay on localhost; put them behind a TLS proxy.
-	server := &http.Server{Addr: "127.0.0.1:" + port(), Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: "127.0.0.1:" + port(), Handler: withMCP(srv), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(server.ListenAndServe())
+}
+
+// withMCP adds the hosted connector for AI assistants at /mcp.
+func withMCP(srv *api.Server) http.Handler {
+	app := srv.Handler()
+	m := http.NewServeMux()
+	m.Handle("/mcp", mcp.HTTP(app, srv.SignalOnly))
+	m.Handle("/", app)
+	return m
 }
 
 // serveApps opens the port notebooks are served on. It is a separate origin from
