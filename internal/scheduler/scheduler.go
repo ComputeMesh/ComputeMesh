@@ -97,7 +97,10 @@ func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job,
 	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
 		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint)
-	return j, err
+	if err != nil {
+		return j, err
+	}
+	return j, s.OpenJob(&j)
 }
 
 // held locks a live lease owned by node and returns its job.
@@ -159,9 +162,13 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 				return err
 			}
 		}
+		logs, err := s.Seal(r.Logs)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE jobs SET logs=$2, output_key=CASE WHEN output_url='' AND output_object='' THEN $3 ELSE '' END, state = CASE
 			WHEN $4 THEN 'succeeded' WHEN attempts >= $5 THEN 'failed' ELSE 'pending' END
-			WHERE id=$1`, job, r.Logs, outputKey, r.Success, store.MaxAttempts)
+			WHERE id=$1`, job, logs, outputKey, r.Success, store.MaxAttempts)
 		return err
 	})
 }

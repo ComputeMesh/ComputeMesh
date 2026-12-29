@@ -420,7 +420,7 @@ func TestEndToEnd(t *testing.T) {
 		must(t, st.Cancel(ctx, id))
 		j, err = st.Job(ctx, id)
 		must(t, err)
-		if len(j.Env) != 0 {
+		if len(j.Env) != 1 || j.Env[0] != store.Erased {
 			t.Fatal("kept", j.Env)
 		}
 	})
@@ -1052,5 +1052,35 @@ func TestTerms(t *testing.T) {
 	must(t, err)
 	if len(m.Incoming) != 1 || m.Incoming[0].Profile.LegalName != "A GmbH" {
 		t.Fatalf("profiles as the provider: %+v", m.Incoming)
+	}
+
+	// Variables, links and logs are not readable in the database, and variables go with the job.
+	secretJob := job
+	secretJob.Env, secretJob.InputURL = []string{"TOKEN=hunter2"}, "https://files.example/in?sig=abc"
+	stored := func(id int64) (row string) {
+		must(t, st.DB.QueryRow(ctx, `SELECT array_to_string(env, ' ') || ' ' || input_url || ' ' || logs FROM jobs WHERE id=$1`, id).Scan(&row))
+		return row
+	}
+	// One job stored before there was a key, one after.
+	before, err := st.CreateJob(ctx, secretJob)
+	must(t, err)
+	st.Secret = []byte("0123456789abcdef0123456789abcdef")
+	must(t, st.SealStored(ctx))
+	must(t, st.SealStored(ctx))
+	after, err := st.CreateJob(ctx, secretJob)
+	must(t, err)
+	for _, id := range []int64{before, after} {
+		if row := stored(id); strings.Contains(row, "hunter2") || strings.Contains(row, "sig=abc") {
+			t.Fatal("stored in clear text: ", row)
+		}
+		read, err := st.Job(ctx, id)
+		must(t, err)
+		if len(read.Env) != 1 || read.Env[0] != "TOKEN=hunter2" || read.InputURL != secretJob.InputURL {
+			t.Fatalf("read back: %v %q", read.Env, read.InputURL)
+		}
+		must(t, st.Cancel(ctx, id))
+		if read, err = st.Job(ctx, id); err != nil || read.Env[0] != store.Erased || read.InputURL != store.Erased {
+			t.Fatalf("after it ended: %v %v %q", err, read.Env, read.InputURL)
+		}
 	}
 }

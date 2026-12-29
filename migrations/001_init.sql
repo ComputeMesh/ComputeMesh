@@ -158,12 +158,15 @@ CREATE TABLE IF NOT EXISTS access_keys (
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'jobs';
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS consumer boolean NOT NULL DEFAULT true;
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS provider boolean NOT NULL DEFAULT false;
--- Keys given to a job with network access are erased once it is over.
+-- Variables given to a job are erased once it is over.
 CREATE OR REPLACE FUNCTION forget_job_keys() RETURNS trigger LANGUAGE plpgsql AS
-$$ BEGIN NEW.env := '{}'; RETURN NEW; END $$;
+$$ BEGIN
+	IF cardinality(NEW.env) > 0 THEN NEW.env := ARRAY['erased']; END IF;
+	RETURN NEW;
+END $$;
 DROP TRIGGER IF EXISTS forget_job_keys ON jobs;
 CREATE TRIGGER forget_job_keys BEFORE UPDATE OF state ON jobs FOR EACH ROW
-	WHEN (NEW.network AND NEW.state IN ('succeeded','failed','cancelled')) EXECUTE FUNCTION forget_job_keys();
+	WHEN (NEW.state IN ('succeeded','failed','cancelled')) EXECUTE FUNCTION forget_job_keys();
 -- Kubernetes clusters rented on a machine: a job that runs until released.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS clusters boolean NOT NULL DEFAULT false;
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS cluster boolean NOT NULL DEFAULT false;
@@ -379,3 +382,7 @@ $$;
 
 -- What a company tells others about itself.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}';
+
+-- Jobs that finished before variables were erased.
+UPDATE jobs SET env = ARRAY['erased'] WHERE state IN ('succeeded','failed','cancelled')
+	AND cardinality(env) > 0 AND env <> ARRAY['erased'];

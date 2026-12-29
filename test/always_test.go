@@ -56,7 +56,7 @@ func alwaysOn(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 	must(t, st.Cancel(ctx, job))
 	j, err := st.Job(ctx, job)
 	must(t, err)
-	if j.State != "cancelled" || len(j.Env) != 0 {
+	if j.State != "cancelled" || len(j.Env) != 1 || j.Env[0] != store.Erased {
 		t.Fatal("after stopping: ", j.State, j.Env)
 	}
 }

@@ -23,7 +23,7 @@ func (s *Store) Batch(ctx context.Context, id int64) ([]Part, error) {
 
 // CheckOf returns the second run of a job.
 func (s *Store) CheckOf(ctx context.Context, id int64) (Job, error) {
-	return scanJob(s.DB.QueryRow(ctx, `SELECT `+jobCols+` FROM jobs WHERE check_of=$1 ORDER BY id DESC LIMIT 1`, id))
+	return s.scanJob(s.DB.QueryRow(ctx, `SELECT `+jobCols+` FROM jobs WHERE check_of=$1 ORDER BY id DESC LIMIT 1`, id))
 }
 
 // SetBatch marks a job as part of the batch that starts with first.

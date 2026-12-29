@@ -1042,6 +1042,7 @@ async function drawJob(id) {
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
+  if (job.env_erased) facts.push(["Environment", "Erased when the job ended. Enter it again to run the job once more."]);
   $("dFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
   drawRanOn(job);
   $("dCommand").textContent = (job.command ?? []).join(" ") || "(image default)";

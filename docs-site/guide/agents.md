@@ -4,7 +4,7 @@ An AI agent usually needs to call a model service or another API. Tick **Network
 
 - It runs **only on your own machines**, and is free.
 - Only a company admin (or an individual on their own account) can start one.
-- Give API keys as environment variables. They are hidden in the app and erased when the job ends. Until then they are stored unencrypted, and appear in logs if your program prints them.
+- Give API keys as environment variables. They are hidden in the app and erased when the job ends. Until then they are stored encrypted. They appear in logs if your program prints them.
 - The job can reach everything the machine can reach, including cloud permissions attached to a server.
 - A run lasts at most 24 hours, and it cannot receive requests.
 

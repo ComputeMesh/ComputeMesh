@@ -830,6 +830,10 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	if j.Network {
 		j.Env = nil // keys and CI tokens are not for reading back
 	}
+	erased := envErased(j)
+	if erased {
+		j.Env = nil
+	}
 	why, err := s.Sched.Waiting(r.Context(), []int64{j.ID})
 	if err != nil {
 		fail(w, err)
@@ -844,7 +848,8 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		External  bool            `json:"external,omitempty"` // files stay in the customer's storage
 		Parts     []store.Part    `json:"parts,omitempty"`
 		Check     *Check          `json:"check,omitempty"`
-	}{Job: j, History: attempts, External: j.OutputURL != "", Check: s.check(r, j)}
+		EnvErased bool            `json:"env_erased,omitempty"`
+	}{EnvErased: erased, Job: j, History: attempts, External: j.OutputURL != "", Check: s.check(r, j)}
 	// A result in connected storage can be fetched with a fresh link.
 	if j.OutputObject != "" && j.State == "succeeded" {
 		if b, err := s.bucket(r.Context(), j.AccountID); err == nil {
@@ -988,6 +993,9 @@ func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.Use
 }
 
 // rerun queues an identical copy that stays with the original owner.
+// envErased says the job had variables, removed when it ended.
+func envErased(j store.Job) bool { return len(j.Env) == 1 && j.Env[0] == store.Erased }
+
 func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 	j, err := s.Sched.Job(r.Context(), pathID(r))
 	if err != nil {
@@ -1004,6 +1012,10 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.SignalOnly && j.OutputObject == "" {
 		http.Error(w, "this job's files passed through the server: deploy it again with your own storage", http.StatusBadRequest)
+		return
+	}
+	if envErased(j) {
+		http.Error(w, "the environment variables were erased when the job ended: clone it and enter them again", http.StatusBadRequest)
 		return
 	}
 	if j.InputURL != "" || j.OutputURL != "" {

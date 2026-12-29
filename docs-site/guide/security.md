@@ -25,6 +25,14 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 - Results are checked only if the customer asks: a second run on another machine, compared byte for byte.
 - Do not send highly sensitive or regulated data to another company's machine.
 
+## What is encrypted
+
+- Connections use TLS.
+- Job environment variables, signed storage links, job logs, storage secret keys, CI tokens, webhook addresses and cluster access files are stored encrypted (AES-256-GCM). Keys and tokens that only need checking are stored as hashes.
+- Environment variables are erased when a job ends, so rerunning it means entering them again.
+- Names, email addresses, company profiles, job names and commands are not encrypted by the application. Do not put secrets in a command.
+- The key is kept on the server. This protects a copy of the database, not against someone who controls the server.
+
 ## Accounts
 
 Sign-in uses single sign-on (OpenID Connect). Each company sees only its own jobs and billing.

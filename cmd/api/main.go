@@ -53,6 +53,10 @@ func main() {
 	if srv.Secret, err = secretKey(); err != nil {
 		log.Fatal(err)
 	}
+	s.Secret = srv.Secret
+	if err := s.SealStored(ctx); err != nil {
+		log.Fatal("encrypting stored values: ", err)
+	}
 	// Self-hosted GitLab hosts on private networks, comma separated.
 	for _, h := range strings.Split(os.Getenv("MESH_CI_ALLOW_HOSTS"), ",") {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
