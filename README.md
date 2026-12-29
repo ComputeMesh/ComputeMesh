@@ -50,7 +50,7 @@ To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To u
 
 - **AI jobs:** ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on an NVIDIA Tesla T4.
 - **AI agents:** run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.
-- **AI assistants:** tools that support MCP, such as Claude, can list machines, run jobs and read results. Running a job this way needs signal-only mode off.
+- **AI assistants:** tools that support MCP, such as Claude, can list machines, run jobs and read results. In signal-only mode they run jobs on files in your storage and cannot read the results.
 - **Model endpoints:** serve a model with streamed answers, when you host ComputeMesh yourself with signal-only mode off.
 
 More in [AI workloads and agents](docs-site/guide/ai.md).

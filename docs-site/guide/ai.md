@@ -20,6 +20,6 @@ A [model endpoint](./run-jobs#model-endpoints) serves a model and streams its an
 
 computemesh.io runs in [signal-only mode](./operations#signal-only):
 
-- Model endpoints are off.
-- AI assistants cannot submit jobs, because their tool can only upload input.
-- Every job, agents included, must name where its result goes: your storage or a link.
+- Notebooks and model endpoints are off.
+- AI assistants can run jobs, on files in the `assistant/` folder of your connected storage. They cannot send input as text or read results. See [AI assistants](./integrations#ai-assistants).
+- To keep a job's result, agents included, name where it goes: your storage or a link. Without one, no result is kept.
