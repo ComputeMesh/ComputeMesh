@@ -14,6 +14,7 @@
     <a href="#features">Features</a>
     <a href="#how">How it works</a>
     <a id="docsLink" href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a>
+    <button type="button" id="themeToggle" class="ghost" aria-label="Switch between light and dark mode" title="Light or dark">◐</button>
     <button type="button" class="signin" hidden>Sign in</button>
   </nav>
 
@@ -76,6 +77,7 @@
     <div class="brand"><span class="logo"></span>ComputeMesh</div>
     <nav>
       <a href="#/overview" data-page="overview">Overview</a>
+      <button type="button" id="bell" class="navbtn">Notifications <span id="nNotices" class="alert" hidden></span></button>
       <div class="navgroup"><p>Compute</p>
       <a href="#/jobs" data-page="jobs">Jobs <span id="nJobs" class="count"></span></a>
       <a href="#/hardware" data-page="hardware">Hardware <span class="tally"><span id="nAsks" class="alert" hidden></span><span id="nNodes" class="count"></span></span></a>
@@ -100,6 +102,7 @@
 
   <main>
     <p id="banner" class="error" role="alert"></p>
+    <button type="button" id="priceAlert" class="notice wide" hidden></button>
 
     <section id="page-overview" hidden>
       <div class="head pageHead">
@@ -516,6 +519,10 @@ jobs:
         <tbody id="nodes"></tbody>
       </table></div>
       <div class="pager" id="nodePager" hidden></div></div>
+      <div class="card" id="partnerCard" hidden><h2>Shared with you</h2><p class="muted">Partner machines you can run jobs on.</p><div class="scroll"><table>
+        <thead><tr><th>Machine</th><th>Provider</th><th>Status</th><th>Resources</th><th>Price per hour</th><th>SSH</th><th class="right">Actions</th></tr></thead>
+        <tbody id="partnerNodes"></tbody>
+      </table></div></div>
     </section>
   </main>
 </div>
@@ -565,6 +572,11 @@ jobs:
 
       <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
         <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
+        <label>SSH public key, to make this a pod<input name="sshkey" class="mono" placeholder="ssh-ed25519 AAAA… (from ~/.ssh/id_ed25519.pub)"></label>
+        <p class="muted">A pod runs until its time limit and you open a shell in it with <code>ssh</code>, straight to the machine. Only machines that offer SSH can run it. It has no internet unless you turn network access on, which works on your own machines only.</p>
+        <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
+        <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends. Container machines only.</p>
+        <label class="check"><input type="checkbox" name="interruptible"> Interruptible: costs less where the owner offers it. The owner can take the machine back; the job then starts again from the beginning on another machine.</label>
         <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
@@ -594,6 +606,7 @@ jobs:
               <label>Memory MB<input name="mem" type="number" min="16" value="512"></label>
               <label>Disk MB<input name="disk" type="number" min="1" value="1024"></label>
               <label>GPUs<input name="gpu" type="number" min="0" value="0"></label>
+              <label>GPU memory, at least<span class="unit"><input name="gpumem" type="number" min="0" step="any" placeholder="Any"><em>GB</em></span></label>
               <label>Time limit (seconds)<input name="timeout" type="number" min="1" max="86400" value="3600"></label>
             </div>
           </details>
@@ -688,6 +701,18 @@ jobs:
   </form>
 </dialog>
 
+<dialog id="notices" class="drawer" aria-labelledby="noticesTitle">
+  <form method="dialog">
+    <header><div><h2 id="noticesTitle">Notifications</h2><p class="muted">Price changes and jobs that lost their machine.</p></div></header>
+    <div class="body">
+      <p id="noticeError" class="error" role="alert"></p>
+      <div id="priceAsks"></div>
+      <ul id="noticeList" class="notices"></ul>
+    </div>
+    <footer><span></span><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
+  </form>
+</dialog>
+
 <dialog id="share" class="drawer" aria-labelledby="shareTitle">
   <form id="shareForm">
     <header>
@@ -701,16 +726,30 @@ jobs:
           <label class="choice"><input type="radio" name="who" value="market"><strong>Marketplace partners</strong><span>Companies you accept can run jobs, and you earn</span></label>
         </div>
       </section>
-      <section id="clusterBox"><h3>Kubernetes clusters</h3>
-        <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>
-        <p class="muted">Each cluster runs in its own VM, on the internet only: it cannot reach this machine or your network. It needs 2 GB of memory and 4 GB of disk, and is billed at this machine's price.</p>
-      </section>
       <section id="priceBox"><h3>Price</h3>
-        <label class="short">Price per hour, in euros<input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="Set a price"></label>
+        <div class="pair">
+          <label>Per hour, in euros<input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="For example 0.50"></label>
+          <label>Interruptible jobs (optional)<input name="spot" type="number" min="0" max="1000" step="0.0001" placeholder="Same as per hour"></label>
+        </div>
+        <p class="muted" id="priceNote" hidden></p>
         <p class="muted" id="earnings"></p>
-        <div class="toolbar-actions"><button type="button" id="savePrice">Save price</button><span class="muted" id="priceSaved" role="status"></span></div>
-        <p class="muted">Billed per second while a job runs, at least 1 minute. The machine is released when the job ends.</p>
+        <p class="muted">Billed per second while a job runs, at least 1 minute.</p>
       </section>
+      <details id="shareMore"><summary>Optional: SSH access and Kubernetes clusters</summary>
+        <section id="podsBox"><h3>SSH access</h3>
+          <p class="muted">Lets the owner of a job use plain <code>ssh</code>, straight to this machine. It needs a public address and one port open from the internet. Leave empty to offer no SSH.</p>
+          <div class="pair">
+            <label>Public address<input name="sshhost" maxlength="253" placeholder="203.0.113.10 or gpu.example.com"></label>
+            <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
+          </div>
+          <label class="check" id="partnerShell"><input type="checkbox" name="partnerpods"> Partners can open a shell in their own jobs</label>
+          <p class="muted">The shell stays inside the job's sandbox. The port is open only while a pod runs.</p>
+        </section>
+        <section id="clusterBox"><h3>Kubernetes clusters</h3>
+          <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>
+          <p class="muted">Each cluster runs in its own VM with internet only. It needs 2 GB of memory and 4 GB of disk.</p>
+        </section>
+      </details>
       <div id="shareSteps">
         <section class="step" id="stepLevel"><h3>Isolation</h3><p></p></section>
         <section class="step" id="stepListing"><h3>Publish your company</h3><p></p>
@@ -724,7 +763,7 @@ jobs:
         <p class="muted">Your profile and partners apply to every machine you offer.</p>
       </div>
     </div>
-    <footer><p id="shareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Done</button></div></footer>
+    <footer><div><p id="shareError" class="error" role="alert"></p><p id="shareSaved" class="muted" role="status"></p></div><div class="actions"><button type="button" class="ghost" data-close>Close</button><button id="shareSave">Save changes</button></div></footer>
   </form>
 </dialog>
 
@@ -769,6 +808,20 @@ jobs:
     <ul id="askPoints"></ul>
     <label class="check consent" id="askConsent"><input type="checkbox" id="askAccept"> <span id="askConsentText"></span></label>
     <div class="actions"><button type="button" class="ghost" id="askCancel">Cancel</button><button value="ok" id="askOk"></button></div>
+  </form>
+</dialog>
+
+<dialog id="creditDialog" aria-labelledby="creditTitle">
+  <form id="creditForm" method="dialog">
+    <div class="askHead"><span class="avatar big" aria-hidden="true">€</span><div><h2 id="creditTitle">Add credit</h2><p class="muted" id="creditSub"></p></div></div>
+    <div class="chips" id="creditChips" role="group" aria-label="Common amounts">
+      <button type="button" class="ghost" data-eur="10">€10</button><button type="button" class="ghost" data-eur="50">€50</button><button type="button" class="ghost" data-eur="100">€100</button><button type="button" class="ghost" data-eur="500">€500</button>
+    </div>
+    <label>Amount<span class="unit"><input name="euros" type="number" step="0.01" min="-1000000" max="1000000" required placeholder="0.00" autocomplete="off"><em>€</em></span></label>
+    <p class="muted">A negative amount removes credit.</p>
+    <p class="creditAfter" id="creditAfter" aria-live="polite"></p>
+    <p class="error" id="creditError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" id="creditCancel">Cancel</button><button id="creditOk">Add credit</button></div>
   </form>
 </dialog>
 

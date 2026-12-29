@@ -60,6 +60,19 @@ type Job struct {
 	AccountID *int64   `json:"-"`
 	Target    int64    `json:"node_id,omitempty"` // 0 picks any machine that fits
 	Public    bool     `json:"public"`            // public data: community machines may run it, when they are on
+	// Interruptible jobs cost less where the owner offers it, and give way when
+	// the owner of another company's machine reclaims it.
+	Interruptible bool `json:"interruptible,omitempty"`
+	// GPUMemMB is the least memory each GPU needs; 0 is any.
+	GPUMemMB int `json:"gpu_mem_mb,omitempty"`
+	// Volume names files kept at /data between runs, in the customer's storage.
+	Volume string `json:"volume,omitempty"`
+	// SSHKey makes the job a pod: the holder of its private key may open a shell.
+	SSHKey string `json:"ssh_key,omitempty"`
+	// Where a running pod is reached, and the key that proves it is that one.
+	SSHHost        string `json:"ssh_host,omitempty"`
+	SSHPort        int    `json:"ssh_port,omitempty"`
+	SSHFingerprint string `json:"ssh_fingerprint,omitempty"`
 	// AllowStandard lets the job use other companies' gVisor machines.
 	AllowStandard bool  `json:"allow_standard"`
 	MaxPrice      int64 `json:"max_price,omitempty"` // highest hourly price wanted; 0: any
@@ -165,20 +178,20 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33) RETURNING id`,
-			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37) RETURNING id`,
+			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey).Scan(&id)
 	})
 	return id, err
 }
 
-const jobCols = `id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, output_key, logs, state, attempts, gpus, env, name, account_id, COALESCE(target_node, 0), public, allow_standard, network, cluster, input_url, output_url, COALESCE(batch_id, 0), COALESCE(check_of, 0), input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, restarts, keep_logs`
+const jobCols = `id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, output_key, logs, state, attempts, gpus, env, name, account_id, COALESCE(target_node, 0), public, allow_standard, network, cluster, input_url, output_url, COALESCE(batch_id, 0), COALESCE(check_of, 0), input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, restarts, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, ssh_host, ssh_port, ssh_fingerprint`
 
 func (s *Store) scanJob(row pgx.Row) (Job, error) {
 	var j Job
 	err := row.Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB, &j.TimeoutS,
 		&j.Arch, &j.InputKey, &j.OutputKey, &j.Logs, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Name, &j.AccountID, &j.Target, &j.Public, &j.AllowStandard, &j.Network, &j.Cluster,
-		&j.InputURL, &j.OutputURL, &j.BatchID, &j.CheckOf, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Country, &j.Green, &j.LatencyTarget, &j.MaxLatency, &j.Always, &j.Restarts, &j.KeepLogs)
+		&j.InputURL, &j.OutputURL, &j.BatchID, &j.CheckOf, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Country, &j.Green, &j.LatencyTarget, &j.MaxLatency, &j.Always, &j.Restarts, &j.KeepLogs, &j.Interruptible, &j.GPUMemMB, &j.Volume, &j.SSHKey, &j.SSHHost, &j.SSHPort, &j.SSHFingerprint)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, ErrNotFound
 	}

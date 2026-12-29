@@ -4,3 +4,5 @@
 .wide-page .VPDoc .content-container { max-width: 1040px !important; }
 
 .vp-doc img[src$=".svg"] { display: block; width: 100%; height: auto; margin: 20px 0; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: #fff; }
+/* The diagrams are drawn on white: invert them for dark mode, keeping their colours. */
+.dark .vp-doc img[src$=".svg"] { filter: invert(.9) hue-rotate(180deg); }

@@ -37,11 +37,21 @@ Choose **Linux with Firecracker** in **Add your hardware**. Each job boots its o
 
 - Accept or end partnerships at any time.
 - Keep a machine for your company only.
-- Set the hourly price for each machine, as agreed with your customers. Partners can use a machine only once it has a price.
+- Set the hourly price for each machine, as agreed with your customers. A new machine is for your company only; you can share it once it has a price. When you add a machine again, its previous price is filled in for you to confirm.
 - Limit processors, memory and hours of the day.
 - Remove a machine; it disconnects immediately.
 
 The agent reconnects by itself after a network problem and restarts after a reboot.
+
+## Take a machine back
+
+Need your hardware? Choose **Reclaim…** in the machine's menu.
+
+- **Interruptible** jobs of other companies get a 10 minute notice, then stop and go back in the queue.
+- **Guaranteed** jobs run to their end.
+- No new jobs from others start until you choose **Give back to sharing**. Your own company's jobs still run.
+
+You are not paid for a run that was interrupted. In **Manage**, you can set a lower price for interruptible jobs.
 
 ## Your responsibility
 
@@ -85,3 +95,23 @@ The agent runs inside WSL2, the Linux that is built into Windows. In **Add hardw
 - The computer stays connected while you are signed in to Windows.
 - Jobs can start slowly: on Windows Server 2025, a one-line job took about 4 minutes. Windows 11 has not been tried.
 - Your Windows files are reachable from WSL itself, so share only a computer you control.
+
+## Offer SSH
+
+Customers can open a shell in their own [pods](./run-jobs#pods-with-ssh) on your machine. It is off until you say how to reach it.
+
+1. Open the machine's **Share** dialog and open **Optional: SSH access**.
+2. Enter the machine's **public IP address or host name**, and a **port** from 1024 to 65535.
+3. Allow that port in your firewall. Behind a router, also forward it to the machine.
+4. To let partners use it, tick the box, then save.
+
+- The port is open only while a pod runs, and accepts only that pod's key.
+- People who connect see the address you entered.
+- Without a public address, leave the field empty. The machine still runs other jobs.
+
+## Changing a price
+
+- A **lower** price applies to the next job.
+- A **higher** price needs each partner's approval. They keep paying the old price until their admin accepts it.
+- Partners are notified of every change, and when a job of theirs loses your machine.
+\n

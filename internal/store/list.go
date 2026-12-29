@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,7 +42,18 @@ type NodeSummary struct {
 	Cloud    string   `json:"cloud"`    // region as the cloud reports it, or ""
 	Verified bool     `json:"verified"` // the operator checked the location
 	// What the hardware could do; jobs do not use it yet.
-	ConfidentialHW string `json:"confidential_hw"`
+	ConfidentialHW string     `json:"confidential_hw"`
+	SpotPrice      int64      `json:"spot_price"` // per hour for interruptible jobs; 0: same as price
+	ReclaimAt      *time.Time `json:"reclaim_at"` // the owner takes it back then
+	GPUModel       string     `json:"gpu_model"`
+	GPUMemMB       int        `json:"gpu_mem_mb"` // of one card
+	PartnerPods    bool       `json:"partner_pods"`
+	Pods           bool       `json:"pods"`     // its agent can serve one
+	SSHHost        string     `json:"ssh_host"` // "": SSH not offered
+	SSHPort        int        `json:"ssh_port"`
+	// What a machine of the same name cost before, offered when it is added again.
+	LastPrice int64 `json:"last_price"`
+	LastSpot  int64 `json:"last_spot_price"`
 }
 
 // JobFilter narrows and pages the job list.
@@ -88,13 +100,16 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, batch_only, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
 		COALESCE(last_heartbeat > now() - interval '30 seconds', false),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
-		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw FROM nodes n
+		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port,
+		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
+		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0)
+		FROM nodes n
 		WHERE NOT removed AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW)
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.LastPrice, &n.LastSpot)
 		return n, err
 	})
 }
@@ -123,6 +138,10 @@ type Offer struct {
 	BatchOnly bool   `json:"batch_only"` // a microVM: batch jobs only
 	// What the agent found; jobs do not use it yet.
 	ConfidentialHW string `json:"confidential_hw"`
+	SpotPrice      int64  `json:"spot_price"` // for interruptible jobs; 0: same as price
+	GPUModel       string `json:"gpu_model"`
+	GPUMemMB       int    `json:"gpu_mem_mb"`
+	SSH            bool   `json:"ssh"` // the caller could open a shell in a pod here
 }
 
 // Offers lists online shareable machines that belong to someone else. With
@@ -134,12 +153,13 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		NOT isolated,
 		CASE WHEN n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN n.id ELSE 0 END,
 		CASE WHEN n.account_id IS NULL THEN 'ComputeMesh' WHEN EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN (SELECT name FROM accounts o WHERE o.id = n.account_id) ELSE '' END,
-		price,
+		price_for(n.id, $1, false),
 		clusters AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
-		country, green, ping_ms, cloud, verified, batch_only, confidential_hw
-		FROM nodes n WHERE NOT removed AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
+		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
+		pods AND ssh_host <> '' AND partner_pods
+		FROM nodes n WHERE NOT removed AND reclaim_at IS NULL AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
@@ -152,6 +172,40 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 func (s *Store) SetConfidentialHardware(ctx context.Context, node int64, kind string) error {
 	_, err := s.DB.Exec(ctx, `UPDATE nodes SET confidential_hw=$2 WHERE id=$1 AND confidential_hw<>$2`, node, kind)
 	return err
+}
+
+// SetGPU records the cards a machine's agent found.
+func (s *Store) SetGPU(ctx context.Context, node int64, model string, memMB int) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET gpu_model=$2, gpu_mem_mb=$3 WHERE id=$1 AND (gpu_model<>$2 OR gpu_mem_mb<>$3)`, node, model, memMB)
+	return err
+}
+
+// SetVolumes records whether a machine's agent can mount volumes.
+func (s *Store) SetVolumes(ctx context.Context, node int64, can bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET volumes=$2 WHERE id=$1 AND volumes<>$2`, node, can)
+	return err
+}
+
+// SetPods records whether a machine's agent can serve pods.
+func (s *Store) SetPods(ctx context.Context, node int64, can bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET pods=$2 WHERE id=$1 AND pods<>$2`, node, can)
+	return err
+}
+
+// SetSSH records where the owner says a pod on a machine is reached, and
+// whether partners may open shells in their jobs there.
+func (s *Store) SetSSH(ctx context.Context, u User, node int64, host string, port int, partners bool) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	return s.changed(ctx, `UPDATE nodes SET ssh_host=$3, ssh_port=$4, partner_pods=$5 WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, host, port, partners)
+}
+
+// SSHPort is where a machine is to listen for a pod; 0 if it offers no SSH.
+func (s *Store) SSHPort(ctx context.Context, node int64) (port int, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT ssh_port FROM nodes WHERE id=$1`, node).Scan(&port)
+	return port, err
 }
 
 // SetPlace records where a machine is and what powers it. Only its owner can.
@@ -181,6 +235,19 @@ func (s *Store) VerifyPlace(ctx context.Context, node int64, verified bool) erro
 
 // SetPrivate changes who may use a machine. Only its owner or the operator can.
 func (s *Store) SetPrivate(ctx context.Context, u User, node int64, private bool) error {
+	if !private && s.Pricing != nil && u.ID != nil {
+		var unpriced bool
+		err := s.DB.QueryRow(ctx, `SELECT price = 0 FROM nodes WHERE id=$1 AND account_id=$2`, node, u.ID).Scan(&unpriced)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if unpriced {
+			return ErrSetPrice
+		}
+	}
 	tag, err := s.DB.Exec(ctx, `UPDATE nodes SET private=$3 WHERE id=$1 AND account_id IS NOT DISTINCT FROM $2::bigint`,
 		node, u.ID, private)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -188,6 +255,9 @@ func (s *Store) SetPrivate(ctx context.Context, u User, node int64, private bool
 	}
 	return err
 }
+
+// ErrSetPrice stops a machine being shared before it has a price.
+var ErrSetPrice = errors.New("set a price before sharing this machine")
 
 // RemovePartner stops sharing with a company. It applies to all of the owner's
 // machines. Partnerships start only when the owner accepts a request, so nobody

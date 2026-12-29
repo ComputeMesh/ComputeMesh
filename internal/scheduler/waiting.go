@@ -17,6 +17,7 @@ type candidate struct {
 	price, online, paused, busy                bool
 	first, same, missing                       bool // see reason
 	elsewhere, holding, far                    bool
+	noSSH                                      bool
 	breach                                     string // of the agreement with the machine's owner
 }
 
@@ -36,7 +37,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus, false),
 		COALESCE(NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0, false),
 		COALESCE(j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id
-			OR COALESCE(NULLIF(n.price, 0), j.rate) <= COALESCE(j.price_cap, j.rate), false),
+			OR COALESCE(NULLIF(price_for(n.id, j.account_id, j.interruptible), 0), j.rate) <= COALESCE(j.price_cap, j.rate), false),
 		COALESCE(n.last_heartbeat > now() - interval '30 seconds', false),
 		COALESCE(n.paused OR n.blocked <> '', false),
 		EXISTS (SELECT 1 FROM leases l WHERE l.node_id = n.id AND l.active),
@@ -49,9 +50,10 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 			OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency, false), false),
 		-- a public job may run anyway, where this server allows that
 		CASE WHEN n.account_id IS DISTINCT FROM j.account_id AND NOT (j.public AND $3) THEN COALESCE((
-			SELECT terms_breach(p.agreement, now(), j.timeout_s, n.price, n.country, n.isolated)
+			SELECT terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated)
 			FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
-			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END
+			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END,
+		COALESCE(j.ssh_key <> '' AND NOT (n.pods AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -60,7 +62,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH},
 		func() error { found[c.job] = append(found[c.job], c); return nil })
 	if err != nil {
 		return nil, err
@@ -95,6 +97,8 @@ func reason(list []candidate) string {
 			return m + "is shared under an agreement that allows " + c.breach + "."
 		case !c.isolation:
 			return m + "does not offer the isolation level this job requires." + again
+		case c.noSSH:
+			return m + "does not offer SSH." + again
 		case !c.priced:
 			return m + "has no price yet. The job starts when its owner sets one."
 		case !c.fits:
@@ -123,6 +127,7 @@ func reason(list []candidate) string {
 	}{
 		{func(c candidate) bool { return !c.removed && !c.private && c.partner }, "No machine is available to you. Add your own, or find a partner in Marketplace."},
 		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
+		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH."},
 		{func(c candidate) bool { return c.fits }, "No machine you can use is large enough (" + need + ")."},
 		{func(c candidate) bool { return !c.elsewhere }, "No machine you can use is in the country this job requires."},
 		{func(c candidate) bool { return !c.far }, "No machine you can use is within this job's latency limit."},

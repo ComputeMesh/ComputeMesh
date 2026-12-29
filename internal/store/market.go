@@ -97,8 +97,8 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		COALESCE((SELECT sum(mem_mb) FROM nodes n WHERE `+usable+`), 0)::int,
 		(SELECT count(*) FROM nodes n WHERE `+usable+`)::int,
 		(SELECT count(*) FROM nodes n WHERE `+usable+` AND NOT n.isolated)::int,
-		COALESCE((SELECT min(price) FROM nodes n WHERE `+usable+`), 0)::bigint,
-		COALESCE((SELECT max(price) FROM nodes n WHERE `+usable+`), 0)::bigint,
+		COALESCE((SELECT min(price_for(n.id, $1, false)) FROM nodes n WHERE `+usable+`), 0)::bigint,
+		COALESCE((SELECT max(price_for(n.id, $1, false)) FROM nodes n WHERE `+usable+`), 0)::bigint,
 		(SELECT count(*) FROM usage g JOIN leases l ON l.id=g.lease_id JOIN nodes n ON n.id=l.node_id
 			WHERE n.account_id = a.id AND g.status='succeeded')::int,
 		COALESCE(CASE WHEN p.accepted THEN 'partner' WHEN NOT p.accepted THEN 'requested' END, ''),

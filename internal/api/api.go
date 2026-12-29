@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/ssh"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -110,6 +112,13 @@ type ClaimResponse struct {
 	InputURL  string `json:"input_url"`
 	OutputURL string `json:"output_url"`
 	ModelURL  string `json:"model_url,omitempty"`
+	// Where the job's volume is read from and saved to.
+	VolumeGet string `json:"volume_get,omitempty"`
+	VolumePut string `json:"volume_put,omitempty"`
+	// NoLogs tells the machine not to send what the job prints.
+	NoLogs bool `json:"no_logs,omitempty"`
+	// SSHPort is where the machine listens for a pod's owner.
+	SSHPort int `json:"ssh_port,omitempty"`
 }
 
 func Token() string {
@@ -139,7 +148,7 @@ func reply(w http.ResponseWriter, v any) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine):
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -275,6 +284,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/kubeconfig", s.owned(s.kubeconfig))
 	m.HandleFunc("GET /v1/jobs/{id}/connect", s.consumer(s.connect))
 	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", s.node(s.putKubeconfig))
+	m.HandleFunc("POST /v1/leases/{id}/ssh", s.node(s.listening))
 	m.HandleFunc("POST /v1/nodes/{id}/clusters", s.provider(s.setClusters))
 	m.HandleFunc("GET /v1/jobs/{id}", s.owned(s.get))
 	m.HandleFunc("POST /v1/jobs/{id}/rerun", s.owned(s.rerun))
@@ -332,6 +342,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE /v1/latency/{id}", s.consumer(s.removeTarget))
 	m.HandleFunc("GET /v1/jobs/{id}/latency", s.consumer(s.jobLatency))
 	m.HandleFunc("GET /v1/market", s.user(s.market))
+	m.HandleFunc("GET /v1/notices", s.user(s.notices))
+	m.HandleFunc("POST /v1/notices/read", s.user(s.readNotices))
+	m.HandleFunc("POST /v1/prices/{id}/accept", s.consumer(s.acceptPrice))
 	m.HandleFunc("POST /v1/market/listing", s.companyAdmin(s.listing))
 	m.HandleFunc("POST /v1/market/profile", s.companyAdmin(s.profile))
 	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
@@ -342,6 +355,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/verify", s.user(s.verifyPlace))
 	m.HandleFunc("POST /v1/nodes/{id}/place", s.provider(s.place))
 	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
+	m.HandleFunc("POST /v1/nodes/{id}/reclaim", s.provider(s.reclaim))
+	m.HandleFunc("POST /v1/nodes/{id}/pods", s.provider(s.pods))
 	m.HandleFunc("GET /v1/capacity", s.consumer(s.capacity))
 	m.HandleFunc("GET /v1/stats", s.user(s.stats))
 	m.HandleFunc("GET /v1/billing", s.user(s.billing))
@@ -415,6 +430,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		Cloud  string   `json:"cloud"`
 		// Absent from older agents.
 		Hardware *string `json:"confidential_hw"`
+		Volumes  bool    `json:"volumes"`
+		SSH      bool    `json:"ssh"` // its agent can listen for a pod
+		GPU      *struct {
+			Model string `json:"model"`
+			MemMB int    `json:"mem_mb"`
+		} `json:"gpu"`
 	}
 	if pathID(r) != node {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -438,6 +459,20 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 			fail(w, err)
 			return
 		}
+	}
+	if g := req.GPU; g != nil && len(g.Model) <= 80 && g.MemMB > 0 && g.MemMB <= 4<<20 {
+		if err := s.Sched.SetGPU(r.Context(), node, g.Model, g.MemMB); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if err := s.Sched.SetVolumes(r.Context(), node, req.Volumes); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.Sched.SetPods(r.Context(), node, req.SSH); err != nil {
+		fail(w, err)
+		return
 	}
 	for _, p := range req.Probes[:min(len(req.Probes), 10)] {
 		if err := s.Sched.Measured(r.Context(), node, p.ID, min(max(p.MS, -1), 60000)); err != nil {
@@ -489,17 +524,49 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, node int64) {
 	}
 	l.Job.InputURL, l.Job.OutputURL = "", ""
 	res := ClaimResponse{Lease: l, InputURL: in, OutputURL: out}
+	if s.SignalOnly {
+		j, err := s.Sched.Job(r.Context(), l.Job.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		res.NoLogs = !j.KeepLogs
+	}
+	if l.Job.SSHKey != "" {
+		if res.SSHPort, err = s.Sched.SSHPort(r.Context(), node); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	if l.Job.ModelObject != "" {
 		if b, err := s.bucket(r.Context(), l.Job.AccountID); err == nil {
 			res.ModelURL = b.Link("GET", l.Job.ModelObject, urlTTL)
 		}
 	}
+	if l.Job.Volume != "" {
+		if b, err := s.bucket(r.Context(), l.Job.AccountID); err == nil {
+			ttl := time.Duration(l.Job.TimeoutS)*time.Second + urlTTL
+			res.VolumeGet, res.VolumePut = b.Link("GET", volumeKey(l.Job.Volume), ttl), b.Link("PUT", volumeKey(l.Job.Volume), ttl)
+		}
+	}
 	reply(w, res)
 }
+
+var volumeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+func volumeKey(name string) string { return "computemesh-volumes/" + name + ".tar.gz" }
 
 func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
 	if err := s.Sched.Renew(r.Context(), pathID(r), node); err != nil {
 		fail(w, err)
+		return
+	}
+	// The agent warns a job whose machine is being reclaimed.
+	at, err := s.Sched.ReclaimAt(r.Context(), pathID(r))
+	if err != nil {
+		fail(w, err)
+	} else if at != nil {
+		reply(w, map[string]any{"reclaim_at": at})
 	}
 }
 
@@ -539,7 +606,8 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.BatchID, j.CheckOf = 0, 0
 	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
 	maxPrice, network := j.MaxPrice, j.Network
-	keepLogs := j.KeepLogs
+	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible, j.GPUMemMB
+	volume, sshKey := strings.TrimSpace(j.Volume), strings.TrimSpace(j.SSHKey)
 	always := j.Always
 	country, green := j.Country, j.Green
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
@@ -575,7 +643,8 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)
 		return
 	}
-	j.Network, j.KeepLogs = network, keepLogs
+	j.Network, j.KeepLogs, j.Interruptible, j.GPUMemMB = network, keepLogs, interruptible, gpuMem
+	j.Volume, j.SSHKey = volume, sshKey
 	j.Always, j.Restarts = always, 0
 	// A restarted job needs files that do not expire, so none from storage.
 	if always && (!network || j.InputURL != "" || j.OutputURL != "" || j.InputObject != "" || j.OutputObject != "" || req.Endpoint > 0 || j.Endpoint > 0) {
@@ -664,7 +733,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	if !(approved || pinned.MatchString(j.Image)) || j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
-		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.Arch == "" {
+		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" {
 		http.Error(w, "image must be pinned by digest and limits must be positive", http.StatusBadRequest)
 		return
 	}
@@ -722,6 +791,33 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	external := inURL != "" || outURL != "" || stored
+	if j.SSHKey != "" {
+		if _, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(j.SSHKey)); err != nil || len(rest) > 0 || len(j.SSHKey) > 4096 {
+			http.Error(w, "give one SSH public key, such as the line in id_ed25519.pub", http.StatusBadRequest)
+			return
+		}
+		if j.Cluster || j.Endpoint > 0 || req.Split > 1 || req.Verify || always {
+			http.Error(w, "a pod cannot also be a cluster, an endpoint, split, checked or always on", http.StatusBadRequest)
+			return
+		}
+	}
+	if j.Volume != "" {
+		switch {
+		case !volumeName.MatchString(j.Volume):
+			http.Error(w, "a volume name is up to 40 lower-case letters, digits and dashes", http.StatusBadRequest)
+			return
+		case j.Cluster || req.Split > 1 || req.Verify:
+			http.Error(w, "a volume cannot be used with a cluster, splitting or checking", http.StatusBadRequest)
+			return
+		case u.KeyRole != "" && u.KeyRole != "admin":
+			http.Error(w, "this access key cannot use volumes", http.StatusForbidden)
+			return
+		}
+		if _, err := s.bucket(r.Context(), j.AccountID); err != nil {
+			http.Error(w, "a volume is kept in your storage: connect it first, on the Storage page", http.StatusBadRequest)
+			return
+		}
+	}
 	if s.SignalOnly {
 		switch {
 		case len(req.Input) > 0 || req.From != 0 || req.Split > 1 || req.Verify:
@@ -1150,16 +1246,97 @@ func (s *Server) capacity(w http.ResponseWriter, r *http.Request, u store.User) 
 
 func (s *Server) price(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
-		Price int64 `json:"price"`
+		Price int64  `json:"price"`
+		Spot  *int64 `json:"spot_price"` // for interruptible jobs; 0 is the normal price
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Price < 0 || req.Price > store.MaxPrice {
+	if req.Price < 0 || req.Price > store.MaxPrice || req.Spot != nil && (*req.Spot < 0 || *req.Spot > req.Price) {
 		http.Error(w, "price is out of range", http.StatusBadRequest)
 		return
 	}
 	if err := s.Sched.SetPrice(r.Context(), u, pathID(r), req.Price); err != nil {
+		fail(w, err)
+		return
+	}
+	if req.Spot != nil {
+		if err := s.Sched.SetSpotPrice(r.Context(), u, pathID(r), *req.Spot); err != nil {
+			fail(w, err)
+		}
+	}
+}
+
+// A name or address a person types after "ssh pod@": nothing a shell would read.
+var sshHostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+
+// pods is where the owner says how a pod on their machine is reached, and
+// whether partners may open shells here. An empty host offers no SSH.
+func (s *Server) pods(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		On   bool   `json:"on"`
+		Host string `json:"host"`
+		Port int    `json:"port"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	host := strings.TrimSpace(req.Host)
+	switch {
+	case host == "":
+		req.Port, req.On = 0, false
+	case net.ParseIP(host) == nil && !sshHostName.MatchString(host):
+		http.Error(w, "the address must be an IP address or a host name", http.StatusBadRequest)
+		return
+	case req.Port < 1024 || req.Port > 65535:
+		http.Error(w, "the port must be from 1024 to 65535", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.SetSSH(r.Context(), u, pathID(r), host, req.Port, req.On); err != nil {
+		fail(w, err)
+	}
+}
+
+// listening is a machine saying its pod can be reached, and with which key.
+func (s *Server) listening(w http.ResponseWriter, r *http.Request, node int64) {
+	var req struct {
+		HostKey string `json:"host_key"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(req.HostKey))
+	if err != nil {
+		http.Error(w, "bad host key", http.StatusBadRequest)
+		return
+	}
+	err = s.Sched.PodListening(r.Context(), pathID(r), node, ssh.FingerprintSHA256(key))
+	// The owner may connect at once, without waiting for the next check-in.
+	if err == nil {
+		err = s.Sched.Renew(r.Context(), pathID(r), node)
+	}
+	if err != nil {
+		fail(w, err)
+	}
+}
+
+// reclaim takes a machine back after a notice period, or gives it back to sharing.
+func (s *Server) reclaim(w http.ResponseWriter, r *http.Request, u store.User) {
+	req := struct {
+		Minutes int  `json:"minutes"`
+		Cancel  bool `json:"cancel"`
+	}{Minutes: 10}
+	if !decode(w, r, &req) {
+		return
+	}
+	notice := time.Duration(req.Minutes) * time.Minute
+	if req.Cancel {
+		notice = -1
+	} else if req.Minutes < 2 || req.Minutes > 60 {
+		http.Error(w, "the notice is 2 to 60 minutes", http.StatusBadRequest)
+		return
+	}
+	if err := s.Sched.Reclaim(r.Context(), u, pathID(r), notice); err != nil {
 		fail(w, err)
 	}
 }

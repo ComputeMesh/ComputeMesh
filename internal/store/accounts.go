@@ -75,9 +75,10 @@ func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash 
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private)
+			-- with billing on, a company's machine is shared only once its owner says so, with a price
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil).Scan(&id)
 	})
 	return id, err
 }

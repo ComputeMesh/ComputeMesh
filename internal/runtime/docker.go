@@ -32,6 +32,9 @@ func args(s Spec) []string {
 		"--memory", fmt.Sprintf("%dm", s.MemMB),
 		"--memory-swap", fmt.Sprintf("%dm", s.MemMB),
 		"-v", s.InDir + ":/in:ro", "-v", s.OutDir + ":/out"}
+	if s.VolumeDir != "" {
+		a = append(a, "-v", s.VolumeDir+":/data")
+	}
 	a = append(a, lockdown(s.Network)...)
 	a = append(a, extras(s, s.ModelDir)...)
 	if s.GPUs > 0 {
@@ -114,10 +117,36 @@ func (Docker) Stop(ctx context.Context, name string) error {
 	return exec.CommandContext(ctx, "docker", "rm", "-f", name).Run()
 }
 
+// Volumes says containers here can mount one.
+func (Docker) Volumes() bool { return true }
+
+// Warn sends the job SIGTERM: it may save its work before the machine is
+// reclaimed. A program that does not handle the signal carries on until then.
+func (Docker) Warn(ctx context.Context, name string) error {
+	return exec.CommandContext(ctx, "docker", "kill", "--signal=TERM", name).Run()
+}
+
 func (Docker) Stats(ctx context.Context, name string) (Stats, error) {
 	out, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.State.Running}}", name).Output()
 	if err != nil {
 		return Stats{}, err
 	}
 	return Stats{Running: strings.TrimSpace(string(out)) == "true"}, nil
+}
+
+// Shell opens a shell, or runs command, inside a job's container.
+func (Docker) Shell(ctx context.Context, name string, tty bool, command string) *exec.Cmd {
+	return exec.CommandContext(ctx, "docker", shellArgs(tty, name, command)...)
+}
+
+func shellArgs(tty bool, name, command string) []string {
+	a := []string{"exec", "-i"}
+	if tty {
+		a = append(a, "-t", "-e", "TERM=xterm-256color")
+	}
+	a = append(a, name, "sh")
+	if command != "" {
+		a = append(a, "-c", command)
+	}
+	return a
 }

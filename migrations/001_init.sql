@@ -388,3 +388,106 @@ UPDATE jobs SET env = ARRAY['erased'] WHERE state IN ('succeeded','failed','canc
 	AND cardinality(env) > 0 AND env <> ARRAY['erased'];
 -- What a job prints is stored on a signal-only server only when asked for.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS keep_logs boolean NOT NULL DEFAULT false;
+-- Interruptible jobs cost less and give way when the machine's owner reclaims it.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS interruptible boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS spot_price bigint NOT NULL DEFAULT 0; -- 0: same as price
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reclaim_at timestamptz; -- NULL: not reclaimed
+-- What cards a machine has, so jobs can require enough GPU memory.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS gpu_model text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS gpu_mem_mb int NOT NULL DEFAULT 0;
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS gpu_mem_mb int NOT NULL DEFAULT 0;
+-- A named volume follows a job from machine to machine through the customer's storage.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS volume text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS volumes boolean NOT NULL DEFAULT false; -- its agent can mount one
+-- A pod is a job its owner reaches with SSH, using this public key.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS ssh_key text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS pods boolean NOT NULL DEFAULT false;         -- its agent can serve one
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS partner_pods boolean NOT NULL DEFAULT false; -- the owner lets partners
+-- Where the owner says a pod is reached; no host means no SSH here.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS ssh_host text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS ssh_port int NOT NULL DEFAULT 0;
+-- Set while a pod listens, so its owner knows where to connect and what to trust.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS ssh_host text NOT NULL DEFAULT '';
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS ssh_port int NOT NULL DEFAULT 0;
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS ssh_fingerprint text NOT NULL DEFAULT '';
+
+-- What a customer must be told. Triggers write them, so no way of changing a
+-- price or taking a machine away can forget to.
+CREATE TABLE IF NOT EXISTS notices (
+  id         bigserial PRIMARY KEY,
+  account_id bigint NOT NULL REFERENCES accounts,
+  node_id    bigint NOT NULL,
+  kind       text NOT NULL, -- price, stopped or ending
+  text       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  read_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS notices_by_account ON notices (account_id, id DESC);
+-- The price a customer keeps paying after the owner raised it, until accepted.
+CREATE TABLE IF NOT EXISTS agreed_prices (
+  account_id bigint NOT NULL REFERENCES accounts,
+  node_id    bigint NOT NULL REFERENCES nodes,
+  price      bigint NOT NULL,
+  spot       bigint NOT NULL, -- for interruptible jobs
+  PRIMARY KEY (account_id, node_id)
+);
+-- What a machine costs one customer per hour: never more than they agreed to.
+CREATE OR REPLACE FUNCTION price_for(node bigint, buyer bigint, interruptible boolean)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+	SELECT LEAST(CASE WHEN interruptible AND n.spot_price > 0 THEN n.spot_price ELSE n.price END,
+		(SELECT CASE WHEN interruptible THEN a.spot ELSE a.price END FROM agreed_prices a WHERE a.node_id = n.id AND a.account_id = buyer))
+	FROM nodes n WHERE n.id = node
+$$;
+CREATE OR REPLACE FUNCTION euros(v bigint) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+	SELECT '€' || to_char(v / 1000000.0, 'FM999999990.0099')
+$$;
+CREATE OR REPLACE FUNCTION price_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  buyer bigint; kept agreed_prices; had bigint; had_spot bigint; said text;
+  spot bigint := COALESCE(NULLIF(NEW.spot_price, 0), NEW.price);
+BEGIN
+  IF OLD.price = 0 THEN RETURN NEW; END IF; -- a first price changes nothing for anyone
+  FOR buyer IN SELECT c.id FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
+    WHERE p.accepted AND p.owner = NEW.account_id LOOP
+    SELECT * INTO kept FROM agreed_prices a WHERE a.account_id = buyer AND a.node_id = NEW.id;
+    had := COALESCE(kept.price, OLD.price);
+    had_spot := COALESCE(kept.spot, NULLIF(OLD.spot_price, 0), OLD.price);
+    -- Only the latest word on a machine's price is worth reading.
+    DELETE FROM notices WHERE account_id = buyer AND node_id = NEW.id AND kind = 'price' AND read_at IS NULL;
+    IF NEW.price > had OR spot > had_spot THEN
+      INSERT INTO agreed_prices VALUES (buyer, NEW.id, had, had_spot) ON CONFLICT DO NOTHING;
+      said := format('Machine #%s: the owner raised the price from %s to %s per hour (interruptible %s to %s). You keep paying the old price until you accept.',
+        NEW.id, euros(had), euros(NEW.price), euros(had_spot), euros(spot));
+    ELSE
+      DELETE FROM agreed_prices WHERE account_id = buyer AND node_id = NEW.id;
+      said := format('Machine #%s now costs %s per hour (interruptible %s).', NEW.id, euros(NEW.price), euros(spot));
+    END IF;
+    INSERT INTO notices (account_id, node_id, kind, text) VALUES (buyer, NEW.id, 'price', said);
+  END LOOP;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER price_changed AFTER UPDATE OF price, spot_price ON nodes FOR EACH ROW
+  WHEN (OLD.price <> NEW.price OR OLD.spot_price <> NEW.spot_price) EXECUTE FUNCTION price_changed();
+-- A job lost the machine it was running on.
+CREATE OR REPLACE FUNCTION job_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO notices (account_id, node_id, kind, text)
+  SELECT j.account_id, NEW.node_id, 'stopped', format('Job #%s stopped: machine #%s %s. Open the job to see whether it is waiting for another machine or has failed.',
+    j.id, NEW.node_id, CASE NEW.outcome WHEN 'lost' THEN 'went offline' WHEN 'reclaimed' THEN 'was taken back by its owner' ELSE 'was taken out of service' END)
+  FROM jobs j WHERE j.id = NEW.job_id AND j.account_id IS NOT NULL;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER job_stopped AFTER UPDATE OF active ON leases FOR EACH ROW
+  WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed')) EXECUTE FUNCTION job_stopped();
+-- The owner asked for the machine back: say so while the job still runs.
+CREATE OR REPLACE FUNCTION machine_ending() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO notices (account_id, node_id, kind, text)
+  SELECT j.account_id, NEW.id, 'ending', format('Machine #%s is being taken back. Job #%s stops at %s UTC and moves to another machine.',
+    NEW.id, j.id, to_char(NEW.reclaim_at AT TIME ZONE 'UTC', 'HH24:MI'))
+  FROM leases l JOIN jobs j ON j.id = l.job_id
+  WHERE l.node_id = NEW.id AND l.active AND j.interruptible AND j.account_id IS DISTINCT FROM NEW.account_id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER machine_ending AFTER UPDATE OF reclaim_at ON nodes FOR EACH ROW
+  WHEN (OLD.reclaim_at IS NULL AND NEW.reclaim_at IS NOT NULL) EXECUTE FUNCTION machine_ending();

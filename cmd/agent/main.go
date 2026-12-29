@@ -279,6 +279,10 @@ func main() {
 	if cfg.Images != nil {
 		a.Images = *cfg.Images
 	}
+	// Only a machine that offers its cards says what they are.
+	if gpuCount() > 0 {
+		a.GPU = agent.DetectGPU(ctx)
+	}
 	// Private addresses the owner lets customers' storage links reach.
 	if hosts := os.Getenv("MESH_STORAGE_ALLOW_HOSTS"); hosts != "" {
 		a.StorageHosts = strings.Split(strings.ToLower(hosts), ",")

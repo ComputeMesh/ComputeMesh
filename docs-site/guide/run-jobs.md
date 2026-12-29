@@ -63,6 +63,48 @@ Tick **Check the result** to run the job again on a second machine and compare t
 - A difference does not say which run was wrong.
 - Use it for jobs that give the same answer every time. Language model output often does not.
 
+## Interruptible jobs
+
+A job is **guaranteed** unless you tick **Interruptible**. An interruptible job costs less where the machine's owner offers a lower price, but the owner can take the machine back.
+
+- **Warning:** the job is sent `SIGTERM` when the notice starts. This works on container machines and Mac virtual machines, not on Firecracker or Kubernetes machines. A program that does not handle the signal carries on until the notice ends.
+- **Restart:** it goes back in the queue and starts on another approved machine that fits, within your price limit, even if you had chosen one machine. It starts from the beginning.
+- **Cost:** you pay nothing for the interrupted run.
+- **No other machine:** it waits until one is free or the reclaimed one is given back.
+
+If your job must not start over, save its progress in your own storage as it goes, or run it as guaranteed.
+
+## Keep files between runs
+
+Give a job a **Volume** name. Its files are at `/data`, saved to your connected storage when the job ends, and restored for the next job with the same name, on any machine.
+
+- Saved when the job ends by itself, also with an error. A cancelled, cut-off or out-of-time job keeps the last saved copy.
+- A reclaimed job keeps its changes only if it stops during the notice.
+- Container and gVisor machines only, not virtual machines.
+- One job uses a volume at a time. It can hold up to the job's disk limit, 5 GB at most.
+- Links between files are not kept.
+- The machine's owner can read it.
+
+## Pods with SSH
+
+Give a job your **SSH public key** and it becomes a pod: it runs until its time limit, and you work in it with the ordinary `ssh` command.
+
+1. Choose **Custom container** with an image that has `sh`, and paste the line from `~/.ssh/id_ed25519.pub`. Leave the command empty.
+2. When the pod is running, its page shows the command and the machine's host key:
+
+```sh
+ssh -p 22001 pod@203.0.113.10
+```
+
+3. The first time, `ssh` shows a fingerprint. Accept it only if it matches the one on the job's page.
+
+- **Straight to the machine.** The session does not pass through ComputeMesh, and there is nothing extra to install.
+- **Only where SSH is offered.** The machine's owner must give a [public address and port](./providers#offer-ssh). Other machines show **SSH not offered**.
+- **Inside the sandbox only.** You never reach the machine itself. Without network access the pod has no internet, the root filesystem is read-only, and you can write to `/tmp`, `/out` and `/data`.
+- Shells and commands only: no `scp` or `sftp`, and no port forwarding. Copy a file with `ssh -p 22001 pod@203.0.113.10 "cat /data/file" > file`.
+- Container, gVisor and Mac virtual machines.
+- The machine's owner can read what is in the pod.
+
 ## Good to know
 
 - Jobs have **no network access** unless you turn it on for [agent tasks](./agents).

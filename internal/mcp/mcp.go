@@ -86,6 +86,13 @@ type params struct {
 	Object    string         `json:"input_object"`
 	YAML      string         `json:"yaml"`
 	KeepLogs  bool           `json:"keep_logs"`
+	Interrupt bool           `json:"interruptible"`
+	Volume    string         `json:"volume"`
+	GPUs      int            `json:"gpus"`
+	GPUMemGB  float64        `json:"gpu_memory_gb"`
+	Spot      *float64       `json:"interruptible_price_per_hour"` // euros; 0 is the normal price
+	Minutes   int            `json:"notice_minutes"`
+	Cancel    bool           `json:"give_back"`
 	Method    string         `json:"method"`
 	Path      string         `json:"path"`
 	Body      map[string]any `json:"body"`
@@ -133,7 +140,9 @@ func (c *client) submit(p params) (string, error) {
 	if j.TimeoutS == 0 {
 		j.TimeoutS = 3600
 	}
-	j.InputObject, j.KeepLogs = p.Object, p.KeepLogs
+	j.InputObject, j.KeepLogs, j.Interruptible = p.Object, p.KeepLogs, p.Interrupt
+	j.GPUs, j.GPUMemMB = p.GPUs, int(p.GPUMemGB*1024)
+	j.Volume = p.Volume
 	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, YAML: p.YAML, Input: input})
 	if err != nil {
 		return "", err
@@ -351,6 +360,9 @@ func (c *client) run(name string, p params) (string, error) {
 		if name == "set_machine_sharing" {
 			end, body = "access", map[string]any{"private": p.OwnerOnly}
 		}
+		if name == "set_machine_price" && p.Spot != nil {
+			body["spot_price"] = int64(*p.Spot * 1e6)
+		}
 		data, err := json.Marshal(body)
 		if err != nil {
 			return "", err
@@ -372,6 +384,12 @@ func (c *client) run(name string, p params) (string, error) {
 			done = "Accepted: that company can now run jobs on your machines."
 		}
 		return c.post("/v1/market/incoming", map[string]any{"company": p.Company, "accept": p.Accept, "terms": p.Terms}, done)
+	case "reclaim_machine":
+		body := map[string]any{"cancel": p.Cancel}
+		if p.Minutes != 0 {
+			body["minutes"] = p.Minutes
+		}
+		return c.post(fmt.Sprintf("/v1/nodes/%d/reclaim", p.MachineID), body, "Done.")
 	case "remove_machine":
 		return c.post(fmt.Sprintf("/v1/nodes/%d/remove", p.MachineID), map[string]any{}, "Removed.")
 	}
@@ -454,7 +472,7 @@ func allowed(role string, consumer bool, all []any) []any {
 	read := []string{"list_machines", "list_jobs", "list_job_types", "job_status", "job_result", "job_logs"}
 	money := []string{"get_billing", "list_partners"}
 	deploy := []string{"submit_job", "cancel_job", "list_storage_files"}
-	manage := []string{"set_machine_price", "set_machine_sharing"}
+	manage := []string{"set_machine_price", "set_machine_sharing", "reclaim_machine"}
 	admin := []string{"request_partnership", "answer_request", "end_partnership", "remove_machine", "add_machine", "api_request"}
 	var names []string
 	switch role {
@@ -513,12 +531,16 @@ func tools() []any {
 		tool("list_machines", "List the machines jobs can run on, with size, isolation, price and state.", []string{}, map[string]any{}),
 		tool("submit_job", "Run a batch job on ComputeMesh. It costs the account money unless it runs on its own machine. The container has no network; it reads /in/input and writes /out/result.",
 			[]string{}, map[string]any{
-				"type":       str("ready-made job: embeddings, pdf-text, ocr, python, csv-to-jsonl, classify, evaluate or video-720p. Otherwise give image and command."),
-				"image":      str("container image pinned by digest, name@sha256:..."),
-				"command":    str("shell command"),
-				"yaml":       str("or a Kubernetes batch/v1 Job with one container, in place of image, command, cpu, mem_mb and timeout_s"),
-				"keep_logs":  map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
-				"input_text": str("input contents"), "input_file": str("or a local file to upload"),
+				"type":          str("ready-made job: embeddings, pdf-text, ocr, python, csv-to-jsonl, classify, evaluate or video-720p. Otherwise give image and command."),
+				"image":         str("container image pinned by digest, name@sha256:..."),
+				"command":       str("shell command"),
+				"yaml":          str("or a Kubernetes batch/v1 Job with one container, in place of image, command, cpu, mem_mb and timeout_s"),
+				"gpus":          num("graphics cards needed; default none"),
+				"gpu_memory_gb": map[string]any{"type": "number", "description": "least memory each card needs"},
+				"volume":        map[string]any{"type": "string", "description": "name of files kept at /data between runs, in the user's storage"},
+				"interruptible": map[string]any{"type": "boolean", "description": "cheaper where the owner offers it; the owner can reclaim the machine, and the job then starts again from the beginning elsewhere"},
+				"keep_logs":     map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
+				"input_text":    str("input contents"), "input_file": str("or a local file to upload"),
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),
 				"max_price_per_hour": map[string]any{"type": "number", "description": "highest price in euros per hour; default: any"},
@@ -540,7 +562,9 @@ func tools() []any {
 		tool("get_billing", "Balance, earnings, spending in total and this month, this month's costliest jobs, and recent transactions.", []string{}, map[string]any{}),
 		tool("list_partners", "Companies in the marketplace with their ids and terms, your partnerships and pending requests.", []string{}, map[string]any{}),
 		tool("set_machine_price", "Set one of your machines' hourly price. Confirm with the user first.", []string{"machine_id", "price_per_hour"},
-			map[string]any{"machine_id": num("your own machine"), "price_per_hour": map[string]any{"type": "number", "description": "euros per hour; 0 removes the price, and then only the owner can use the machine"}}),
+			map[string]any{"machine_id": num("your own machine"), "price_per_hour": map[string]any{"type": "number", "description": "euros per hour; 0 removes the price, and then only the owner can use the machine"}, "interruptible_price_per_hour": map[string]any{"type": "number", "description": "lower price for interruptible jobs; 0 is the normal price"}}),
+		tool("reclaim_machine", "Take one of your machines back: other companies' interruptible jobs stop after the notice and move elsewhere, guaranteed ones finish, and no new ones start. give_back shares it again. Confirm with the user first.", []string{"machine_id"},
+			map[string]any{"machine_id": num("your own machine"), "notice_minutes": num("2 to 60; default 10"), "give_back": map[string]any{"type": "boolean"}}),
 		tool("set_machine_sharing", "Limit one of your machines to your company, or offer it to partners. Confirm with the user first.", []string{"machine_id", "owner_only"},
 			map[string]any{"machine_id": num("your own machine"), "owner_only": map[string]any{"type": "boolean"}}),
 		tool("request_partnership", "Ask a company to share its machines with yours. This accepts its terms on the user's behalf: first show the user those terms from list_partners and get an explicit yes.", []string{"company_id", "terms_version", "user_accepted_terms"},

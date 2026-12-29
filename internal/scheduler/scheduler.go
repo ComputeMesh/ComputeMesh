@@ -4,6 +4,7 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"time"
 
 	"computemesh/internal/store"
 
@@ -21,16 +22,43 @@ type Scheduler struct {
 // Expire returns jobs with expired leases to pending, or fails them after MaxAttempts.
 func (s Scheduler) Expire(ctx context.Context) error {
 	_, err := s.DB.Exec(ctx, `WITH dead AS (
-		UPDATE leases SET active=false, ended_at=now(), outcome='lost' WHERE active AND expiry < now() RETURNING job_id)
-		UPDATE jobs SET state = CASE WHEN attempts >= $1 THEN 'failed' ELSE 'pending' END
-		WHERE id IN (SELECT job_id FROM dead) AND state IN ('assigned','running')`, store.MaxAttempts)
+		UPDATE leases SET active=false, ended_at=now(), outcome='lost' WHERE active AND expiry < now() RETURNING job_id, node_id)
+		UPDATE jobs j SET state = CASE WHEN j.attempts >= $1 THEN 'failed' ELSE 'pending' END,
+			target_node = CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
+		FROM dead d JOIN nodes n ON n.id=d.node_id
+		WHERE j.id=d.job_id AND j.state IN ('assigned','running')`, store.MaxAttempts)
 	if err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(ctx, takeBack, 0); err != nil {
 		return err
 	}
 	// There is nothing to compare with if the first run never finished.
 	_, err = s.DB.Exec(ctx, `UPDATE jobs c SET state='cancelled' FROM jobs o
 		WHERE c.check_of=o.id AND c.state='pending' AND o.state IN ('failed','cancelled')`)
 	return err
+}
+
+// takeBack ends the runs of other companies' interruptible jobs on reclaimed
+// machines whose notice is over: all of them, or the lease $1. Nothing is
+// charged, no attempt is used up, and the job may go to another machine.
+const takeBack = `WITH taken AS (
+	UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
+	WHERE l.active AND ($1::bigint = 0 OR l.id = $1) AND j.id=l.job_id AND n.id=l.node_id
+	  AND n.reclaim_at <= now() AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id
+	RETURNING l.job_id)
+	UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL
+	WHERE id IN (SELECT job_id FROM taken) AND state IN ('assigned','running')`
+
+// ReclaimAt says when a lease's machine will be taken back from its job; nil if it will not.
+func (s Scheduler) ReclaimAt(ctx context.Context, lease int64) (*time.Time, error) {
+	var at *time.Time
+	err := s.DB.QueryRow(ctx, `SELECT n.reclaim_at FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id
+		WHERE l.id=$1 AND l.active AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id`, lease).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return at, err
 }
 
 // Claim gives the oldest fitting job to the node. Capacity comes from enrollment.
@@ -45,18 +73,25 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 		err := tx.QueryRow(ctx, `SELECT j.id FROM jobs j, nodes n
 			WHERE n.id=$1 AND NOT n.removed AND NOT n.paused AND n.blocked='' AND j.state='pending'
 			  AND (j.restart_at IS NULL OR j.restart_at <= now())
-			  AND j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus
+			  AND j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus AND (j.gpus = 0 OR j.gpu_mem_mb <= n.gpu_mem_mb)
 			  AND (j.target_node IS NULL OR j.target_node = n.id)
 			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))
 			  AND (NOT j.network OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  AND (NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1'))
 			  AND (($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
-				AND terms_breach(p.agreement, now(), j.timeout_s, n.price, n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
+				AND terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- with billing on, a machine without a price takes its owner's jobs only
 			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0)
 			  AND (j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id
-				OR COALESCE(NULLIF(n.price, 0), j.rate) <= COALESCE(j.price_cap, j.rate))
+				OR COALESCE(NULLIF(price_for(n.id, j.account_id, j.interruptible), 0), j.rate) <= COALESCE(j.price_cap, j.rate))
 			  AND NOT EXISTS (SELECT 1 FROM leases WHERE node_id=n.id AND active)
+			  -- a volume needs a machine that can mount it, and one job at a time uses it
+			  AND (j.volume = '' OR (n.volumes AND NOT EXISTS (SELECT 1 FROM leases l JOIN jobs o ON o.id=l.job_id
+				WHERE l.active AND o.volume=j.volume AND o.account_id IS NOT DISTINCT FROM j.account_id)))
+			  -- a pod needs a machine that can serve one, and its owner's yes for others
+			  AND (j.ssh_key = '' OR (n.pods AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)))
+			  -- a reclaimed machine runs only its owner's jobs
+			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- a suspended company neither runs jobs nor lends its machines
 			  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.suspended AND (a.id = j.account_id OR a.id = n.account_id))
 			  -- a ready-made job needs its image, if the machine says what it has
@@ -79,12 +114,12 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO leases (job_id, node_id, expiry, rate)
-			SELECT j.id, n.id, now() + $3::interval, LEAST(COALESCE(NULLIF(n.price, 0), j.rate), COALESCE(j.price_cap, j.rate))
+			SELECT j.id, n.id, now() + $3::interval, LEAST(COALESCE(NULLIF(price_for(n.id, j.account_id, j.interruptible), 0), j.rate), COALESCE(j.price_cap, j.rate))
 			FROM jobs j, nodes n WHERE j.id=$1 AND n.id=$2 RETURNING id`,
 			jobID, node, s.TTL.String()).Scan(&l.ID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='assigned', attempts=attempts+1 WHERE id=$1`, jobID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='assigned', attempts=attempts+1, ssh_host='', ssh_port=0, ssh_fingerprint='' WHERE id=$1`, jobID); err != nil {
 			return err
 		}
 		l.Job, err = s.jobIn(ctx, tx, jobID)
@@ -94,9 +129,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 }
 
 func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
-		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint)
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey)
 	if err != nil {
 		return j, err
 	}
@@ -120,15 +155,38 @@ func held(ctx context.Context, tx pgx.Tx, lease, node int64) (job int64, err err
 
 // Renew extends a lease and marks the job running.
 func (s Scheduler) Renew(ctx context.Context, lease, node int64) error {
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	taken := false
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		job, err := held(ctx, tx, lease, node)
 		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, takeBack, lease)
+		if err != nil || tag.RowsAffected() > 0 {
+			taken = true
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE leases SET expiry = now() + $2::interval WHERE id=$1`, lease, s.TTL.String()); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE jobs SET state='running' WHERE id=$1`, job)
+		return err
+	})
+	if err == nil && taken {
+		err = store.ErrLeaseGone // the agent stops the job
+	}
+	return err
+}
+
+// PodListening records where the pod of a live lease can be reached.
+func (s Scheduler) PodListening(ctx context.Context, lease, node int64, fingerprint string) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		job, err := held(ctx, tx, lease, node)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE jobs j SET ssh_host=n.ssh_host, ssh_port=n.ssh_port, ssh_fingerprint=$3
+			FROM nodes n WHERE j.id=$1 AND n.id=$2 AND j.ssh_key <> ''`, job, node, fingerprint)
 		return err
 	})
 }
@@ -147,6 +205,17 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 		job, err := held(ctx, tx, lease, node)
 		if err != nil {
 			return err
+		}
+		if !r.Success {
+			tag, err := tx.Exec(ctx, `WITH taken AS (
+				UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
+				WHERE l.id=$1 AND j.id=l.job_id AND n.id=l.node_id AND n.reclaim_at IS NOT NULL
+				  AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id
+				RETURNING l.job_id)
+				UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL WHERE id IN (SELECT job_id FROM taken)`, lease)
+			if err != nil || tag.RowsAffected() > 0 {
+				return err
+			}
 		}
 		status := "succeeded"
 		if !r.Success {
@@ -185,7 +254,9 @@ func (s Scheduler) Release(ctx context.Context, lease, node int64) error {
 		if _, err := tx.Exec(ctx, `UPDATE leases SET active=false, ended_at=now(), outcome='released' WHERE id=$1`, lease); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE jobs SET state='pending', attempts=attempts-1 WHERE id=$1`, job)
+		_, err = tx.Exec(ctx, `UPDATE jobs j SET state='pending', attempts=j.attempts-1,
+			target_node = CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
+			FROM nodes n WHERE j.id=$1 AND n.id=$2`, job, node)
 		return err
 	})
 }

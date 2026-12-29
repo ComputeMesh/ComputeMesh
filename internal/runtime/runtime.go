@@ -27,6 +27,8 @@ type Spec struct {
 	// ModelDir holds a model file, mounted read-only at /model.
 	ModelDir  string
 	ModelFile string
+	// VolumeDir holds the job's volume, mounted at /data. Containers only.
+	VolumeDir string
 	// Serve keeps a server running: it gets a scratch /tmp.
 	Serve bool
 	// Network is for CI builds on the owner's own machine: network access and a

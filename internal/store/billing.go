@@ -42,8 +42,9 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int
 	if j.Target != 0 {
 		var own bool
 		var price int64
-		if err := tx.QueryRow(ctx, `SELECT account_id IS NOT DISTINCT FROM $2, price FROM nodes WHERE id=$1`,
-			j.Target, j.AccountID).Scan(&own, &price); err != nil || own {
+		if err := tx.QueryRow(ctx, `SELECT account_id IS NOT DISTINCT FROM $2,
+			price_for(id, $2, $3) FROM nodes WHERE id=$1`,
+			j.Target, j.AccountID, j.Interruptible).Scan(&own, &price); err != nil || own {
 			return nil, nil, err
 		}
 		if price == 0 {
@@ -55,7 +56,7 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int
 		}
 	} else if cap = j.MaxPrice; cap == 0 {
 		// Without a maximum, any machine this account may use can take the job.
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(n.price), 0)::bigint FROM nodes n
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(price_for(n.id, $5, false)), 0)::bigint FROM nodes n
 			WHERE NOT n.removed AND NOT n.private AND n.blocked='' AND (n.isolated OR (n.sandboxed AND $1))
 			  AND n.arch=$2 AND n.cpu >= $3 AND n.mem_mb >= $4
 			  AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
@@ -97,6 +98,38 @@ func (s *Store) SetPrice(ctx context.Context, u User, node, price int64) error {
 	}
 	return s.changed(ctx, `UPDATE nodes SET price=$3 WHERE id=$1 AND NOT removed
 		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, price)
+}
+
+// SetSpotPrice changes what a machine costs for interruptible jobs; 0 is the
+// normal price. It applies to jobs that start later.
+func (s *Store) SetSpotPrice(ctx context.Context, u User, node, price int64) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	return s.changed(ctx, `UPDATE nodes SET spot_price=$3 WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, price)
+}
+
+// Reclaim takes a machine back after the notice: other companies' interruptible
+// jobs stop then, guaranteed ones finish, and no new ones start. A negative
+// notice gives the machine back to sharing.
+func (s *Store) Reclaim(ctx context.Context, u User, node int64, notice time.Duration) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	if notice < 0 {
+		return s.changed(ctx, `UPDATE nodes SET reclaim_at=NULL WHERE id=$1 AND NOT removed
+			AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID)
+	}
+	// Asking again never puts the deadline off.
+	if err := s.changed(ctx, `UPDATE nodes SET reclaim_at=LEAST(reclaim_at, now() + $3::interval) WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, notice.String()); err != nil {
+		return err
+	}
+	// Waiting interruptible jobs that chose this machine go elsewhere at once.
+	_, err := s.DB.Exec(ctx, `UPDATE jobs SET target_node=NULL
+		WHERE state='pending' AND interruptible AND target_node=$1 AND account_id IS DISTINCT FROM $2::bigint`, node, u.ID)
+	return err
 }
 
 type querier interface {

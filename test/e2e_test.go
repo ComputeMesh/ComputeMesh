@@ -632,6 +632,7 @@ func TestEndToEnd(t *testing.T) {
 	t.Run("model endpoint", func(t *testing.T) { endpoints(t, st, blobs, sched) })
 	t.Run("rented cluster", func(t *testing.T) { clusters(t, st, blobs, sched) })
 	t.Run("always on", func(t *testing.T) { alwaysOn(t, st, blobs, sched) })
+	t.Run("pod with ssh", func(t *testing.T) { pods(t, st, blobs, sched) })
 	t.Run("companies", func(t *testing.T) { companies(t, st, blobs, sched) })
 }
 
@@ -685,6 +686,7 @@ func TestBilling(t *testing.T) {
 
 	// 3_600_000 an hour is 1000 millionths a second.
 	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 3_600_000))
+	must(t, st.SetPrivate(ctx, store.User{ID: &seller}, node, false))
 	job := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 100, Arch: "amd64", InputKey: "in", AccountID: &buyer, MaxPrice: 3_600_000}
 	create := func() (int64, error) { return st.CreateJob(ctx, job) }
 	if _, err := create(); !errors.Is(err, store.ErrFunds) {

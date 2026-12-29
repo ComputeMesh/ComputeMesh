@@ -28,6 +28,7 @@ func (s *Server) AgentHandler() http.Handler {
 	m.HandleFunc("POST /v1/leases/{id}/release", certified(s.release))
 	m.HandleFunc("POST /v1/leases/{id}/complete", certified(s.complete))
 	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", certified(s.putKubeconfig))
+	m.HandleFunc("POST /v1/leases/{id}/ssh", certified(s.listening))
 	m.HandleFunc("POST /v1/nodes/{id}/certificate", certified(s.renewCert))
 	m.HandleFunc("POST /v1/leases/{id}/next", certified(s.next))
 	m.HandleFunc("POST /v1/leases/{id}/tunnel/{conn}", certified(s.tunnel))

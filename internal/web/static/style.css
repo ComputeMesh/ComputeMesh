@@ -239,8 +239,8 @@ label.check input{width:auto}
 .request strong{margin-right:auto}
 
 /* confirmation dialog */
-#ask{width:min(440px,92vw);padding:24px;border-radius:16px;box-shadow:0 20px 60px #0004}
-#ask form{gap:16px}
+#ask,#creditDialog{width:min(440px,92vw);padding:24px;border-radius:16px;box-shadow:0 20px 60px #0004}
+#ask form,#creditDialog form{gap:16px}
 .askHead{display:flex;gap:14px;align-items:flex-start}
 .askHead p{margin:4px 0 0}
 .askHead .avatar{width:40px;height:40px;font-size:18px}
@@ -578,3 +578,20 @@ nav .navgroup p{color:var(--muted)}
 .id small{font-weight:400}
 #profileForm{display:grid;gap:14px}
 #profileForm .actions{justify-content:flex-end;display:flex}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips button{flex:1}
+.creditAfter{font-weight:700;margin:0;min-height:1.5em}
+.pair{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#shareMore summary{cursor:pointer;font-weight:600}
+#shareMore section{margin-top:16px}
+#partnerCard{margin-top:16px}
+.navbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-radius:8px;padding:8px 12px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.navbtn:hover{background:var(--bg)}
+button.notice.wide{display:block;width:100%;text-align:left;cursor:pointer;margin-bottom:16px;font:inherit}
+.notices{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.notices li,.priceAsk{border:1px solid var(--line);border-radius:10px;padding:12px}
+.notices li.unread{border-left:3px solid var(--accent)}
+.notices small{display:block;color:var(--muted);margin-top:4px}
+.priceAsk{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.priceAsk button{align-self:flex-start}

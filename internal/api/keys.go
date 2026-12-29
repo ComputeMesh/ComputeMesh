@@ -15,10 +15,10 @@ import (
 var keyRoles = func() map[string]*regexp.Regexp {
 	const (
 		read   = `GET /v1/(me|jobs|jobs/\d+|jobs/\d+/logs|batches/\d+/result|capacity|nodes|job-types)`
-		money  = `GET /v1/(billing|market)`
+		money  = `GET /v1/(billing|market|notices)`
 		deploy = `POST /v1/(jobs|jobs/\d+/cancel|endpoints/\d+/[A-Za-z0-9/_.-]*)|GET /v1/storage/files`
 		reach  = `GET /v1/jobs/\d+/(kubeconfig|connect)` // use a rented cluster
-		manage = `POST /v1/nodes/\d+/(price|access)`
+		manage = `POST /v1/nodes/\d+/(price|access|reclaim|pods)`
 		admin  = `(GET|POST|DELETE) /v1/.+`
 	)
 	any := func(rules ...string) *regexp.Regexp {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"computemesh/internal/api"
 	"computemesh/internal/runtime"
@@ -31,6 +34,8 @@ type Agent struct {
 	Idle func()
 	// Images are the ready-made job images here; nil if not known.
 	Images []string
+	// GPU describes the cards offered; nil where there are none.
+	GPU *GPU
 	// StorageHosts may be private addresses that customers' links point at.
 	StorageHosts []string
 	StorageTLS   *tls.Config // nil uses the system's certificates
@@ -146,7 +151,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	var out struct {
 		Probe []api.Probe `json:"probe"`
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware()}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells()}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -189,6 +194,22 @@ func (a *Agent) Run(ctx context.Context) error {
 	return nil
 }
 
+// warner is a runtime that can tell a running job it will be stopped soon.
+type warner interface {
+	Warn(ctx context.Context, name string) error
+}
+
+// mounts reports whether this machine can give a job a volume: containers only.
+func (a *Agent) mounts() bool {
+	v, ok := a.Runtime.(interface{ Volumes() bool })
+	return ok && v.Volumes()
+}
+
+func (a *Agent) shells() bool {
+	_, ok := a.Runtime.(sheller)
+	return ok
+}
+
 // Once claims and runs at most one job.
 func (a *Agent) Once(ctx context.Context) error {
 	var c api.ClaimResponse
@@ -201,6 +222,7 @@ func (a *Agent) Once(ctx context.Context) error {
 	runCtx, stop := context.WithTimeout(ctx, time.Duration(c.Job.TimeoutS)*time.Second)
 	defer stop()
 	ownerStop, lost, removed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	warned := false
 	done := make(chan struct{})
 	finished := make(chan struct{})
 	// Renew the lease while working and watch for "stop now".
@@ -219,8 +241,22 @@ func (a *Agent) Once(ctx context.Context) error {
 				err = nil // still try to renew: the lease decides
 			}
 			var status int
+			var notice struct {
+				At *time.Time `json:"reclaim_at"`
+			}
 			if err == nil {
-				status, err = a.post(ctx, lease+"/renew", struct{}{}, nil)
+				status, err = a.post(ctx, lease+"/renew", struct{}{}, &notice)
+				if errors.Is(err, io.EOF) { // nothing to say
+					err = nil
+				}
+			}
+			if w, ok := a.Runtime.(warner); ok && notice.At != nil && !warned {
+				if werr := w.Warn(ctx, fmt.Sprintf("mesh-lease-%d", c.ID)); werr != nil {
+					log.Printf("could not warn the job: %v", werr) // try again next time
+				} else {
+					warned = true
+					log.Printf("warned the job: this machine is reclaimed at %s", notice.At.Local().Format(time.TimeOnly))
+				}
 			}
 			if errors.Is(err, ErrRemoved) {
 				close(removed)
@@ -264,6 +300,10 @@ func (a *Agent) Once(ctx context.Context) error {
 	}
 	if runErr != nil {
 		logs += "\nagent: " + runErr.Error()
+	}
+	// Not asked for, so they stay on this machine and are gone with the job.
+	if c.NoLogs {
+		logs = ""
 	}
 	result := scheduler.Result{Success: runErr == nil, Seconds: seconds, Logs: logs}
 	return retry(ctx, func() (int, error) { return a.post(report, lease+"/complete", result, nil) })
@@ -319,6 +359,36 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 		}
 		spec.ModelDir, spec.ModelFile = dir, file
 	}
+	if c.Job.SSHKey != "" {
+		box, ok := a.Runtime.(sheller)
+		if !ok {
+			return "", errors.New("pods are not supported on this kind of machine")
+		}
+		key, err := hostKey(filepath.Join(a.Home, "ssh_host_key"))
+		if err != nil {
+			return "", err
+		}
+		p, err := newPod(box, spec.Name, c.Job.SSHKey, key)
+		if err != nil {
+			return "", err
+		}
+		if c.SSHPort == 0 {
+			return "", errors.New("this machine has no SSH port set")
+		}
+		l, err := net.Listen("tcp", ":"+strconv.Itoa(c.SSHPort))
+		if err != nil {
+			return "", fmt.Errorf("the machine's SSH port could not be opened: %w", err)
+		}
+		defer l.Close()
+		spec.Serve = true // a scratch /tmp
+		serving, stop := context.WithCancel(ctx)
+		defer stop()
+		go p.listen(serving, l)
+		said := map[string]string{"host_key": string(ssh.MarshalAuthorizedKey(key.PublicKey()))}
+		if err := retry(ctx, func() (int, error) { return a.post(ctx, fmt.Sprintf("/v1/leases/%d/ssh", c.ID), said, nil) }); err != nil {
+			return "", err
+		}
+	}
 	if c.Job.Endpoint > 0 {
 		box, ok := a.Runtime.(execer)
 		if !ok {
@@ -328,9 +398,50 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 		defer stop()
 		go a.serve(serving, box, c.ID, spec.Name, c.Job.Endpoint)
 	}
+	var archive string
+	most5 := min(int64(c.Job.DiskMB)<<20, maxExternal)
+	if c.Job.Volume != "" {
+		if !a.mounts() || c.VolumeGet == "" {
+			return "", errors.New("the job's volume is not available")
+		}
+		spec.VolumeDir, archive = filepath.Join(scratch, "volume"), filepath.Join(scratch, "volume.tar.gz")
+		if err := os.Mkdir(spec.VolumeDir, 0o755); err != nil {
+			return "", err
+		}
+		if err := os.Chmod(spec.VolumeDir, 0o777); err != nil {
+			return "", err
+		}
+		missing := false
+		err := retry(ctx, func() (int, error) {
+			status, err := a.download(ctx, c.VolumeGet, archive, most5)
+			// The first job of a volume finds nothing.
+			if status == http.StatusNotFound {
+				missing, err = true, nil
+			}
+			return status, err
+		})
+		if err == nil && !missing {
+			err = unpackVolume(archive, spec.VolumeDir, most5)
+		}
+		if err != nil {
+			return "", fmt.Errorf("volume: %w", err)
+		}
+	}
 	logs, err := a.Runtime.Run(ctx, spec)
+	// Saved when the job ends by itself, also after an error. A job cut off
+	// (cancelled, reclaimed or out of time) keeps the last saved copy: another
+	// machine may already be using it.
+	if archive != "" && ctx.Err() == nil {
+		serr := packVolume(spec.VolumeDir, archive, most5)
+		if serr == nil {
+			serr = retry(ctx, func() (int, error) { return a.upload(ctx, c.VolumePut, archive, most5) })
+		}
+		if serr != nil {
+			return logs, fmt.Errorf("the volume was not saved: %w", serr)
+		}
+	}
 	// An endpoint is meant to run until its time is up.
-	if c.Job.Endpoint > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if (c.Job.Endpoint > 0 || c.Job.SSHKey != "") && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return logs, nil
 	}
 	if err != nil {

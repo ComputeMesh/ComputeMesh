@@ -99,6 +99,11 @@ func (s *Server) putKubeconfig(w http.ResponseWriter, r *http.Request, node int6
 	if err == nil {
 		err = s.Sched.SetKubeconfig(r.Context(), pathID(r), node, sealed)
 	}
+	// A cluster that is ready is running: its owner may connect at once,
+	// without waiting for the machine's next check-in.
+	if err == nil {
+		err = s.Sched.Renew(r.Context(), pathID(r), node)
+	}
 	if err != nil {
 		fail(w, err)
 	}

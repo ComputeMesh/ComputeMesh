@@ -218,6 +218,11 @@ func (VM) Exec(ctx context.Context, name string, stdin io.Reader, stdout io.Writ
 	return lima(ctx, stdin, stdout, append([]string{"shell", "--workdir", "/", name, "sudo", "nerdctl", "exec", "-i", "job"}, args...)...)
 }
 
+// Warn sends the job SIGTERM inside its VM.
+func (VM) Warn(ctx context.Context, name string) error {
+	return lima(ctx, nil, io.Discard, "shell", "--workdir", "/", name, "sudo", "nerdctl", "kill", "--signal=TERM", "job")
+}
+
 func (VM) Stop(ctx context.Context, name string) error {
 	return lima(ctx, nil, io.Discard, "delete", "--force", name)
 }
@@ -226,4 +231,9 @@ func (VM) Stats(ctx context.Context, name string) (Stats, error) {
 	var out strings.Builder
 	err := lima(ctx, nil, &out, "list", "--format", "{{.Status}}", name)
 	return Stats{Running: strings.TrimSpace(out.String()) == "Running"}, err
+}
+
+// Shell opens a shell, or runs command, inside the job's container in its VM.
+func (VM) Shell(ctx context.Context, name string, tty bool, command string) *exec.Cmd {
+	return exec.CommandContext(ctx, "limactl", append([]string{"shell", "--workdir", "/", name, "sudo", "nerdctl"}, shellArgs(tty, "job", command)...)...)
 }

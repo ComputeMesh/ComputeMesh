@@ -7,6 +7,7 @@ if (params.get("key")) {
 }
 let key = sessionStorage.getItem("key");
 let nodes = [], allJobs = [], offers = [], me = {};
+let inbox = { notices: [], prices: [] };
 let bill = null;
 let market = { mine: {}, companies: [], incoming: [] }, marketTab = "", sharing = 0;
 const selected = new Set();
@@ -145,6 +146,7 @@ const title = j => j.name || (j.command ?? []).at(-1) || "(image default)";
 const short = name => name.replace(/\.[^ ]+/, ""); // drop long host domains
 const active = j => ["pending", "assigned", "running"].includes(j.state);
 const group = j => j.state === "assigned" ? "running" : j.state;
+const offersSSH = n => n.pods && !!n.ssh_host;
 const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : n.online ? "online" : "offline";
 const badge = s => el("span", s, "badge " + s);
 
@@ -606,12 +608,15 @@ async function drawJobLatency(job) {
   box.replaceChildren(title, el("p", `Now ${last.ms} ms · average ${average} ms · highest ${Math.max(...list.map(x => x.ms))} ms`, "muted"), svg);
 }
 
+// "2 × Tesla T4 16 GB"; empty where the machine has not said what it has.
+const cardText = n => n.gpus && n.gpu_model ? `${n.gpus > 1 ? n.gpus + " × " : ""}${n.gpu_model} ${Math.round(n.gpu_mem_mb / 1024)} GB` : "";
+
 function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
-    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms }))].sort(byDelay);
+    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · interruptible ${hourly(o.spot_price)}` : ""), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company");
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -667,7 +672,7 @@ function machineRow(m, best) {
   who.append(el("span", m.from.slice(0, 2).toUpperCase(), "avatar square"), name);
   const stat = (label, value) => { const d = el("div"); d.append(el("span", label, "label"), el("strong", value)); return d; };
   const specs = el("div", "", "stats");
-  specs.append(stat("CPU", m.cpu), stat("Memory", amount(m.mem)), stat("GPU", m.gpus || "–"), stat("Chip", m.arch));
+  specs.append(stat("CPU", m.cpu), stat("Memory", amount(m.mem)), stat("GPU", m.gpus ? (m.card || m.gpus) : "–"), stat("Chip", m.arch));
   const distance = el("div", "", "distance");
   distance.append(el("span", "Latency", "label"), meter(m, best));
   const buy = el("div", "", "buy"), price = el("div", "", "price");
@@ -883,11 +888,14 @@ function access(n) {
 
 function openShare(id) {
   sharing = id;
-  $("shareError").textContent = $("priceSaved").textContent = "";
-  delete $("shareForm").elements.price.dataset.edited;
+  $("shareError").textContent = $("shareSaved").textContent = "";
+  delete $("shareForm").dataset.edited;
+  $("shareMore").open = false;
   $("shareForm").elements.about.value = market.mine.about ?? "";
   drawShare();
   $("share").showModal();
+  // Otherwise the first choice is outlined, and looks chosen.
+  document.activeElement?.blur();
 }
 
 function step(id, done, text) {
@@ -902,14 +910,22 @@ function drawShare() {
   $("shareTitle").textContent = "Share " + short(n.owner);
   $("shareSub").textContent = `#${n.id} · ${n.cpu} CPUs · ${n.mem_mb} MB · ${n.arch} · ${level(n)}`;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
-  f.who.value = n.private || !capable ? "own" : "market";
+  // Typed values are kept: the page redraws itself every few seconds.
+  if (!$("shareForm").dataset.edited) {
+    const price = n.price || n.last_price, spot = n.price ? n.spot_price : n.last_spot_price;
+    f.who.value = n.private || !capable ? "own" : "market";
+    f.price.value = price ? (price / 1e6).toFixed(4) : "";
+    f.spot.value = spot ? (spot / 1e6).toFixed(4) : "";
+    f.sshhost.value = n.ssh_host;
+    f.sshport.value = n.ssh_port || "";
+    f.partnerpods.checked = n.partner_pods;
+    f.clusters.checked = n.clusters;
+  }
+  $("priceNote").hidden = !(!n.price && n.last_price);
+  $("priceNote").textContent = "This is what a machine with this name cost before. Change it if you like.";
   f.who[1].disabled = !capable || !canManage();
   f.who[0].disabled = !canManage();
-  $("priceBox").hidden = !me.pricing || !capable || !canManage();
-  $("clusterBox").hidden = !n.isolated || n.batch_only || !canManage();
-  f.clusters.checked = n.clusters;
-  if (document.activeElement !== f.price && !f.price.dataset.edited) f.price.value = n.price ? (n.price / 1e6).toFixed(4) : "";
-  drawEarnings();
+  drawShareFields(n);
   $("shareSteps").hidden = n.private || !capable || n.operator || !me.company;
   if ($("shareSteps").hidden) return;
   const { listed, approved } = market.mine;
@@ -930,32 +946,59 @@ function drawShare() {
   }));
 }
 
+// What the form shows follows what is chosen in it, saved or not.
+function drawShareFields(n) {
+  const f = $("shareForm").elements, market = f.who.value === "market";
+  $("priceBox").hidden = !market || !me.pricing || !canManage();
+  $("podsBox").hidden = n.batch_only || !canManage();
+  $("partnerShell").hidden = !market;
+  $("clusterBox").hidden = !market || !n.isolated || n.batch_only || !canManage();
+  $("shareMore").hidden = $("podsBox").hidden && $("clusterBox").hidden;
+  $("shareSave").hidden = !canManage();
+  $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
+}
+
 function drawEarnings() {
   const price = Math.round((+$("shareForm").elements.price.value || 0) * 1e6), share = 100 - (me.pricing?.fee_percent ?? 15);
   $("earnings").textContent = price ? `Customers pay ${hourly(price)}. You receive €${(price * share / 100 / 1e6).toFixed(4)} per busy hour (${share}%).`
     : `Partners can use this machine only once it has a price. You receive ${share}% of it.`;
 }
-$("shareForm").elements.price.oninput = e => { e.target.dataset.edited = "1"; $("priceSaved").textContent = ""; drawEarnings(); };
-$("savePrice").onclick = () => run(async () => {
-  const f = $("shareForm").elements;
-  try {
-    await api(`/v1/nodes/${sharing}/price`, { method: "POST", body: JSON.stringify({ price: Math.round((+f.price.value || 0) * 1e6) }) });
-  } catch (e) { $("shareError").textContent = e.message; return; }
-  delete f.price.dataset.edited;
-  $("priceSaved").textContent = "Saved. It applies to jobs deployed from now on.";
-  await refresh();
-});
-
-$("shareForm").onchange = e => {
-  if (e.target.name !== "who") return;
-  run(async () => {
-    await api(`/v1/nodes/${sharing}/access`, { method: "POST", body: JSON.stringify({ private: e.target.value === "own" }) });
-    await refresh();
-  });
+const shareTyped = e => {
+  if (e.target.name === "about") return;
+  $("shareForm").dataset.edited = "1";
+  $("shareSaved").textContent = $("shareError").textContent = "";
+  const n = nodes.find(n => n.id === sharing);
+  if (n) drawShareFields(n);
+  drawEarnings();
 };
-$("shareForm").onsubmit = e => e.preventDefault();
-$("shareForm").elements.clusters.onchange = e => api(`/v1/nodes/${sharing}/clusters`, { method: "POST", body: JSON.stringify({ on: e.target.checked }) })
-  .then(refresh).catch(err => $("shareError").textContent = err.message);
+$("shareForm").oninput = $("shareForm").onchange = shareTyped;
+// One button saves it all, in an order that never shares a machine without its price.
+$("shareForm").onsubmit = e => {
+  e.preventDefault();
+  const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
+  if (!n) return;
+  const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6);
+  const post = (what, body) => api(`/v1/nodes/${n.id}/${what}`, { method: "POST", body: JSON.stringify(body) });
+  if (market && me.pricing && !me.admin && !micros(f.price.value)) {
+    $("shareError").textContent = "Enter a price per hour first.";
+    f.price.focus();
+    return;
+  }
+  $("shareSave").disabled = true;
+  (async () => {
+    if (!market) await post("access", { private: true });
+    if (market && me.pricing) await post("price", { price: micros(f.price.value), spot_price: micros(f.spot.value) });
+    if (!$("podsBox").hidden) {
+      const host = f.sshhost.value.trim();
+      await post("pods", { host, port: +f.sshport.value, on: market && f.partnerpods.checked });
+    }
+    if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
+    if (market) await post("access", { private: false });
+    delete $("shareForm").dataset.edited;
+    $("shareSaved").textContent = market ? "Saved. Partners can use this machine." : "Saved. Only your company can use this machine.";
+    await refresh();
+  })().catch(err => $("shareError").textContent = err.message).finally(() => $("shareSave").disabled = false);
+};
 $("publish").onclick = () => send("listing", { listed: true, about: $("shareForm").elements.about.value })
   .catch(e => $("shareError").textContent = e.message);
 
@@ -964,7 +1007,71 @@ const blockNode = (n, reason) => run(async () => {
   await refresh();
 });
 
+// The owner takes a machine back after a notice period, or gives it back.
+const reclaim = (n, body) => run(async () => {
+  await api(`/v1/nodes/${n.id}/reclaim`, { method: "POST", body: JSON.stringify(body) });
+  await refresh();
+});
+async function askReclaim(n) {
+  if (await ask({ title: `Reclaim ${short(n.owner)} #${n.id}?`, text: "Interruptible jobs of other companies stop in 10 minutes and move to another machine. Guaranteed jobs finish. No new jobs from others start until you give it back.", ok: "Reclaim" }))
+    return reclaim(n, { minutes: 10 });
+}
+
+// What changed about the machines you use.
+function drawNotices() {
+  const list = inbox.notices ?? [], prices = inbox.prices ?? [];
+  const unread = list.filter(n => !n.read).length;
+  $("nNotices").textContent = unread > 99 ? "99+" : unread;
+  $("nNotices").hidden = !unread;
+  $("priceAlert").hidden = !prices.length;
+  $("priceAlert").textContent = `${plural(prices.length, "price change")} waiting for your answer. You pay the old price until you accept. Review →`;
+  $("priceAsks").replaceChildren(...prices.map(p => {
+    const box = el("div", "", "priceAsk");
+    box.append(el("strong", `Machine #${p.node_id}: new price`),
+      el("span", `Per hour: ${hourly(p.price)} → ${hourly(p.new_price)}. Interruptible: ${hourly(p.spot_price)} → ${hourly(p.new_spot_price)}.`),
+      el("span", "Until you accept, you keep paying the old price.", "muted"));
+    if (me.company_admin || !me.company) box.append(button("Accept new price", () => acceptPrice(p), ""));
+    else box.append(el("span", "Your company admin can accept it.", "muted"));
+    return box;
+  }));
+  $("noticeList").replaceChildren(...list.length ? list.map(n => {
+    const item = el("li", n.text, n.read ? "" : "unread");
+    item.append(el("small", new Date(n.created_at).toLocaleString()));
+    return item;
+  }) : [el("li", "Nothing yet.", "muted")]);
+}
+async function acceptPrice(p) {
+  try {
+    await api(`/v1/prices/${p.node_id}/accept`, { method: "POST", body: JSON.stringify(p) });
+    $("noticeError").textContent = "";
+  } catch (e) { $("noticeError").textContent = "The price changed again. Check the new one."; }
+  await refresh();
+}
+async function openNotices() {
+  $("noticeError").textContent = "";
+  drawNotices();
+  $("notices").showModal();
+  // Seen now; they stay highlighted until the next refresh.
+  if ((inbox.notices ?? []).some(n => !n.read)) await api("/v1/notices/read", { method: "POST", body: "{}" });
+}
+$("bell").onclick = $("priceAlert").onclick = () => run(openNotices);
+
+// Partners' machines are not yours to manage, so they are listed apart.
+function drawPartnerNodes() {
+  const list = me.consumer ? offers.filter(o => o.partner) : [];
+  $("partnerCard").hidden = !list.length;
+  rows($("partnerNodes"), list, o => {
+    const size = el("td", `${o.cpu} CPU · ${gb(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
+    if (cardText(o)) size.append(el("span", cardText(o), "sub"));
+    const actions = cell(button("Deploy", () => openDeploy(0, o.id)));
+    actions.className = "right";
+    return [el("td", `Machine #${o.id}`, "name"), el("td", o.company), cell(badge(o.busy ? "busy" : "online")), size,
+      el("td", o.price ? hourly(o.price) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
+  });
+}
+
 function drawHardware() {
+  drawPartnerNodes();
   const online = nodes.filter(n => n.online && !n.paused && !n.blocked);
   $("hwKpis").replaceChildren(
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
@@ -981,9 +1088,12 @@ function drawHardware() {
     if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
     name.append(el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
     sharing.append(el("span", s.text, "sub wide"), ...requestsFor(n));
+    if (n.reclaim_at) sharing.append(el("span", new Date(n.reclaim_at) > new Date() ? "Reclaimed from " + new Date(n.reclaim_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Reclaimed: only your jobs start here", "sub wide blocked-why"));
     if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
+    if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
     size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
+    size.append(el("span", offersSSH(n) ? "SSH offered" : "SSH not offered", "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n), el("span", "Jobs do not use it yet.", "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
@@ -994,6 +1104,7 @@ function drawHardware() {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
       })]] : []),
+      ...(ownMachine(n) && canManage() ? [n.reclaim_at ? ["Give back to sharing", () => reclaim(n, { cancel: true })] : ["Reclaim…", () => askReclaim(n)]] : []),
       ...(ownMachine(n) ? [["Manage sharing…", () => openShare(n.id)],
         ...n.partners.map(c => [`Stop sharing with ${c}`, () => setPartner(n.id, c, false), { danger: true }])] : []),
       ...(me.admin ? [n.blocked ? ["Unblock machine", () => blockNode(n, "")] : ["Block machine…", () => {
@@ -1041,6 +1152,10 @@ async function drawJob(id) {
     ...(job.green ? [["Power", "Prefers renewable"]] : []),
     ...footprint(job)];
   if (job.cluster) facts.splice(0, 1, ["Type", "Kubernetes cluster"], ["kubectl", job.state === "running" ? `Run "mesh kube ${id}" with your server address and an access key, then use kubectl with the file it writes.` : "Available while the cluster is running"]);
+  if (job.ssh_key) facts.push(["SSH", job.state === "running" && job.ssh_host
+    ? `ssh -p ${job.ssh_port} pod@${job.ssh_host}`
+    : ["pending", "assigned", "running"].includes(job.state) ? "The command appears here when the pod is running." : "The pod has ended."]);
+  if (job.ssh_key && job.state === "running" && job.ssh_fingerprint) facts.push(["Host key", `${job.ssh_fingerprint}. ssh shows this the first time: accept only if it matches.`]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
@@ -1229,8 +1344,19 @@ function applyTheme() {
   const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   document.documentElement.dataset.theme = chosen || system;
   $("theme").value = chosen || "";
+  // The screenshots on the main page follow the theme.
+  const suffix = document.documentElement.dataset.theme === "dark" ? "-dark.png" : ".png";
+  document.querySelectorAll("#login .shot a").forEach(a => {
+    const img = a.querySelector("img"), src = a.getAttribute("href").replace(/(-dark)?\.png$/, suffix);
+    a.setAttribute("href", src);
+    if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+  });
 }
 $("theme").onchange = () => { localStorage.setItem("theme", $("theme").value); applyTheme(); };
+$("themeToggle").onclick = () => {
+  localStorage.setItem("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  applyTheme();
+};
 matchMedia("(prefers-color-scheme: dark)").onchange = applyTheme;
 applyTheme();
 
@@ -1363,7 +1489,7 @@ function agreementCell(r) {
 function companyCard(c) {
   const card = el("article", "", "card company");
   const head = el("header", ""), name = el("div", "", "grow");
-  name.append(el("strong", c.name), el("small", !c.online ? "Offline now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
+  name.append(el("strong", c.name), el("small", !c.online ? "No machines available right now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
   head.append(el("span", c.name.slice(0, 2).toUpperCase(), "avatar"), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
   // A partner sees what was agreed; anyone else sees what would be asked today.
@@ -1400,6 +1526,7 @@ function drawCompanies() {
     && (!f.status.value || (c.status || "none") === f.status.value)
     && (!f.online.checked || c.online > 0));
   $("companyFilters").hidden = !companies.length;
+  shown.sort((a, b) => !!b.online - !!a.online);
   const list = paged("companyPager", "companies", shown, 12, drawCompanies);
   $("mCompanies").replaceChildren(...list.length ? list.map(companyCard)
     : [el("p", companies.length ? "No company matches these filters." : "No company offers capacity yet.", "card muted empty")]);
@@ -1712,12 +1839,44 @@ async function drawBilling() {
     el("td", e.job_id ? "#" + e.job_id : "–"), el("td", money(e.amount), "right")], "No transactions yet.");
 }
 
-async function addCredit(account) {
-  const euros = Number(prompt(`Credit to add to ${account.name}, in euros (negative removes):`));
-  if (!euros) return;
-  await api("/v1/billing/credit", { method: "POST", body: JSON.stringify({ account: account.id, amount: Math.round(euros * 1e6) }) });
-  await drawBilling();
+function addCredit(account) {
+  const form = $("creditForm"), field = form.elements.euros;
+  const draw = () => {
+    const euros = Number(field.value) || 0;
+    $("creditOk").textContent = euros < 0 ? "Remove credit" : "Add credit";
+    $("creditOk").className = euros < 0 ? "danger-fill" : "";
+    $("creditOk").disabled = !euros;
+    $("creditAfter").textContent = euros ? `New balance: ${money(account.balance + Math.round(euros * 1e6))}` : "";
+  };
+  form.reset();
+  $("creditSub").textContent = `${account.name} · balance ${money(account.balance)}`;
+  $("creditError").textContent = "";
+  field.oninput = draw;
+  $("creditChips").onclick = e => {
+    if (!e.target.dataset.eur) return;
+    field.value = e.target.dataset.eur;
+    draw();
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const euros = Number(field.value);
+    if (!euros) return;
+    $("creditOk").disabled = true; // a second click must not add it twice
+    try {
+      await api("/v1/billing/credit", { method: "POST", body: JSON.stringify({ account: account.id, amount: Math.round(euros * 1e6) }) });
+    } catch (err) {
+      $("creditError").textContent = err.message;
+      $("creditOk").disabled = false;
+      return;
+    }
+    $("creditDialog").close();
+    run(drawBilling);
+  };
+  draw();
+  $("creditDialog").showModal();
+  field.focus();
 }
+$("creditCancel").onclick = () => $("creditDialog").close();
 
 // ---- routing and refresh ----
 // ---- companies and people ----
@@ -1940,6 +2099,8 @@ async function refresh() {
   allJobs = newest ?? [];
   if (me.consumer && route().page === "jobs") await loadJobs();
   offers = shared ?? [];
+  inbox = await (await api("/v1/notices")).json();
+  drawNotices();
   $("app").hidden = false;
   $("login").hidden = true;
   $("who").textContent = displayName();
@@ -1984,7 +2145,8 @@ async function refresh() {
   $("nReviews").textContent = toSee;
   $("nReviews").hidden = !toSee;
   if (news.length) $("nReviews").title = news.join(", ") + " accepted your request";
-  document.title = (waiting + news.length ? `(${waiting + news.length}) ` : "") + "ComputeMesh";
+  const unseen = waiting + news.length + (inbox.notices ?? []).filter(n => !n.read).length;
+  document.title = (unseen ? `(${unseen}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
   // An open menu keeps its place; redraw on the next tick.
   if ($("menu").hidden) draw();
@@ -2086,7 +2248,7 @@ $("asYaml").onclick = () => {
 const amount = mb => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 function readiness(f) {
   const chosen = +f.node.value, networked = f.network.checked;
-  const own = deployable().map(n => ({ ...n, mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
+  const own = deployable().map(n => ({ ...n, ssh: offersSSH(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
   let list = [...own, ...(networked ? [] : offers.filter(o => o.partner || f.public.checked))];
   if (chosen) list = list.filter(m => m.id === chosen);
   // A ready-made type may need more memory than the size chosen.
@@ -2096,6 +2258,13 @@ function readiness(f) {
   const safe = m => m.mine || !m.standard || f.isolation.value === "standard";
   const there = m => inPlace(m, f.country.value);
   const market = ["Find a machine", () => { $("submit").close(); location.hash = "#/market"; }];
+  // A pod can only run where SSH is offered.
+  if (f.sshkey.value.trim()) {
+    const reachable = list.filter(m => m.ssh);
+    if (list.length && !reachable.length) return { tone: "todo", text: chosen ? "This machine does not offer SSH." : "No machine you can use offers SSH.",
+      fix: chosen ? ["Use any machine", () => pick("node", "0")] : null };
+    list = reachable;
+  }
   if (!list.length) return { tone: "todo", text: networked ? "Network access needs a machine of your own." : "You have no machine to run this on yet.",
     fix: networked ? null : market };
   const sized = list.filter(fits);
@@ -2218,6 +2387,7 @@ $("submitForm").elements.country.addEventListener("change", checkFit);
 // A wrong value inside a closed section must not block Deploy silently.
 $("submitForm").addEventListener("invalid", e => { for (const d of [$("advanced"), $("more")]) if (d.contains(e.target)) d.open = true; }, true);
 $("submitForm").elements.network.onchange = () => checkFit();
+$("submitForm").elements.sshkey.oninput = () => checkFit();
 $("submitForm").elements.maxlat.addEventListener("change", checkFit);
 ["cpu", "mem", "disk", "gpu"].forEach(n => $("submitForm").elements[n].oninput = () => {
   if (n === "cpu" || n === "mem") pick("size", "");
@@ -2235,7 +2405,7 @@ function pickRow(m, title, from, best) {
     return label;
   }
   label.dataset.id = m.id;
-  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated"].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), el("span", "", "why"));
+  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", m.ssh ? "SSH offered" : "SSH not offered"].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), el("span", "", "why"));
   const size = el("span", "", "size");
   size.append(el("strong", `${m.cpu} CPU · ${amount(m.mem_mb)}`), el("span", m.gpus ? `${m.gpus} GPU · ${m.arch}` : m.arch, "sub"));
   const distance = el("span", "", "distance");
@@ -2247,7 +2417,7 @@ function pickRow(m, title, from, best) {
 }
 
 const candidates = () => [
-  ...deployable().map(n => ({ ...n, mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
+  ...deployable().map(n => ({ ...n, ssh: offersSSH(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
   ...offers.filter(o => o.partner).map(o => ({ ...o, from: o.company, title: `Machine #${o.id}` }))];
 
 function drawMachineCards() {
@@ -2326,7 +2496,7 @@ $("submitForm").onsubmit = async e => {
   try {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
-    const extra = { keep_logs: f.keeplogs.checked, latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.interruptible.checked, volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
@@ -2339,7 +2509,7 @@ $("submitForm").onsubmit = async e => {
     });
     await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, always: f.always.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, always: f.always.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
       from: cloneFrom, node_id: +f.node.value, name: f.name.value,
-      type: f.type.value, image: f.image.value.trim(), command: ["sh", "-c", f.command.value], input,
+      type: f.type.value, image: f.image.value.trim(), command: ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? "sleep 86400" : f.command.value], input,
       cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: +f.timeout.value,
       arch: nodes[0]?.arch ?? "amd64" }) });
     $("submit").close();
