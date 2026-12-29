@@ -25,6 +25,8 @@ func TestHosted(t *testing.T) {
 			}
 			submitted++
 			_, _ = io.WriteString(w, `{"id":1}`)
+		case "/v1/enroll-tokens":
+			_, _ = io.WriteString(w, `{"token":"abc123"}`)
 		case "/v1/jobs/1":
 			_, _ = io.WriteString(w, `{"state":"succeeded","output_url":"http://169.254.169.254/x"}`)
 		}
@@ -60,13 +62,16 @@ func TestHosted(t *testing.T) {
 	if _, out := send(quiet, "good", "", call("list_jobs", `{"state":"failed"}`)); !strings.Contains(out, "report") || strings.Contains(out, "curl") {
 		t.Error("job list:", out)
 	}
+	if _, out := send(quiet, "good", "", call("add_machine", `{}`)); !strings.Contains(out, "https://example.com/install.sh | sh -s -- https://example.com abc123") {
+		t.Error("add machine:", out)
+	}
 	// The server's own files and addresses users supply stay out of reach.
 	for _, c := range []string{call("submit_job", `{"input_file":"/etc/hosts"}`), call("job_result", `{"job_id":1,"save_to":"/tmp/x"}`), call("job_result", `{"job_id":1}`)} {
 		if _, out := send(open, "good", "", c); !strings.Contains(out, `"isError":true`) {
 			t.Error("allowed:", c, out)
 		}
 	}
-	if _, out := send(quiet, "good", "", list); strings.Contains(out, "submit_job") || strings.Contains(out, "job_result") {
+	if _, out := send(quiet, "good", "", list); strings.Contains(out, "input_text") || strings.Contains(out, "job_result") || !strings.Contains(out, "input_object") {
 		t.Error("signal-only tools:", out)
 	}
 	if _, out := send(quiet, "good", "", call("submit_job", `{"input_text":"x"}`)); !strings.Contains(out, `"isError":true`) || submitted != 0 {

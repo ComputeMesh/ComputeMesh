@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,7 @@ type client struct {
 	// hosted means this runs inside the server: it must not touch the server's
 	// files or fetch addresses that users supply.
 	hosted, signalOnly bool
+	origin             string // the server's public address
 }
 
 func (c *client) call(method, path string, body []byte) ([]byte, error) {
@@ -81,6 +83,7 @@ type params struct {
 	Accept    bool    `json:"accept"`
 	Terms     bool    `json:"user_accepted_terms"`
 	Version   int     `json:"terms_version"`
+	Object    string  `json:"input_object"`
 }
 
 func inline(b []byte) string {
@@ -96,6 +99,9 @@ func (c *client) submit(p params) (string, error) {
 	}
 	if c.hosted && p.InputFile != "" {
 		return "", errors.New("input_file needs the ComputeMesh connector on your computer; here use input_text")
+	}
+	if c.hosted && c.signalOnly && p.InputText != "" {
+		return "", errors.New("job data does not pass through this server: put the file in the assistant/ folder of your storage and give input_object")
 	}
 	input := []byte(p.InputText)
 	if p.InputFile != "" {
@@ -122,6 +128,7 @@ func (c *client) submit(p params) (string, error) {
 	if j.TimeoutS == 0 {
 		j.TimeoutS = 3600
 	}
+	j.InputObject = p.Object
 	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, Input: input})
 	if err != nil {
 		return "", err
@@ -202,7 +209,7 @@ func (c *client) machines() (string, error) {
 // unavailable names the tools that would move job data through a signal-only
 // server, which the hosted connector must not do.
 func (c *client) unavailable(name string) bool {
-	return c.hosted && c.signalOnly && (name == "submit_job" || name == "job_result")
+	return c.hosted && c.signalOnly && name == "job_result"
 }
 
 // jobs lists the newest jobs. Commands are left out: they may hold secrets.
@@ -227,6 +234,36 @@ func (c *client) jobs(p params) (string, error) {
 	return fmt.Sprintf("Newest first, at most %d. Now: %s.\n%s", maxListed, time.Now().UTC().Format(time.RFC3339), out), err
 }
 
+// hostName keeps the server's address safe to put in a shell command.
+var hostName = regexp.MustCompile(`^https?://[A-Za-z0-9.\-\[\]:]+$`)
+
+// addMachine creates a one-time token and returns the commands that use it.
+func (c *client) addMachine() (string, error) {
+	if !hostName.MatchString(c.origin) {
+		return "", errors.New("the server's address is not usable in a command")
+	}
+	out, err := c.call("POST", "/v1/enroll-tokens", nil)
+	if err != nil {
+		return "", err
+	}
+	var made struct {
+		Token  string `json:"token"`
+		Agent  string `json:"agent_url"`
+		CAHash string `json:"ca_hash"`
+	}
+	if err := json.Unmarshal(out, &made); err != nil {
+		return "", err
+	}
+	args := c.origin + " " + made.Token
+	if made.Agent != "" {
+		args += " -server " + made.Agent + " -ca-hash " + made.CAHash
+	}
+	return "Run one of these on the machine to add. The token works once: keep it private, and run it only on a machine of this company.\n\n" +
+		"Mac or Linux:\ncurl -fsSL " + c.origin + "/install.sh | sh -s -- " + args + "\n\n" +
+		"Windows (PowerShell):\n& ([scriptblock]::Create((irm " + c.origin + "/install.ps1))) " + args + "\n\n" +
+		"Kubernetes:\nkubectl apply -f \"" + c.origin + "/import/" + made.Token + ".yaml\"", nil
+}
+
 func (c *client) post(path string, body map[string]any, done string) (string, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -240,7 +277,7 @@ func (c *client) post(path string, body map[string]any, done string) (string, er
 
 func (c *client) run(name string, p params) (string, error) {
 	if c.unavailable(name) {
-		return "", errors.New("this server only coordinates: job data does not pass through it, so deploy jobs and read results in the app")
+		return "", errors.New("this server only coordinates: job data does not pass through it, so read results in your own storage")
 	}
 	if c.hosted && p.SaveTo != "" {
 		return "", errors.New("save_to needs the ComputeMesh connector on your computer")
@@ -250,6 +287,11 @@ func (c *client) run(name string, p params) (string, error) {
 		return c.machines()
 	case "list_jobs":
 		return c.jobs(p)
+	case "list_storage_files":
+		out, err := c.call("GET", "/v1/storage/files?prefix=assistant/", nil)
+		return inline(out), err
+	case "add_machine":
+		return c.addMachine()
 	case "list_job_types":
 		out, err := c.call("GET", "/v1/job-types", nil)
 		return inline(out), err
@@ -363,9 +405,9 @@ func tool(name, description string, required []string, props map[string]any) map
 func allowed(role string, consumer bool, all []any) []any {
 	read := []string{"list_machines", "list_jobs", "list_job_types", "job_status", "job_result", "job_logs"}
 	money := []string{"get_billing", "list_partners"}
-	deploy := []string{"submit_job", "cancel_job"}
+	deploy := []string{"submit_job", "cancel_job", "list_storage_files"}
 	manage := []string{"set_machine_price", "set_machine_sharing"}
-	admin := []string{"request_partnership", "answer_request", "end_partnership", "remove_machine"}
+	admin := []string{"request_partnership", "answer_request", "end_partnership", "remove_machine", "add_machine"}
 	var names []string
 	switch role {
 	case "viewer":
@@ -408,6 +450,9 @@ func (c *client) tools() []any {
 		props := m["inputSchema"].(map[string]any)["properties"].(map[string]any)
 		delete(props, "input_file")
 		delete(props, "save_to")
+		if c.signalOnly {
+			delete(props, "input_text")
+		}
 		return c.unavailable(m["name"].(string))
 	})
 }
@@ -424,6 +469,7 @@ func tools() []any {
 				"image":      str("container image pinned by digest, name@sha256:..."),
 				"command":    str("shell command"),
 				"input_text": str("input contents"), "input_file": str("or a local file to upload"),
+				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),
 				"max_price_per_hour": map[string]any{"type": "number", "description": "highest price in euros per hour; default: any"},
 				"allow_standard":     map[string]any{"type": "boolean", "description": "also allow gVisor machines, which isolate less than a VM. Ask the user first."},
@@ -432,6 +478,8 @@ func tools() []any {
 		tool("list_jobs", "List your jobs with state, machine, time and run seconds. Use it to find job numbers.", []string{},
 			map[string]any{"state": str("only pending, running, succeeded, failed or cancelled"), "search": str("part of a job's number, name, command or machine")}),
 		tool("list_job_types", "List the ready-made job types that can be deployed.", []string{}, map[string]any{}),
+		tool("list_storage_files", "List the files in the assistant/ folder of the user's own storage, the only ones a job from here can read.", []string{}, map[string]any{}),
+		tool("add_machine", "Get the command that connects a new machine to the company. It contains a one-time secret. Run it only when the user asks, on the machine they name.", []string{}, map[string]any{}),
 		tool("job_status", "Get a job's state. Jobs take at least half a minute.", []string{"job_id"}, id),
 		tool("job_result", "Get a succeeded job's output.", []string{"job_id"},
 			map[string]any{"job_id": num("job number"), "save_to": str("new local file for the result")}),
@@ -498,7 +546,7 @@ func (c *client) handle(line []byte) map[string]any {
 
 // Stdio serves one assistant on this computer until in is closed.
 func Stdio(server, key string, in io.Reader, w io.Writer) error {
-	c := &client{server: server, key: key, web: &http.Client{Timeout: 2 * time.Minute}}
+	c := &client{origin: server, server: server, key: key, web: &http.Client{Timeout: 2 * time.Minute}}
 	lines := bufio.NewScanner(in)
 	lines.Buffer(make([]byte, 64<<10), 16<<20)
 	out := json.NewEncoder(w)

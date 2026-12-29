@@ -469,7 +469,7 @@ jobs:
                   <label class="choice"><input type="radio" name="role" value="viewer"><strong>Viewer</strong><span>Look only: jobs, machines, spending, partners</span></label>
                   <label class="choice"><input type="radio" name="role" value="jobs" checked><strong>Jobs</strong><span>Deploy and cancel jobs, read results</span></label>
                   <label class="choice"><input type="radio" name="role" value="manager"><strong>Manager</strong><span>Both, plus machine price and sharing</span></label>
-                  <label class="choice"><input type="radio" name="role" value="admin"><strong>Admin</strong><span>Also partnerships and removing machines</span></label>
+                  <label class="choice"><input type="radio" name="role" value="admin"><strong>Admin</strong><span>Also partnerships and adding or removing machines</span></label>
                 </div></fieldset>
               </form>
               <p class="error" id="keyError" role="alert"></p>
@@ -494,7 +494,7 @@ jobs:
             <ul class="cannot" id="roleCannot"></ul>
           </div>
           <div class="card"><h2>Before you connect</h2>
-            <p class="muted" id="aiSignal" hidden>This server only coordinates, so assistants cannot deploy jobs or read results here. Do that in the app.</p>
+            <p class="muted" id="aiSignal" hidden>This server only coordinates. To deploy a job from an assistant, put its file in the <b>assistant/</b> folder of your storage. The result is written to <b>computemesh-results/</b> there; the assistant cannot read it.</p>
             <p class="muted">Jobs deployed with a key are charged to your account. Anyone who has the key can use it, so keep it private.</p>
             <p class="muted">With the downloaded connector the assistant can upload files from your computer. Review each request before you allow it.</p>
           </div>

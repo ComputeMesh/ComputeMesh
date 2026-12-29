@@ -1578,12 +1578,12 @@ $("ciCopy").onclick = () => run(async () => navigator.clipboard.writeText($("ciW
 // ---- AI assistants ----
 const KEY_ROLES = {
   viewer: { name: "Viewer", can: ["See jobs, logs and results", "See machines and prices", "See spending, earnings and partners"], cannot: ["Deploy or cancel jobs", "Change machines"] },
-  jobs: { name: "Jobs", can: ["List machines and prices", "Deploy and cancel jobs", "Read logs and results"], cannot: ["See billing or partners", "Change machines"] },
+  jobs: { name: "Jobs", can: ["List machines and prices", "Deploy and cancel jobs, using files in the assistant/ folder of your storage", "Read logs and results"], cannot: ["See billing or partners", "Change machines"] },
   manager: { name: "Manager", can: ["Everything a Viewer and Jobs can", "Change your machines' prices", "Make a machine owner-only or shared"], cannot: [] },
-  admin: { name: "Admin", can: ["Everything a Manager can", "Request, accept, decline and end partnerships", "Remove your machines"], cannot: [] },
+  admin: { name: "Admin", can: ["Everything a Manager can", "Request, accept, decline and end partnerships", "Add and remove your machines"], cannot: [] },
 };
-const NEVER = ["Add machines", "Manage keys or team members"];
-const NOT_ADMIN = ["Accept or end partnerships", "Remove machines"];
+const NEVER = ["Manage keys or team members"];
+const NOT_ADMIN = ["Accept or end partnerships", "Add or remove machines"];
 
 function drawRoles() {
   const form = $("keyCreate"), options = [...form.querySelectorAll("[name=role]")];
@@ -1656,7 +1656,7 @@ function drawSetup() {
   // Suggest only what this server and the chosen key's role can answer.
   const role = $("keyCreate").elements.role.value;
   set("ex2", role !== "jobs" ? "What have we spent this month, and on which jobs?"
-    : me.signal_only ? "Which of my jobs are running or failed?" : "Run a job that counts the words in this text, and show me the result.");
+    : me.signal_only ? "Show the files in my assistant folder and run text embeddings on one of them." : "Run a job that counts the words in this text, and show me the result.");
   set("ex3", me.signal_only ? "What kinds of jobs can I run on ComputeMesh?" : "Show the logs of my last job and explain why it failed.");
 }
 

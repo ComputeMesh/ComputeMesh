@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -63,7 +64,11 @@ func HTTP(api http.Handler, signalOnly bool) http.Handler {
 			http.Error(w, "send your access key as: Authorization: Bearer <key>", http.StatusUnauthorized)
 			return
 		}
-		c := &client{server: "http://mesh.internal", key: key, hosted: true, signalOnly: signalOnly,
+		origin := "https://" + r.Host
+		if h, _, err := net.SplitHostPort(r.Host); err == nil && (h == "127.0.0.1" || h == "localhost") {
+			origin = "http://" + r.Host
+		}
+		c := &client{origin: origin, server: "http://mesh.internal", key: key, hosted: true, signalOnly: signalOnly,
 			web: &http.Client{Transport: direct{api, r}, CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			}}}

@@ -679,13 +679,23 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.InputObject, j.OutputObject = strings.TrimSpace(req.InputObject), strings.TrimSpace(req.OutputObject)
 	j.ModelObject, j.ModelID = strings.TrimSpace(req.ModelObject), ""
 	j.Endpoint = req.Endpoint
+	if u.KeyRole != "" {
+		if !inFolder(j.InputObject, keyInputs) || !inFolder(j.OutputObject, keyResults) || j.ModelObject != "" {
+			http.Error(w, "an access key can only read files in "+keyInputs+" of your storage, and write results to "+keyResults, http.StatusForbidden)
+			return
+		}
+		// A signal-only server keeps no results, so they go to the storage.
+		if s.SignalOnly && j.OutputObject == "" && outURL == "" {
+			j.OutputObject = keyResults + Token()[:12] + "/result"
+		}
+	}
 	if j.Endpoint < 0 || j.Endpoint > 65535 || (j.Endpoint > 0 && ((req.Type != "" && app == 0) || req.Split > 1 || req.Verify || network || j.Cluster)) {
 		http.Error(w, "an endpoint runs your own image, and cannot be split, checked or given network access", http.StatusBadRequest)
 		return
 	}
 	stored := j.InputObject != "" || j.OutputObject != "" || j.ModelObject != ""
-	if stored && (req.Split > 1 || req.Verify || u.KeyRole != "" || inURL != "" || outURL != "" || len(req.Input) > 0 || j.Cluster || len(j.InputObject) > 900 || len(j.OutputObject) > 900) {
-		http.Error(w, "choose a file from your storage, or upload one, not both; access keys cannot use storage", http.StatusBadRequest)
+	if stored && (req.Split > 1 || req.Verify || inURL != "" || outURL != "" || len(req.Input) > 0 || j.Cluster || len(j.InputObject) > 900 || len(j.OutputObject) > 900) {
+		http.Error(w, "choose a file from your storage, or upload one, not both", http.StatusBadRequest)
 		return
 	}
 	if stored {

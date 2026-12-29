@@ -23,6 +23,12 @@ ChatGPT and Claude's web connectors are not supported yet.
 
 Through `/mcp` the assistant cannot read files on your computer: job input is given as text. The downloaded program can also upload a file and save a result.
 
-In [signal-only mode](./operations#signal-only), as on computemesh.io, assistants cannot submit jobs, and through `/mcp` they cannot read results either.
+In [signal-only mode](./operations#signal-only), as on computemesh.io, job data does not pass through the server. An assistant can still deploy a job:
+
+1. Connect your storage on the **Storage** page.
+2. Put the input file in its `assistant/` folder.
+3. Ask the assistant to run a job on it.
+
+The result is written to `computemesh-results/` in your storage. Through `/mcp` the assistant cannot read it.
 
 Each access key has a role, so you decide what an assistant may do. See [Roles and access](./roles).

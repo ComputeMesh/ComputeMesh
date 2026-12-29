@@ -128,7 +128,11 @@ func (s *Server) storageFiles(w http.ResponseWriter, r *http.Request, u store.Us
 		fail(w, err)
 		return
 	}
-	files, err := b.List(r.Context(), s.storageClient(b), r.URL.Query().Get("prefix"))
+	prefix := r.URL.Query().Get("prefix")
+	if u.KeyRole != "" && !strings.HasPrefix(prefix, keyInputs) {
+		prefix = keyInputs
+	}
+	files, err := b.List(r.Context(), s.storageClient(b), prefix)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
