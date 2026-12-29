@@ -11,6 +11,8 @@ docs.{$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	header X-Content-Type-Options "nosniff"
 	header X-Frame-Options "DENY"
+	# The documentation's own pages hold small inline scripts and styles.
+	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 	header Referrer-Policy "no-referrer"
 	root * /srv/docs
 	try_files {path} {path}.html {path}/index.html
@@ -18,11 +20,14 @@ docs.{$DOMAIN} {
 }
 
 auth.{$DOMAIN} {
-	# The sign-in service's administration is for the server and named addresses.
-	@admin {
-		path /admin* /realms/master*
-		not remote_ip private_ranges {$ADMIN_IPS}
+	header Strict-Transport-Security "max-age=31536000"
+	# The public reaches the sign-in pages and nothing else. The rest is for this
+	# server itself and named addresses. Private addresses are not trusted: behind
+	# some container networks every visitor seems to have one.
+	@private {
+		not path /realms/computemesh/* /resources/*
+		not remote_ip 127.0.0.1 ::1 {$ADMIN_IPS}
 	}
-	respond @admin 403
+	respond @private 403
 	reverse_proxy keycloak:8080
 }

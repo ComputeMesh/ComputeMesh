@@ -20,16 +20,18 @@ type AccessKey struct {
 	By      string     `json:"created_by"`
 	Created time.Time  `json:"created_at"`
 	Used    *time.Time `json:"used_at"`
-	Role    string     `json:"role"` // "viewer", "jobs" or "manager"
+	Role    string     `json:"role"`       // "viewer", "jobs", "manager" or "admin"
+	Expires *time.Time `json:"expires_at"` // nil: until revoked
 }
 
-func (s *Store) CreateAccessKey(ctx context.Context, u User, name, role, hash string) error {
+// CreateAccessKey stores a key that works for this many days; 0 is until revoked.
+func (s *Store) CreateAccessKey(ctx context.Context, u User, name, role, hash string, days int) error {
 	if role == "manager" && (!manages(u) || !u.Provider) || role == "admin" && !(u.Company && u.CompanyAdmin) {
 		return ErrNotFound
 	}
-	tag, err := s.DB.Exec(ctx, `INSERT INTO access_keys (account_id, name, created_by, key_hash, role, consumer, provider)
-		SELECT $1,$2,$3,$4,$6,$7,$8 WHERE (SELECT count(*) FROM access_keys WHERE account_id IS NOT DISTINCT FROM $1) < $5`,
-		u.ID, name, u.Name, hash, MaxKeys, role, u.Consumer, u.Provider)
+	tag, err := s.DB.Exec(ctx, `INSERT INTO access_keys (account_id, name, created_by, key_hash, role, consumer, provider, expires_at)
+		SELECT $1,$2,$3,$4,$6,$7,$8, now() + NULLIF($9::int, 0) * interval '1 day' WHERE (SELECT count(*) FROM access_keys WHERE account_id IS NOT DISTINCT FROM $1) < $5`,
+		u.ID, name, u.Name, hash, MaxKeys, role, u.Consumer, u.Provider, days)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrTooManyKeys
 	}
@@ -37,7 +39,7 @@ func (s *Store) CreateAccessKey(ctx context.Context, u User, name, role, hash st
 }
 
 func (s *Store) AccessKeys(ctx context.Context, u User) ([]AccessKey, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, name, created_by, created_at, used_at, role FROM access_keys
+	rows, err := s.DB.Query(ctx, `SELECT id, name, created_by, created_at, used_at, role, expires_at FROM access_keys
 		WHERE account_id IS NOT DISTINCT FROM $1 ORDER BY id`, u.ID)
 	if err != nil {
 		return nil, err
@@ -54,7 +56,7 @@ func (s *Store) RevokeAccessKey(ctx context.Context, u User, id int64) error {
 // UserByAccessKey finds the account a key belongs to, and notes the use.
 func (s *Store) UserByAccessKey(ctx context.Context, hash string) (User, error) {
 	var u User
-	err := s.DB.QueryRow(ctx, `WITH k AS (UPDATE access_keys SET used_at=now() WHERE key_hash=$1
+	err := s.DB.QueryRow(ctx, `WITH k AS (UPDATE access_keys SET used_at=now() WHERE key_hash=$1 AND (expires_at IS NULL OR expires_at > now())
 			RETURNING account_id, role, consumer, provider)
 		SELECT k.account_id, COALESCE(a.name, 'Operator'), k.role, k.consumer, k.provider,
 			COALESCE(a.external_id LIKE 'company:%', false)

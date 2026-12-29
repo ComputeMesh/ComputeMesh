@@ -180,6 +180,15 @@ func (s *Server) Notify(ctx context.Context) error {
 	return err
 }
 
+// Forget deletes what is older than the given number of days.
+func (s *Server) Forget(ctx context.Context, days int) error {
+	files, err := s.Sched.Forget(ctx, days)
+	for _, f := range files {
+		err = errors.Join(err, s.Blobs.Delete(f))
+	}
+	return err
+}
+
 // metrics is for the operator's monitoring, in the Prometheus text format.
 func (s *Server) metrics(w http.ResponseWriter, r *http.Request, u store.User) {
 	if !u.Admin() {

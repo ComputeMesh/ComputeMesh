@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/"]
+    schedule: {interval: weekly}
+    groups: {all: {patterns: ["*"]}}
+  - package-ecosystem: github-actions
+    directories: ["/"]
+    schedule: {interval: weekly}
+    groups: {all: {patterns: ["*"]}}
+  - package-ecosystem: npm
+    directories: ["/docs-site"]
+    schedule: {interval: weekly}
+    groups: {all: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directories: ["/deploy/hosted", "/tools", "/tools/notebook", "/tools/gpu"]
+    schedule: {interval: weekly}
+    groups: {all: {patterns: ["*"]}}
+  - package-ecosystem: docker-compose
+    directories: ["/deploy/hosted"]
+    schedule: {interval: weekly}
+    groups: {all: {patterns: ["*"]}}

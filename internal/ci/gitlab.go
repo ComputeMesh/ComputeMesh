@@ -77,7 +77,7 @@ func (g *GitLab) call(ctx context.Context, method, path string, in, out any) err
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(res.Body, maxReply)).Decode(out)
 }
 
 func (g *GitLab) project() string { return "/projects/" + url.PathEscape(g.Project) }

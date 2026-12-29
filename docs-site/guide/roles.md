@@ -15,6 +15,8 @@ A **company admin** accepts partners, manages machines and publishes the company
 
 A Jobs or Manager key reads only the `assistant/` folder of your storage and writes results only to `computemesh-results/`.
 
+**Keys end.** When you create one, choose 30 days, 90 days, a year, or until revoked. The list shows when each key ends.
+
 **Treat an Admin key like your own sign-in.** It can invite company admins and create more keys, and revoking it does not undo that. After a leak, also check the Team page and the key list. An agreement accepted with a key is recorded as accepted by an access key.
 
 ## Joining

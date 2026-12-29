@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,9 +37,12 @@ type pod struct {
 
 const (
 	maxSessions = 4
-	maxPeers    = 16 // connections at once, signed in or not
-	maxPerPeer  = 6  // of them from one address
-	maxFailures = 10 // then an address is ignored until the pod ends
+	maxPeers    = 16 // signed-in connections at once
+	maxWaiting  = 16 // connections still signing in; a new one replaces the oldest
+	maxPerPeer  = 6  // of either from one address
+	signInTime  = 10 * time.Second
+	maxKnown    = 10_000 // addresses remembered
+	maxFailures = 10     // then an address is ignored until the pod ends
 )
 
 func newPod(box sheller, name, key string, host ssh.Signer) (*pod, error) {
@@ -71,11 +75,18 @@ func hostKey(path string) (ssh.Signer, error) {
 	return ssh.ParsePrivateKey(data)
 }
 
-// listen serves connections until ctx ends, which also closes the port.
+// listen serves connections until ctx ends, which also closes the port. Those
+// not signed in are counted apart, so strangers cannot keep the owner out.
 func (p *pod) listen(ctx context.Context, l net.Listener) {
 	defer context.AfterFunc(ctx, func() { l.Close() })()
 	var mu sync.Mutex
-	open, failed, total := map[string]int{}, map[string]int{}, 0
+	open, failed, signed := map[string]int{}, map[string]int{}, 0
+	var waiting []net.Conn // oldest first
+	leave := func(c net.Conn) {
+		if i := slices.Index(waiting, c); i >= 0 {
+			waiting = slices.Delete(waiting, i, i+1)
+		}
+	}
 	for {
 		c, err := l.Accept()
 		if err != nil {
@@ -87,24 +98,43 @@ func (p *pod) listen(ctx context.Context, l net.Listener) {
 		}
 		peer, _, _ := net.SplitHostPort(c.RemoteAddr().String())
 		mu.Lock()
-		refused := total >= maxPeers || open[peer] >= maxPerPeer || failed[peer] >= maxFailures
-		if !refused {
-			open[peer]++
-			total++
-		}
-		mu.Unlock()
-		if refused {
+		if open[peer] >= maxPerPeer || failed[peer] >= maxFailures {
+			mu.Unlock()
 			c.Close()
 			continue
 		}
+		open[peer]++
+		if len(waiting) >= maxWaiting {
+			waiting[0].Close()
+			waiting = waiting[1:]
+		}
+		waiting = append(waiting, c)
+		mu.Unlock()
 		go func() {
 			defer c.Close()
 			defer context.AfterFunc(ctx, func() { c.Close() })()
-			signedIn, err := p.serve(ctx, c)
+			admitted := false
+			signedIn, err := p.serve(ctx, c, func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				leave(c)
+				if admitted = signed < maxPeers; admitted {
+					signed++
+				}
+				return admitted
+			})
 			mu.Lock()
-			open[peer]--
-			total--
+			leave(c)
+			if open[peer]--; open[peer] == 0 {
+				delete(open, peer)
+			}
+			if admitted {
+				signed--
+			}
 			if !signedIn {
+				if len(failed) >= maxKnown { // bounded, even under a flood
+					clear(failed)
+				}
 				failed[peer]++
 			}
 			mu.Unlock()
@@ -116,7 +146,8 @@ func (p *pod) listen(ctx context.Context, l net.Listener) {
 }
 
 // serve speaks SSH on one connection. Only sessions are allowed: no forwarding.
-func (p *pod) serve(ctx context.Context, c net.Conn) (signedIn bool, err error) {
+// admit is asked once the owner has signed in.
+func (p *pod) serve(ctx context.Context, c net.Conn, admit func() bool) (signedIn bool, err error) {
 	config := &ssh.ServerConfig{MaxAuthTries: 3, PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 		if !bytes.Equal(key.Marshal(), p.owner.Marshal()) {
 			return nil, errors.New("not the job's key")
@@ -125,13 +156,16 @@ func (p *pod) serve(ctx context.Context, c net.Conn) (signedIn bool, err error) 
 	}}
 	config.AddHostKey(p.host)
 	// A peer that never signs in is dropped.
-	late := time.AfterFunc(30*time.Second, func() { c.Close() })
+	late := time.AfterFunc(signInTime, func() { c.Close() })
 	server, channels, requests, err := ssh.NewServerConn(c, config)
 	late.Stop()
 	if err != nil {
 		return false, err
 	}
 	defer server.Close()
+	if !admit() {
+		return true, errors.New("too many connections")
+	}
 	go ssh.DiscardRequests(requests)
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()

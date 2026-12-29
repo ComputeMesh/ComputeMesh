@@ -11,6 +11,6 @@ stamp=$(date +%Y%m%d-%H%M%S)
 for db in computemesh keycloak; do
   docker compose exec -T db pg_dump -U postgres -Fc "$db" > "$out/$db-$stamp.dump"
 done
-docker compose exec -T api tar -C / -cz app/data root/.computemesh > "$out/files-$stamp.tar.gz"
+docker compose exec -T api tar -C / -cz app/data home/mesh/.computemesh > "$out/files-$stamp.tar.gz"
 cp .env "$out/env-$stamp"
 echo "Saved to $out"

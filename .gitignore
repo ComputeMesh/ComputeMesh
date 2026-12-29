@@ -8,3 +8,4 @@ docs-site/.vitepress/cache/
 *.key
 *.pem
 deploy/hosted/gaiax/
+backup.crt

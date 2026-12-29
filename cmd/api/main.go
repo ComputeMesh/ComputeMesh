@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -74,6 +75,17 @@ func main() {
 	srv.SignalOnly = os.Getenv("MESH_SIGNAL_ONLY") == "1"
 	srv.MaxJobs, _ = strconv.Atoi(os.Getenv("MESH_MAX_JOBS"))
 	srv.ClientIPHeader = os.Getenv("MESH_CLIENT_IP_HEADER")
+	for _, v := range strings.FieldsFunc(os.Getenv("MESH_ADMIN_IPS"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			var ip netip.Addr
+			if ip, err = netip.ParseAddr(v); err != nil {
+				log.Fatal("MESH_ADMIN_IPS holds a bad address: ", v)
+			}
+			p = netip.PrefixFrom(ip, ip.BitLen())
+		}
+		srv.AdminIPs = append(srv.AdminIPs, p)
+	}
 	if address := os.Getenv("MESH_SMTP_URL"); address != "" {
 		sender, err := mail.New(address, os.Getenv("MESH_SMTP_FROM"))
 		if err != nil {
@@ -97,6 +109,20 @@ func main() {
 		}
 	}()
 	go srv.RunCI(ctx)
+	if v := os.Getenv("MESH_RETENTION_DAYS"); v != "" && v != "0" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > 36500 {
+			log.Fatal("MESH_RETENTION_DAYS is a number of days, or 0 to keep everything")
+		}
+		go func() {
+			for {
+				if err := srv.Forget(ctx, days); err != nil {
+					log.Print("deleting old data: ", err)
+				}
+				time.Sleep(time.Hour)
+			}
+		}()
+	}
 	go func() {
 		for range time.Tick(10 * time.Second) {
 			if err := srv.Sched.Expire(ctx); err != nil {
@@ -109,7 +135,7 @@ func main() {
 	}
 	fmt.Println("listening on 127.0.0.1:" + port())
 	// The web app and API stay on localhost; put them behind a TLS proxy.
-	server := &http.Server{Addr: "127.0.0.1:" + port(), Handler: withMCP(srv), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: "127.0.0.1:" + port(), Handler: withMCP(srv), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	log.Fatal(server.ListenAndServe())
 }
 
@@ -149,7 +175,7 @@ func serveApps(srv *api.Server) error {
 		}
 		srv.AppsDomain, srv.AppsScheme = "localhost:"+p, "http"
 	}
-	server := &http.Server{Handler: srv.Apps(), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: srv.Apps(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() { log.Fatal(server.Serve(l)) }()
 	return nil
 }
@@ -183,7 +209,7 @@ func serveAgents(srv *api.Server, addr, hosts string) error {
 		return err
 	}
 	srv.AgentURL = "https://" + net.JoinHostPort(names[0], p)
-	server := &http.Server{Handler: srv.AgentHandler(), TLSConfig: conf, ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: srv.AgentHandler(), TLSConfig: conf, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	fmt.Println("agents connect to " + srv.AgentURL)
 	go func() { log.Fatal(server.ServeTLS(l, "", "")) }()
 	return nil

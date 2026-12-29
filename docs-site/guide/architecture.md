@@ -24,14 +24,16 @@ ComputeMesh has one **control plane** that customers and machines both connect t
 
 | Principle | How |
 |---|---|
-| Nothing connects into a provider | The agent opens every connection |
+| Nothing connects into a provider | The agent opens every connection. Only [SSH](./providers#offer-ssh), if the owner offers it, comes in |
 | Nothing is shared between jobs | A fresh environment, deleted afterwards |
 | No access unless needed | Normal jobs have no network |
-| Failure is expected | A lost machine's job returns to the queue |
+| Failure is expected | A lost machine's job returns to the queue; a job whose own program fails does not |
 
 ## How a machine connects
 
 The agent always starts the connection. The server never connects to a machine, so **no inbound port, public address or VPN to the machine is needed**. The machine only has to reach the server.
+
+The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) opens one port, and customers connect to their own pods through it.
 
 - A one-time token enrolls the machine, which then gets its own credential, and a certificate when the encrypted port is on.
 - The agent checks in every 10 seconds and asks for work.
@@ -44,7 +46,7 @@ The agent always starts the connection. The server never connects to a machine, 
 
 The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](/guide/operations#signal-only) they do not: job data goes between your storage and the machine, and logs are not stored. Names, sizes, prices and storage keys still pass through ComputeMesh.
 
-A job is held by a **lease** that the agent keeps renewing. If a machine disappears, the lease expires and the job goes back to the queue. After repeated failures the job is marked failed.
+A job is held by a **lease** that the agent keeps renewing. If a machine disappears, the lease expires and the job goes back to the queue. After three attempts the job is marked failed. A job whose own program fails is marked failed at once.
 
 ## Placement
 
@@ -54,7 +56,7 @@ A job is given only to a machine that meets all of its rules: permission to use 
 
 ## Live sessions
 
-A notebook is interactive, so its traffic is relayed by the server. The machine still accepts no inbound connections.
+A notebook is interactive, so its traffic is relayed by the server. The machine accepts no inbound connection for it.
 
 ![The browser reaches the server, which checks the session and relays it over a connection opened by the agent to a notebook that has no network.](/arch-session.svg)
 

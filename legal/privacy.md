@@ -36,7 +36,7 @@ The application uses the browser's session storage to keep you signed in; it is 
 
 ## How long we keep it
 
-- **Job inputs, results and logs: at present until [we delete them; there is no automatic deletion yet].** [Decide a period and build it before publishing.]
+- **Job inputs, results and logs: [number] days after the job ends.** [Set `MESH_RETENTION_DAYS` on the server to the same number; 0 means they are never deleted.]
 - Sign-in records: 30 days.
 - Backups: 30 days.
 - Account and billing records: while the account exists, then [period required by law].

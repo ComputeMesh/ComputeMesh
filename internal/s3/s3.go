@@ -10,6 +10,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -96,6 +97,10 @@ func (b Bucket) Link(method, key string, ttl time.Duration) string {
 	return b.sign(method, key, nil, ttl, time.Now())
 }
 
+// maxList is far more than a list of 1000 files needs. The address is the
+// customer's, so its answer must not be able to fill the server's memory.
+const maxList = 16 << 20
+
 // List returns up to 1000 objects whose key starts with prefix.
 func (b Bucket) List(ctx context.Context, client *http.Client, prefix string) ([]Object, error) {
 	link := b.sign("GET", "", map[string]string{"list-type": "2", "prefix": prefix}, time.Minute, time.Now())
@@ -117,7 +122,7 @@ func (b Bucket) List(ctx context.Context, client *http.Client, prefix string) ([
 		Code     string   `xml:"Code"`
 		Contents []Object `xml:"Contents"`
 	}
-	decodeErr := xml.NewDecoder(res.Body).Decode(&out)
+	decodeErr := xml.NewDecoder(io.LimitReader(res.Body, maxList)).Decode(&out)
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("the storage refused: %s %s", res.Status, out.Code)
 	}

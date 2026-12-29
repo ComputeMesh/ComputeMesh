@@ -349,7 +349,7 @@ func TestEndToEnd(t *testing.T) {
 		acme, err := st.SSOAccount(ctx, "company:keys-co", "keys-co")
 		must(t, err)
 		boss := store.User{ID: &acme, Name: "boss", Company: true, CompanyAdmin: true, Consumer: true, Provider: true}
-		must(t, st.CreateAccessKey(ctx, boss, "x", "admin", api.Hash("cm_admin")))
+		must(t, st.CreateAccessKey(ctx, boss, "x", "admin", api.Hash("cm_admin"), 0))
 		for _, c := range []struct {
 			method, path string
 			want         int
@@ -365,7 +365,7 @@ func TestEndToEnd(t *testing.T) {
 		if got, _ := call("POST", "/v1/keys", "k", `{"name":"x","role":"admin"}`); got != http.StatusForbidden {
 			t.Fatal("the operator made an admin key: ", got)
 		}
-		must(t, st.CreateAccessKey(ctx, boss, "j", "jobs", api.Hash("cm_jobs")))
+		must(t, st.CreateAccessKey(ctx, boss, "j", "jobs", api.Hash("cm_jobs"), 0))
 		// A key reaches only its own folders of the account's storage.
 		job := `"image":"a@sha256:` + strings.Repeat("a", 64) + `","command":["x"],"cpu":1,"mem_mb":64,"disk_mb":1,"timeout_s":30,"arch":"amd64"`
 		for _, objects := range []string{
@@ -383,11 +383,11 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal("assistant folder: ", got, body)
 		}
 		boss.CompanyAdmin = false
-		if err := st.CreateAccessKey(ctx, boss, "x", "admin", "h2"); !errors.Is(err, store.ErrNotFound) {
+		if err := st.CreateAccessKey(ctx, boss, "x", "admin", "h2", 0); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("a member made an admin key: %v", err)
 		}
 		member := store.User{ID: new(int64), Company: true, Provider: true}
-		if err := st.CreateAccessKey(ctx, member, "x", "manager", "h"); !errors.Is(err, store.ErrNotFound) {
+		if err := st.CreateAccessKey(ctx, member, "x", "manager", "h", 0); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("a member made a manager key: %v", err)
 		}
 	})
@@ -886,6 +886,24 @@ func TestBilling(t *testing.T) {
 	if after.Balance != b.Balance {
 		t.Fatalf("failed attempt was charged: %d", b.Balance-after.Balance)
 	}
+
+	// One whose program ran and then failed is paid for, once: it is not tried again.
+	l, err = sched.Claim(ctx, node)
+	must(t, err)
+	_, err = st.DB.Exec(ctx, `UPDATE leases SET started_at = now() - interval '8 seconds' WHERE id=$1`, l.ID)
+	must(t, err)
+	must(t, sched.Complete(ctx, l.ID, node, scheduler.Result{Ran: true, Seconds: 8}, "out"))
+	paid, err = st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
+	must(t, err)
+	if after.Balance-paid.Balance != 60_000 { // the shortest time billed is a minute
+		t.Fatalf("a failed run cost %d", after.Balance-paid.Balance)
+	}
+	failedJob, err := st.Job(ctx, l.Job.ID)
+	must(t, err)
+	if failedJob.State != "failed" || failedJob.OutputKey != "" {
+		t.Fatalf("after its program failed: %+v", failedJob)
+	}
+	forget(t, st, &buyer, l.Job.ID)
 }
 
 func TestMarketplace(t *testing.T) {
@@ -1128,5 +1146,63 @@ func TestTerms(t *testing.T) {
 		if read, err = st.Job(ctx, id); err != nil || read.Env[0] != store.Erased || read.InputURL != store.Erased {
 			t.Fatalf("after it ended: %v %v %q", err, read.Env, read.InputURL)
 		}
+	}
+}
+
+// Old jobs lose their details, but not their charges. Access keys end.
+func forget(t *testing.T, st *store.Store, account *int64, job int64) {
+	ctx := context.Background()
+	u := store.User{ID: account, Name: "a", Consumer: true}
+	money := func() int64 {
+		b, err := st.Billing(ctx, store.User{ID: account}, 10, 0)
+		must(t, err)
+		return b.Balance
+	}
+	before := money()
+	_, err := st.DB.Exec(ctx, `UPDATE jobs SET name='secret plan', logs='secret', output_key='out-old', input_key='in-old' WHERE id=$1`, job)
+	must(t, err)
+	must(t, st.Audit(ctx, account, "a", "recent"))
+	files, err := st.Forget(ctx, 30)
+	must(t, err)
+	if j, _ := st.Job(ctx, job); len(files) != 0 || j.Name != "secret plan" {
+		t.Fatal("a recent job was forgotten: ", files)
+	}
+	_, err = st.DB.Exec(ctx, `UPDATE jobs SET created_at = now() - interval '40 days' WHERE id=$1`, job)
+	must(t, err)
+	if files, err = st.Forget(ctx, 30); err != nil || len(files) != 0 {
+		t.Fatal("it ended today: ", files, err)
+	}
+	_, err = st.DB.Exec(ctx, `UPDATE leases SET ended_at = now() - interval '39 days' WHERE job_id=$1`, job)
+	must(t, err)
+	// Another job still needs the same input.
+	_, err = st.DB.Exec(ctx, `UPDATE jobs SET input_key='in-old' WHERE id=(SELECT max(id) FROM jobs WHERE id<>$1)`, job)
+	must(t, err)
+	files, err = st.Forget(ctx, 30)
+	must(t, err)
+	j, err := st.Job(ctx, job)
+	must(t, err)
+	if len(files) != 1 || files[0] != "out-old" || j.Name != "" || j.Logs != "" || j.State != "failed" {
+		t.Fatalf("not forgotten: %v %+v", files, j)
+	}
+	// A job without any input names no file.
+	_, err = st.DB.Exec(ctx, `UPDATE jobs SET forgotten=false, input_key='' WHERE id=$1`, job)
+	must(t, err)
+	if files, err = st.Forget(ctx, 30); err != nil || len(files) != 0 {
+		t.Fatalf("a file without a name: %q %v", files, err)
+	}
+	if list, err := st.Activity(ctx, account); err != nil || len(list) == 0 {
+		t.Fatal("recent activity was deleted: ", err)
+	}
+	if money() != before {
+		t.Fatal("forgetting a job changed the balance")
+	}
+
+	must(t, st.CreateAccessKey(ctx, u, "short", "viewer", "short-hash", 1))
+	_, err = st.UserByAccessKey(ctx, "short-hash")
+	must(t, err)
+	_, err = st.DB.Exec(ctx, `UPDATE access_keys SET expires_at = now() - interval '1 second' WHERE key_hash='short-hash'`)
+	must(t, err)
+	if _, err := st.UserByAccessKey(ctx, "short-hash"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("an ended key works: ", err)
 	}
 }

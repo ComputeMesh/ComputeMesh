@@ -190,7 +190,11 @@ func (v VM) Run(ctx context.Context, s Spec) (string, error) {
 	runErr := cmd.Run()
 	logs := strings.ToValidUTF8(strings.ReplaceAll(string(out.b), "\x00", ""), "?")
 	if runErr != nil {
-		return logs, runErr
+		if ctx.Err() != nil {
+			return logs, Failed{runErr}
+		}
+		// 125 is the container tool's own trouble, 255 the connection to the VM.
+		return logs, blame(runErr, 125, 255)
 	}
 
 	f, err := os.Create(filepath.Join(s.OutDir, "result"))
@@ -207,7 +211,7 @@ func (v VM) Run(ctx context.Context, s Spec) (string, error) {
 		// No result is fine; anything other than a regular file is refused.
 		"f="+guestDir+"/out/result; if test -e $f || test -L $f; then test -f $f && ! test -L $f && cat $f; fi")
 	if err != nil {
-		return logs, fmt.Errorf("/out/result is not usable: %w", err)
+		return logs, Failed{fmt.Errorf("/out/result is not usable: %w", err)}
 	}
 	return logs, f.Close()
 }

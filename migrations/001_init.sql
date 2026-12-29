@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS access_keys (
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'jobs';
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS consumer boolean NOT NULL DEFAULT true;
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS provider boolean NOT NULL DEFAULT false;
+ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS expires_at timestamptz; -- NULL: until revoked
 -- Variables given to a job are erased once it is over.
 CREATE OR REPLACE FUNCTION forget_job_keys() RETURNS trigger LANGUAGE plpgsql AS
 $$ BEGIN
@@ -491,3 +492,6 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER machine_ending AFTER UPDATE OF reclaim_at ON nodes FOR EACH ROW
   WHEN (OLD.reclaim_at IS NULL AND NEW.reclaim_at IS NOT NULL) EXECUTE FUNCTION machine_ending();
+
+-- An old job whose details were deleted. Its size, machine and charges stay, as billing records.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS forgotten boolean NOT NULL DEFAULT false;

@@ -45,4 +45,4 @@ Like data spaces such as Catena-X, providers set terms, customers accept them, a
 
 ![The steps of a job between the customer, ComputeMesh and the provider machine.](/arch-job.svg)
 
-The agent only makes outgoing connections, so a provider does not open any incoming port. If a machine stops responding, its job goes back to the queue, and is given up after repeated failures.
+The agent only makes outgoing connections, so a provider does not open any incoming port, unless they choose to offer SSH. If a machine stops responding, its job goes back to the queue, and is given up after three attempts.

@@ -94,7 +94,7 @@ func (f Firecracker) Verify(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(dir, "input"), []byte("ok"), 0o600); err != nil {
 		return err
 	}
-	logs, err := f.Run(ctx, Spec{Name: "mesh-fc-verify", Image: "busybox:1.36", Command: []string{"cp", "/in/input", "/out/result"},
+	logs, err := f.Run(ctx, Spec{Name: "mesh-fc-verify", Image: helperImage, Command: []string{"cp", "/in/input", "/out/result"},
 		CPU: 1, MemMB: 128, InDir: dir, OutDir: dir})
 	if err != nil {
 		return fmt.Errorf("a test microVM did not work: %w %s", err, lastLine([]byte(logs)))
@@ -431,7 +431,7 @@ func (f Firecracker) Run(ctx context.Context, s Spec) (string, error) {
 	cmd.WaitDelay = waitDelay
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return "", Failed{ctx.Err()} // the microVM was running
 		}
 		return "", fmt.Errorf("firecracker: %w: %s", err, lastLine(console.b))
 	}
@@ -442,9 +442,9 @@ func (f Firecracker) Run(ctx context.Context, s Spec) (string, error) {
 	case status == nil:
 		return logs, fmt.Errorf("the microVM stopped without a result: %s", lastLine(console.b))
 	case status.Error != "":
-		return logs, errors.New(status.Error)
+		return logs, Failed{errors.New(status.Error)}
 	case status.Exit != 0:
-		return logs, fmt.Errorf("exit status %d", status.Exit)
+		return logs, Failed{fmt.Errorf("exit status %d", status.Exit)}
 	}
 	return logs, nil
 }

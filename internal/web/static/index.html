@@ -31,8 +31,8 @@
   </figure>
 
   <figure class="watch">
-    <a href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer"><img src="/screens/video.jpg" width="1280" height="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)" loading="lazy"></a>
-    <figcaption>What is ComputeMesh? Opens on YouTube.</figcaption>
+    <a id="watch" href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer"><img src="/screens/video.jpg" width="1280" height="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)" loading="lazy"></a>
+    <figcaption>Playing loads YouTube, which receives your IP address and may set cookies. <a href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></figcaption>
   </figure>
 
   <section id="ai">
@@ -472,6 +472,7 @@ jobs:
             <li><h3>Create an access key</h3>
               <form id="keyCreate" class="inline">
                 <label>Name this connection<input name="name" required maxlength="60" placeholder="My laptop"></label>
+                <label>Works for<select name="days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="0">Until I revoke it</option></select></label>
                 <button>Create access key</button>
                 <fieldset><legend>Role</legend><div class="cards">
                   <label class="choice"><input type="radio" name="role" value="viewer"><strong>Viewer</strong><span>Look only: jobs, machines, spending, partners</span></label>
@@ -511,7 +512,7 @@ jobs:
       <div class="card">
         <h2>Access keys</h2>
         <div class="scroll"><table>
-          <thead><tr><th>Name</th><th>Role</th><th>Created by</th><th>Created</th><th>Last used</th><th class="right">Actions</th></tr></thead>
+          <thead><tr><th>Name</th><th>Role</th><th>Created by</th><th>Created</th><th>Last used</th><th>Ends</th><th class="right">Actions</th></tr></thead>
           <tbody id="keyList"></tbody>
         </table></div>
       </div>

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -36,6 +37,11 @@ func args(s Spec) []string {
 		a = append(a, "-v", s.VolumeDir+":/data")
 	}
 	a = append(a, lockdown(s.Network)...)
+	// What a job prints is read as it comes; a copy kept by Docker could fill the disk.
+	a = append(a, "--log-driver", "none")
+	if s.DiskMB > 0 && !s.Network {
+		a = append(a, "--ulimit", fmt.Sprintf("fsize=%d", int64(s.DiskMB)<<20))
+	}
 	a = append(a, extras(s, s.ModelDir)...)
 	if s.GPUs > 0 {
 		a = append(a, "--gpus", fmt.Sprint(s.GPUs))
@@ -68,7 +74,7 @@ func (Docker) Exec(ctx context.Context, name string, stdin io.Reader, stdout io.
 
 func (d Docker) Verify(ctx context.Context) error {
 	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--runtime="+d.Sandbox,
-		"--network", "none", "--cap-add", "SYSLOG", "alpine:3.20", "dmesg").CombinedOutput()
+		"--network", "none", "--cap-add", "SYSLOG", "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2", "dmesg").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("cannot run a gVisor container: %w: %s", err, out)
 	}
@@ -104,17 +110,54 @@ func (d Docker) Run(ctx context.Context, s Spec) (string, error) {
 	var out tail
 	cmd.Stdout, cmd.Stderr = &out, &out
 	// Killing the CLI does not stop the container, so remove it explicitly.
+	began := false
 	cmd.Cancel = func() error {
+		// Out of time while the image is still downloading is not the job's doing.
+		st, _ := d.Stats(context.Background(), s.Name)
+		began = st.Running
 		_ = d.Stop(context.Background(), s.Name)
 		return cmd.Process.Kill()
 	}
 	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
+	if ctx.Err() == nil {
+		err = blame(err, 125) // 125: Docker could not start it
+	} else if err != nil && began {
+		err = Failed{err}
+	}
 	return strings.ToValidUTF8(strings.ReplaceAll(string(out.b), "\x00", ""), "?"), err
 }
 
 func (Docker) Stop(ctx context.Context, name string) error {
 	return exec.CommandContext(ctx, "docker", "rm", "-f", name).Run()
+}
+
+// chore runs a small command as root in a container that sees only dir. A job's
+// files belong to its unprivileged user, so the agent alone cannot always read
+// or delete them.
+func (d Docker) chore(ctx context.Context, dir, mode, command string) ([]byte, error) {
+	a := []string{"run", "--rm", "--network", "none", "--read-only", "--log-driver", "none", "--security-opt", "no-new-privileges",
+		"--cap-drop", "ALL", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER", "--memory", "64m", "--pids-limit", "16", "-v", dir + ":/x" + mode}
+	if d.Sandbox != "" {
+		a = append(a, "--runtime="+d.Sandbox)
+	}
+	return exec.CommandContext(ctx, "docker", append(a, helperImage, "sh", "-c", command)...).Output()
+}
+
+// Used is how many bytes dir takes on the disk, whoever owns what is in it.
+func (d Docker) Used(ctx context.Context, dir string) (int64, error) {
+	out, err := d.chore(ctx, dir, ":ro", "du -sk /x | cut -f1")
+	if err != nil {
+		return 0, err
+	}
+	kb, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	return kb << 10, err
+}
+
+// Open lets the agent read and delete everything a finished job left in dir.
+func (d Docker) Open(ctx context.Context, dir string) error {
+	_, err := d.chore(ctx, dir, "", "chmod -R a+rwX /x")
+	return err
 }
 
 // Volumes says containers here can mount one.

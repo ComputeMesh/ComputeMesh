@@ -27,6 +27,9 @@ var (
 	ErrPublic = errors.New("this repository is public: anyone could run code on your machine through a pull request")
 )
 
+// maxReply keeps a server a user named from filling this one's memory.
+const maxReply = 32 << 20
+
 var repoName = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
 
 // ValidRepo reports whether s is a plain OWNER/NAME, safe to put in a URL.
@@ -76,7 +79,7 @@ func (c *Connector) call(ctx context.Context, method, path string, in, out any) 
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(res.Body, maxReply)).Decode(out)
 }
 
 // Check verifies access, and refuses public repositories.

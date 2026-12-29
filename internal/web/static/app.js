@@ -1738,7 +1738,8 @@ async function drawKeys() {
   $("aiState").textContent = used ? "Connected · last used " + when(used) : keys.length ? "Waiting for first use" : "Not set up";
   $("aiState").className = "badge " + (used ? "online" : keys.length ? "pending" : "");
   rows($("keyList"), keys, k => [el("td", k.name, "name"), cell(badge(KEY_ROLES[k.role]?.name ?? k.role)), el("td", k.created_by), el("td", when(k.created_at)),
-    el("td", k.used_at ? when(k.used_at) : "Never"), actions(button("Revoke", async () => {
+    el("td", k.used_at ? when(k.used_at) : "Never"),
+    el("td", !k.expires_at ? "No end" : (Date.parse(k.expires_at) < Date.now() ? "Ended " : "") + new Date(k.expires_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })), actions(button("Revoke", async () => {
       if (!await ask({ title: `Revoke "${k.name}"?`, text: "Tools using this key stop working at once.", ok: "Revoke key", danger: true })) return;
       await api(`/v1/keys/${k.id}`, { method: "DELETE" });
       forgetKey();
@@ -1800,7 +1801,7 @@ $("keyCreate").onsubmit = e => {
     if (f.elements.role.value === "admin" && !await ask({ title: "Create an admin key?", danger: true, ok: "Create admin key",
       text: "This key can do everything you can for your company. Whoever has it, or an assistant that is misled, can invite people as company admins, create more keys, read your storage and remove machines. Revoking this key does not undo that: also check your Team page and key list." })) return;
     try {
-      freshKey = (await (await api("/v1/keys", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, role: f.elements.role.value }) })).json()).key;
+      freshKey = (await (await api("/v1/keys", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, role: f.elements.role.value, days: +f.elements.days.value }) })).json()).key;
       f.elements.name.value = "";
       await drawKeys();
     } catch (error) { $("keyError").textContent = error.message; }
@@ -1831,7 +1832,7 @@ async function drawBilling() {
   $("bEarned").textContent = money(b.earned);
   $("bPrices").textContent = `${BILLING_RULES} Providers set an hourly price per machine and receive ${100 - p.fee_percent}%. ` +
     "A machine needs a price before partners can use it. " +
-    "Failed jobs and jobs on your own machines are free.";
+    "A job whose own program fails is charged for the time it used. Runs that fail because of the machine, and jobs on your own machines, are free.";
   $("accountsCard").hidden = !me.admin;
   if (me.admin) rows($("bAccounts"), b.accounts ?? [], a => [el("td", a.name), el("td", money(a.balance)),
     cell(button("Add credit", () => addCredit(a)), "right")], "No accounts yet.");
@@ -2619,3 +2620,15 @@ setInterval(() => refresh().catch(report), 3000);
 
 // On this computer the documentation is the local preview.
 if (["127.0.0.1", "localhost"].includes(location.hostname)) $("docsLink").href = "http://127.0.0.1:5173/";
+
+// YouTube is loaded only when someone asks for the video.
+$("watch").onclick = e => {
+  e.preventDefault();
+  const player = document.createElement("iframe");
+  player.src = "https://www.youtube-nocookie.com/embed/jFyblS-k2bs?autoplay=1";
+  player.title = "What is ComputeMesh?";
+  player.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  // YouTube refuses to play when it is not told which site it is on.
+  player.referrerPolicy = "strict-origin-when-cross-origin";
+  $("watch").replaceWith(player);
+};

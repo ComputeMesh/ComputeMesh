@@ -195,6 +195,9 @@ type Result struct {
 	Success bool    `json:"success"`
 	Seconds float64 `json:"seconds"`
 	Logs    string  `json:"logs"`
+	// Ran says the job's program started and then failed by itself or ran out of
+	// time. That is paid for, and not tried again. Older agents never say so.
+	Ran bool `json:"ran"`
 	// Quiet drops the logs unless the job asked to keep them; set by the server.
 	Quiet bool `json:"-"`
 }
@@ -228,7 +231,7 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 		if _, err := tx.Exec(ctx, `UPDATE leases SET active=false, ended_at=now() WHERE id=$1`, lease); err != nil {
 			return err
 		}
-		if r.Success {
+		if r.Success || r.Ran {
 			if err := s.Settle(ctx, tx, lease, r.Seconds); err != nil {
 				return err
 			}
@@ -238,8 +241,8 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE jobs SET logs=CASE WHEN $6 AND NOT keep_logs THEN '' ELSE $2 END, output_key=CASE WHEN output_url='' AND output_object='' THEN $3 ELSE '' END, state = CASE
-			WHEN $4 THEN 'succeeded' WHEN attempts >= $5 THEN 'failed' ELSE 'pending' END
-			WHERE id=$1`, job, logs, outputKey, r.Success, store.MaxAttempts, r.Quiet)
+			WHEN $4 THEN 'succeeded' WHEN $7 OR attempts >= $5 THEN 'failed' ELSE 'pending' END
+			WHERE id=$1`, job, logs, outputKey, r.Success, store.MaxAttempts, r.Quiet, r.Ran)
 		return err
 	})
 }

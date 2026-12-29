@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -64,6 +65,17 @@ func (s *Store) Put(key string, r io.Reader) error {
 	return os.Rename(f.Name(), filepath.Join(s.Dir, key))
 }
 
+// Delete removes a file; one that is not there is no error.
+func (s *Store) Delete(key string) error {
+	if !validKey.MatchString(key) {
+		return fmt.Errorf("bad key")
+	}
+	if err := os.Remove(filepath.Join(s.Dir, key)); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	exp, _ := strconv.ParseInt(r.URL.Query().Get("exp"), 10, 64)
@@ -78,5 +90,12 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// A job wrote this, so a browser must save it and never show it as a page here.
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", "attachment")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, filepath.Join(s.Dir, key))
 }

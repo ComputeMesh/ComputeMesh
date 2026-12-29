@@ -6,3 +6,7 @@
 .vp-doc img[src$=".svg"] { display: block; width: 100%; height: auto; margin: 20px 0; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: #fff; }
 /* The diagrams are drawn on white: invert them for dark mode, keeping their colours. */
 .dark .vp-doc img[src$=".svg"] { filter: invert(.9) hue-rotate(180deg); }
+.watch{margin:16px 0}
+.watch iframe,.watch img{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px}
+.watch button{display:block;width:100%;padding:0;cursor:pointer}
+.watch figcaption{margin-top:8px;text-align:center;font-size:13px;color:var(--vp-c-text-2)}

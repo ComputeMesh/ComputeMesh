@@ -57,6 +57,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, u store.User)
 	var req struct {
 		Name string `json:"name"`
 		Role string `json:"role"`
+		Days int    `json:"days"` // 0: until revoked
 	}
 	if !decode(w, r, &req) {
 		return
@@ -64,6 +65,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, u store.User)
 	name := strings.TrimSpace(req.Name)
 	if name == "" || len(name) > 60 {
 		http.Error(w, "give the key a name of at most 60 characters", http.StatusBadRequest)
+		return
+	}
+	if req.Days < 0 || req.Days > 3650 {
+		http.Error(w, "a key can last up to 3650 days, or 0 for no end", http.StatusBadRequest)
 		return
 	}
 	if req.Role == "" {
@@ -78,7 +83,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, u store.User)
 		return
 	}
 	key := "cm_" + Token()
-	err := s.Sched.CreateAccessKey(r.Context(), u, name, req.Role, Hash(key))
+	err := s.Sched.CreateAccessKey(r.Context(), u, name, req.Role, Hash(key), req.Days)
 	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, "only someone who manages your machines can create a manager key", http.StatusForbidden)
 		return

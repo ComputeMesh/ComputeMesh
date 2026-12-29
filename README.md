@@ -28,7 +28,7 @@ ComputeMesh is an open-source marketplace for GPU and other computing power betw
 |---|---|
 | Run jobs, notebooks and model endpoints without buying servers | Earn from capacity that would sit unused |
 | Choose machines near your users or data | Set your price and accept each partner |
-| Keep work in a country or in the EU | Open no inbound ports: the agent connects outwards |
+| Keep work in a country or in the EU | Open no inbound ports: the agent connects outwards (optional SSH needs one) |
 | Pay per second of use | Remove a machine at any time |
 
 ## Try it in one minute
@@ -75,7 +75,7 @@ More in [AI workloads and agents](docs-site/guide/ai.md).
 **Share hardware**
 - Mac and Linux machines, Kubernetes clusters and Docker hosts; Windows through WSL2 (early, and slow to start jobs)
 - You set the price and accept each partner
-- The agent only connects outwards, so no inbound port is needed
+- The agent only connects outwards, so no inbound port is needed unless you offer SSH
 
 **For companies**
 - Single sign-on, company teams and roles

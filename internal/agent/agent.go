@@ -305,7 +305,8 @@ func (a *Agent) Once(ctx context.Context) error {
 	if c.NoLogs {
 		logs = ""
 	}
-	result := scheduler.Result{Success: runErr == nil, Seconds: seconds, Logs: logs}
+	var theirs runtime.Failed // the job's own program is to blame
+	result := scheduler.Result{Success: runErr == nil, Ran: errors.As(runErr, &theirs), Seconds: seconds, Logs: logs}
 	return retry(ctx, func() (int, error) { return a.post(report, lease+"/complete", result, nil) })
 }
 
@@ -315,7 +316,7 @@ var clusterAddress = regexp.MustCompile(`server: https://(127\.0\.0\.1:\d+)`)
 func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error) {
 	scratch := filepath.Join(a.Home, "scratch", fmt.Sprintf("lease-%d", c.ID))
 	in, out := filepath.Join(scratch, "in"), filepath.Join(scratch, "out")
-	defer os.RemoveAll(scratch)
+	defer a.clean(scratch)
 	for _, d := range []string{in, out} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return "", err
@@ -341,7 +342,7 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 	defer stopReaching()
 	spec := runtime.Spec{
 		Name: fmt.Sprintf("mesh-lease-%d", c.ID), Image: c.Job.Image, Command: c.Job.Command, Env: c.Job.Env,
-		CPU: c.Job.CPU, MemMB: c.Job.MemMB, GPUs: c.Job.GPUs, InDir: in, OutDir: out, MaxResult: most, Network: c.Job.Network, Cluster: c.Job.Cluster,
+		CPU: c.Job.CPU, MemMB: c.Job.MemMB, DiskMB: c.Job.DiskMB, GPUs: c.Job.GPUs, InDir: in, OutDir: out, MaxResult: most, Network: c.Job.Network, Cluster: c.Job.Cluster,
 		Serve: c.Job.Endpoint > 0,
 		Ready: func(kubeconfig string) error {
 			if at := clusterAddress.FindStringSubmatch(kubeconfig); at != nil {
@@ -427,28 +428,55 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 			return "", fmt.Errorf("volume: %w", err)
 		}
 	}
-	logs, err := a.Runtime.Run(ctx, spec)
+	running, stopDisk := a.limitDisk(ctx, int64(c.Job.DiskMB)<<20, out, spec.VolumeDir)
+	logs, err := a.Runtime.Run(running, spec)
+	stopDisk(nil)
+	if why := context.Cause(running); errors.Is(why, errDiskFull) || errors.Is(why, errHostDisk) {
+		if errors.Is(why, errDiskFull) {
+			why = runtime.Failed{Err: why}
+		}
+		return logs, why
+	}
+	var theirs runtime.Failed
+	if err != nil && !errors.As(err, &theirs) && !(errors.Is(ctx.Err(), context.DeadlineExceeded) && (c.Job.Endpoint > 0 || c.Job.SSHKey != "")) {
+		return logs, err // the machine's trouble: the job never ran, or not to its end
+	}
+	if err = a.finish(ctx, c, spec.VolumeDir, archive, out, most, most5, err); err != nil && !errors.As(err, &theirs) && !errors.Is(err, errNotDelivered) {
+		// The program has run, so what goes wrong now does not make it free: the
+		// customer controls their own storage and what the program writes.
+		err = runtime.Failed{Err: err}
+	}
+	return logs, err
+}
+
+// errNotDelivered is a good result that did not reach the ComputeMesh server,
+// which is not the customer's fault.
+var errNotDelivered = errors.New("the result could not be sent to the server")
+
+// finish saves a job's volume and result. err is how its program ended.
+func (a *Agent) finish(ctx context.Context, c api.ClaimResponse, volume, archive, out string, most, most5 int64, err error) error {
 	// Saved when the job ends by itself, also after an error. A job cut off
 	// (cancelled, reclaimed or out of time) keeps the last saved copy: another
 	// machine may already be using it.
 	if archive != "" && ctx.Err() == nil {
-		serr := packVolume(spec.VolumeDir, archive, most5)
+		a.open(volume)
+		serr := packVolume(volume, archive, most5)
 		if serr == nil {
 			serr = retry(ctx, func() (int, error) { return a.upload(ctx, c.VolumePut, archive, most5) })
 		}
 		if serr != nil {
-			return logs, fmt.Errorf("the volume was not saved: %w", serr)
+			return fmt.Errorf("the volume was not saved: %w", serr)
 		}
 	}
 	// An endpoint is meant to run until its time is up.
 	if (c.Job.Endpoint > 0 || c.Job.SSHKey != "") && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return logs, nil
+		return nil
 	}
 	if err != nil {
-		return logs, err
+		return err
 	}
 	if c.Job.Endpoint > 0 {
-		return logs, errors.New("the model server stopped on its own")
+		return errors.New("the model server stopped on its own")
 	}
 	// A cluster ends when its time does, so what is left to send cannot be bound by it.
 	if c.Job.Cluster {
@@ -456,9 +484,14 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 	}
 	// No address: the server keeps no data and the job named no place for a result.
 	if c.OutputURL == "" {
-		return logs, nil
+		return nil
 	}
-	return logs, retry(ctx, func() (int, error) { return a.upload(ctx, c.OutputURL, filepath.Join(out, "result"), most) })
+	a.open(out)
+	err = retry(ctx, func() (int, error) { return a.upload(ctx, c.OutputURL, filepath.Join(out, "result"), most) })
+	if err != nil && !external(c.OutputURL) && !errors.Is(err, errBadResult) {
+		return fmt.Errorf("%w: %w", errNotDelivered, err)
+	}
+	return err
 }
 
 // download stores the input. limit caps its size in bytes; 0 means no cap here.
@@ -497,6 +530,8 @@ func (a *Agent) download(ctx context.Context, link, path string, limit int64) (i
 	return 0, err
 }
 
+var errBadResult = errors.New("/out/result must be a regular file")
+
 func (a *Agent) upload(ctx context.Context, link, path string, limit int64) (int, error) {
 	if limit == 0 {
 		limit = 100 << 20
@@ -513,7 +548,7 @@ func (a *Agent) upload(ctx context.Context, link, path string, limit int64) (int
 		return 0, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > limit {
-		return http.StatusBadRequest, fmt.Errorf("/out/result must be a regular file under %d MB", limit>>20)
+		return http.StatusBadRequest, fmt.Errorf("%w under %d MB", errBadResult, limit>>20)
 	}
 	f, err := os.Open(path)
 	if err != nil {

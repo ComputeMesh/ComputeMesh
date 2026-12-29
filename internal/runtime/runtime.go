@@ -1,7 +1,36 @@
 // Package runtime runs one job in isolation.
 package runtime
 
-import "context"
+import (
+	"context"
+	"errors"
+	"os/exec"
+)
+
+// helperImage does small chores beside a job. Pinned, so it is always the same.
+const helperImage = "busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+
+// Failed is an error of a job whose program had started: a crash, a wrong
+// result or running out of time. Any other error is the machine's.
+type Failed struct{ Err error }
+
+func (f Failed) Error() string { return f.Err.Error() }
+func (f Failed) Unwrap() error { return f.Err }
+
+// blame marks an error of the command that ran the job's program, unless its
+// exit code is one the tool itself uses for its own trouble.
+func blame(err error, own ...int) error {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() < 0 {
+		return err
+	}
+	for _, code := range own {
+		if exit.ExitCode() == code {
+			return err
+		}
+	}
+	return Failed{err}
+}
 
 // lockdown returns the isolation flags of a job container.
 func lockdown(network bool) []string {
@@ -19,6 +48,7 @@ type Spec struct {
 	Env     []string
 	CPU     int
 	MemMB   int
+	DiskMB  int    // the largest file a container may write; 0 is no limit
 	GPUs    int    // NVIDIA GPUs; Docker on Linux only
 	InDir   string // mounted read-only at /in
 	OutDir  string // mounted at /out

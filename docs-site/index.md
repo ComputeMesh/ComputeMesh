@@ -25,7 +25,7 @@ features:
 
 ## Watch: what is ComputeMesh?
 
-[![Watch the video: What is ComputeMesh? (80 seconds, on YouTube)](/video.jpg)](https://youtu.be/jFyblS-k2bs)
+<Video />
 
 ## GPU and AI workloads
 

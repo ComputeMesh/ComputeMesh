@@ -33,7 +33,7 @@ You gain only if a partner machine really is closer than your alternative. Noteb
 | No hardware to buy | Add capacity when you need it |
 | Partners you choose | Work runs only on your own machines and on companies you have both agreed with |
 | Proximity | Choose machines by latency and country |
-| Pay for time used | Billed per second, at least one minute. Failed jobs are free |
+| Pay for time used | Billed per second, at least one minute. You do not pay when the machine is at fault |
 | Isolation | A fresh virtual machine or sandbox for each job, with no network by default |
 | Simple to use | Web app, command line, CI/CD and AI assistants |
 
@@ -42,7 +42,7 @@ You gain only if a partner machine really is closer than your alternative. Noteb
 | Benefit | What it means |
 |---|---|
 | Earn from idle time | You set the price and accept each partner |
-| No firewall changes | The agent only connects outwards |
+| No firewall changes | The agent only connects outwards. Offering SSH is optional and needs one open port |
 | You stay in control | Limit what you share, and remove a machine at any time |
 
 ## How it compares

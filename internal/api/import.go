@@ -15,7 +15,12 @@ var (
 	scheduleArg = regexp.MustCompile(`^([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])$`)
 )
 
-const kubectlVersion = "v1.31.4"
+// kubectl, with the checksums its project publishes.
+const (
+	kubectlVersion = "v1.36.8"
+	kubectlAMD64   = "ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d"
+	kubectlARM64   = "3ad73beb978d0457a1f5368c79dd8bbc0b2205bce24ed74c7a14c305bb7b7beb"
+)
 
 // agentScript fetches the tools, keeps the agent's identity in a Secret so a
 // restarted pod does not need a new token, and starts the agent.
@@ -23,8 +28,8 @@ const agentScript = `set -eu
 cd /home/agent
 arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 wget -q -O kubectl https://dl.k8s.io/release/` + kubectlVersion + `/bin/linux/$arch/kubectl
-wget -q -O kubectl.sha256 https://dl.k8s.io/release/` + kubectlVersion + `/bin/linux/$arch/kubectl.sha256
-echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c -
+case $arch in amd64) sum=` + kubectlAMD64 + ` ;; *) sum=` + kubectlARM64 + ` ;; esac
+echo "$sum  kubectl" | sha256sum -c -
 wget -q -O agent "$SERVER/downloads/agent-linux-$arch"
 chmod +x agent kubectl
 export PATH="$PWD:$PATH"
@@ -70,7 +75,7 @@ func importList(server, token, limits string) m {
 		"serviceAccountName": "agent", "hostname": "kubernetes-cluster",
 		"securityContext": m{"runAsNonRoot": true, "runAsUser": 65534, "runAsGroup": 65534, "fsGroup": 65534,
 			"seccompProfile": m{"type": "RuntimeDefault"}},
-		"containers": []m{{"name": "agent", "image": "alpine:3.20", "command": []string{"sh", "-c", agentScript}, "env": env,
+		"containers": []m{{"name": "agent", "image": "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2", "command": []string{"sh", "-c", agentScript}, "env": env,
 			"securityContext": m{"allowPrivilegeEscalation": false, "capabilities": m{"drop": []string{"ALL"}}},
 			"resources":       m{"requests": m{"cpu": "50m", "memory": "64Mi"}, "limits": m{"memory": "512Mi"}},
 			"volumeMounts":    []m{{"name": "home", "mountPath": "/home/agent"}}}},

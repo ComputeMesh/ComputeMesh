@@ -24,13 +24,12 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 ## Known problems
 
 - On virtual machine hosts, a job's time limit includes starting the virtual machine, so a very short limit can fail a job before it runs.
-- A job that runs out of time or memory is tried three times, and the message does not always say why.
 - On a Linux machine with KVM, the installer can only install QEMU when it has a terminal. In automated setups, install it first.
 - On gVisor machines, a job's log can include messages from downloading its image.
 
 ## Not built yet
 
-- A production-ready hosted service (backups, monitoring and a security review)
+- A production-ready hosted service (monitoring and an outside security review)
 - Online payments
 - Confidential level
 - The Firecracker jailer, and notebooks or endpoints on microVM machines

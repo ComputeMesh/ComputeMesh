@@ -14,7 +14,7 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 
 - No network access (except agent tasks, always-on agents and CI builds on your own machines, and rented clusters, which reach the internet only)
 - Read-only system, unprivileged user, no extra Linux permissions
-- Limits on processors, memory, processes and time
+- Limits on processors, memory, processes, time and disk space
 - Images pinned by digest
 - A clean environment for each job
 
@@ -24,6 +24,14 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 - No sandbox or virtual machine is free of flaws. Work with companies you trust.
 - Results are checked only if the customer asks: a second run on another machine, compared byte for byte.
 - Do not send highly sensitive or regulated data to another company's machine.
+
+## SSH
+
+SSH is off unless a machine's owner offers it. It then opens one port on that machine.
+
+- It accepts only the public key given with the job. There are no passwords.
+- It reaches the job's sandbox, never the machine itself.
+- The number of connections and of failed attempts is limited.
 
 ## What is encrypted
 
@@ -36,3 +44,7 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 ## Accounts
 
 Sign-in uses single sign-on (OpenID Connect). Each company sees only its own jobs and billing.
+
+- Access keys end after 90 days unless you choose another period, and can be revoked at any time.
+- On a hosted server, the operator must use a second factor to sign in.
+- On a hosted server, the operator's fixed key works only from named addresses.

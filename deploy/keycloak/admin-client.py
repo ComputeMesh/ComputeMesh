@@ -100,10 +100,16 @@ if not call("GET", api + f"/users?exact=true&username={name}", token=token):
         open(path, "a").write(f"KC_OPERATOR_PASSWORD={first}\n")
     call("POST", api + "/users", {"username": name, "enabled": True, "emailVerified": True,
          "email": os.environ.get("MESH_OPERATOR_EMAIL") or name + "@example.test", "firstName": "Platform", "lastName": "Operator",
-         "requiredActions": ["UPDATE_PASSWORD"],
+         "requiredActions": ["UPDATE_PASSWORD", "CONFIGURE_TOTP"],
          "credentials": [{"type": "password", "value": first, "temporary": True}]}, token)
     user = call("GET", api + f"/users?exact=true&username={name}", token=token)[0]["id"]
     call("POST", api + f"/users/{user}/role-mappings/realm", [call("GET", api + "/roles/platform-admin", token=token)], token)
+# The operator can do everything, so a password alone is not enough: without an
+# authenticator app yet, setting one up is asked for at the next sign-in.
+operator = call("GET", api + f"/users?exact=true&username={name}", token=token)[0]
+if not any(c["type"] == "otp" for c in call("GET", api + f"/users/{operator['id']}/credentials", token=token)):
+    actions = sorted(set(operator.get("requiredActions", [])) | {"CONFIGURE_TOTP"})
+    call("PUT", api + f"/users/{operator['id']}", {**operator, "requiredActions": actions}, token)
 secret = call("GET", api + f"/clients/{client}/client-secret", token=token)["value"]
 lines = [l for l in open(SETTINGS) if "MESH_KC_CLIENT_SECRET=" not in l]
 if lines and not lines[-1].endswith("\n"):

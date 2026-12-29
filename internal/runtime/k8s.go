@@ -27,7 +27,7 @@ const (
 	// manifest has already made the namespace and network policy.
 	inCluster = "in-cluster"
 	// helper moves files in and out, so the job image needs no shell.
-	helper = "busybox:1.36"
+	helper = helperImage
 )
 
 func (k Kube) cmd(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
@@ -316,14 +316,19 @@ func (k Kube) Run(ctx context.Context, s Spec) (string, error) {
 		"sh", "-c", "cat > /in/input && touch /in/.ready"); err != nil {
 		return "", err
 	}
-	code, reason := 0, ""
+	code, reason, began := 0, "", false
 	if err := k.wait(ctx, s.Name, func(p podStatus) bool {
-		t := find(p.Status.ContainerStatuses, "job").State.Terminated
+		state := find(p.Status.ContainerStatuses, "job").State
+		began = began || state.Running != nil
+		t := state.Terminated
 		if t != nil {
 			code, reason = t.ExitCode, t.Reason
 		}
 		return t != nil
 	}); err != nil {
+		if began && ctx.Err() != nil {
+			err = Failed{err}
+		}
 		return "", err
 	}
 	var out tail
@@ -332,7 +337,7 @@ func (k Kube) Run(ctx context.Context, s Spec) (string, error) {
 	}
 	logs := strings.ToValidUTF8(strings.ReplaceAll(string(out.b), "\x00", ""), "?")
 	if code != 0 {
-		return logs, fmt.Errorf("job exited with code %d %s", code, reason)
+		return logs, Failed{fmt.Errorf("job exited with code %d %s", code, reason)}
 	}
 	f, err := os.Create(filepath.Join(s.OutDir, "result"))
 	if err != nil {
@@ -342,7 +347,7 @@ func (k Kube) Run(ctx context.Context, s Spec) (string, error) {
 	// No result is fine; anything other than a regular file is refused.
 	if err := k.cmd(ctx, nil, &limited{f, maxResult}, "exec", s.Name, "-c", "collect", "--", "sh", "-c",
 		"f=/out/result; if test -e $f || test -L $f; then test -f $f && ! test -L $f && cat $f; fi"); err != nil {
-		return logs, fmt.Errorf("/out/result is not usable: %w", err)
+		return logs, Failed{fmt.Errorf("/out/result is not usable: %w", err)}
 	}
 	return logs, f.Close()
 }

@@ -107,6 +107,8 @@ ssh -p 22001 pod@203.0.113.10
 
 ## Good to know
 
+- **A failed program is not tried again.** You pay for [the time it used](./pricing). If the machine was at fault, the job is tried again elsewhere, up to three times in all, and those runs are free.
+- **Disk space is limited.** A job that writes more than it asked for, in `/out` and its volume, is stopped and marked failed.
 - Jobs have **no network access** unless you turn it on for [agent tasks](./agents).
 - A pending job says why it is waiting, for example that the chosen machine is offline.
 - You can cancel, run again, or copy a job and change it.

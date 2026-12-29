@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -84,11 +85,14 @@ type Server struct {
 	AgentURL       string
 	Blobs          *blob.Store
 	AdminKey       string
-	SSO            *SSO     // nil when single sign-on is off
-	Secret         []byte   // 32 bytes; encrypts stored GitHub tokens
-	GitHub         string   // API base URL; empty means github.com
-	GitLab         string   // address; empty means gitlab.com
-	CIHosts        []string // self-hosted GitLab hosts allowed on private networks
+	// AdminIPs are the addresses that may use AdminKey, besides this computer.
+	// Empty: any address.
+	AdminIPs []netip.Prefix
+	SSO      *SSO     // nil when single sign-on is off
+	Secret   []byte   // 32 bytes; encrypts stored GitHub tokens
+	GitHub   string   // API base URL; empty means github.com
+	GitLab   string   // address; empty means gitlab.com
+	CIHosts  []string // self-hosted GitLab hosts allowed on private networks
 }
 
 type SubmitRequest struct {
@@ -183,13 +187,23 @@ func pathID(r *http.Request) int64 {
 	return id
 }
 
+// adminFrom reports whether the operator's fixed key may be used from here.
+func (s *Server) adminFrom(r *http.Request) bool {
+	if len(s.AdminIPs) == 0 {
+		return true
+	}
+	ip, err := netip.ParseAddr(s.caller(r))
+	ip = ip.Unmap()
+	return err == nil && (ip.IsLoopback() || slices.ContainsFunc(s.AdminIPs, func(p netip.Prefix) bool { return p.Contains(ip) }))
+}
+
 type userHandler func(http.ResponseWriter, *http.Request, store.User)
 
 func (s *Server) user(h userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := bearer(r)
 		u := store.User{Name: "Operator", Consumer: true, Provider: true}
-		if !equal(key, s.AdminKey) {
+		if !(equal(key, s.AdminKey) && s.adminFrom(r)) {
 			var err error
 			if s.SSO != nil && strings.Count(key, ".") == 2 {
 				u, err = s.ssoUser(r.Context(), key)
@@ -594,7 +608,11 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request, node int64) {
 
 func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req SubmitRequest
-	if !decodeMax(w, r, &req, 140<<20) {
+	limit := int64(140 << 20)
+	if s.SignalOnly {
+		limit = 2 << 20 // no files are sent here
+	}
+	if !decodeMax(w, r, &req, limit) {
 		return
 	}
 	if len(req.Input) > blob.MaxSize {

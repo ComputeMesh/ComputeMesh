@@ -194,7 +194,7 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	// A removed right narrows an older token at once, and takes the person's keys.
 	acct, err := st.SSOAccount(ctx, "company:rights-co", "rights-co")
 	must(t, err)
-	must(t, st.CreateAccessKey(ctx, store.User{ID: &acct, Name: "cy", Consumer: true}, "cy key", "jobs", api.Hash("cy-key")))
+	must(t, st.CreateAccessKey(ctx, store.User{ID: &acct, Name: "cy", Consumer: true}, "cy key", "jobs", api.Hash("cy-key"), 0))
 	must(t, st.SetRights(ctx, acct, "id-cy", "cy", false, false, true, true))
 	a, c, pr, err := st.Rights(ctx, "id-cy", true, true, true)
 	must(t, err)
