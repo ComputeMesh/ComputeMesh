@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"computemesh/internal/api"
+	"computemesh/internal/gaiax"
 	"computemesh/internal/blob"
 	"computemesh/internal/keycloak"
 	"computemesh/internal/mail"
@@ -118,6 +119,13 @@ func withMCP(srv *api.Server) http.Handler {
 	m := http.NewServeMux()
 	m.Handle("/mcp", mcp.HTTP(app, srv.SignalOnly))
 	m.Handle("/", app)
+	// The signed Gaia-X files, if the operator has any: public and read only.
+	if dir := os.Getenv("MESH_GAIAX_DIR"); dir != "" {
+		files := gaiax.Publish(dir)
+		for path := range gaiax.Published() {
+			m.Handle(path, files)
+		}
+	}
 	return m
 }
 

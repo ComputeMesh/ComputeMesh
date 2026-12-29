@@ -58,10 +58,12 @@ services:
       MESH_SIGNAL_ONLY: ${MESH_SIGNAL_ONLY:-0}   # 1 keeps job data off this server
       MESH_SMTP_URL: ${MESH_SMTP_URL:-}
       MESH_SMTP_FROM: ${MESH_SMTP_FROM:-}
+      MESH_GAIAX_DIR: /gaiax   # signed Gaia-X files to publish; empty publishes nothing
     volumes:
       - files:/app/data
       - keys:/root/.computemesh
       - ../../bin/dist:/app/bin/dist:ro
+      - ./gaiax:/gaiax:ro
     # The server listens only inside its own network, shared with the proxy.
     ports: ["80:80", "443:443"]
     extra_hosts: ["auth.${DOMAIN}:127.0.0.1"]
