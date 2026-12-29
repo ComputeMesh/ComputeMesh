@@ -1580,8 +1580,8 @@ $("ciCopy").onclick = () => run(async () => navigator.clipboard.writeText($("ciW
 // ---- AI assistants ----
 const KEY_ROLES = {
   viewer: { name: "Viewer", can: ["See jobs, logs and results", "See machines and prices", "See spending, earnings and partners"], cannot: ["Deploy or cancel jobs", "Change machines"] },
-  jobs: { name: "Jobs", can: ["List machines and prices", "Deploy and cancel jobs, using files in the assistant/ folder of your storage", "Read logs and results"], cannot: ["See billing or partners", "Change machines"] },
-  manager: { name: "Manager", can: ["Everything a Viewer and Jobs can", "Change your machines' prices", "Make a machine owner-only or shared"], cannot: [] },
+  jobs: { name: "Jobs", can: ["Everything a Viewer can", "Deploy and cancel jobs, using files in the assistant/ folder of your storage"], cannot: ["Change machines"] },
+  manager: { name: "Manager", can: ["Everything Jobs can", "Change your machines' prices", "Make a machine owner-only or shared"], cannot: [] },
   admin: { name: "Admin", can: ["Everything a Manager can", "Request, accept, decline and end partnerships", "Add and remove your machines"], cannot: [] },
 };
 const NEVER = ["Manage keys or team members"];
@@ -1597,7 +1597,7 @@ function drawRoles() {
   if (form.elements.role.value === "" || options.find(o => o.checked)?.disabled) options.find(o => !o.disabled).checked = true;
   const role = KEY_ROLES[form.elements.role.value];
   const can = role === KEY_ROLES.manager
-    ? [me.consumer ? "Everything a Viewer and Jobs can" : "Everything a Viewer can", ...role.can.slice(1)] : role.can;
+    ? [me.consumer ? "Everything Jobs can" : "Everything a Viewer can", ...role.can.slice(1)] : role.can;
   $("roleCan").replaceChildren(...can.map(t => el("li", t)));
   $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...(role === KEY_ROLES.admin ? [] : NOT_ADMIN), ...NEVER].map(t => el("li", t)));
 }

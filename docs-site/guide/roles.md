@@ -9,9 +9,9 @@ A **company admin** accepts partners, manages machines and publishes the company
 | Role | Can |
 |---|---|
 | Viewer | See jobs, results, machines, spending and partners |
-| Jobs | Run and cancel jobs, read results |
-| Manager | Both, plus machine price and sharing |
-| Admin | Also request, accept, decline and end partnerships, and add or remove machines. Only a company admin can create one |
+| Jobs | Everything a Viewer can, plus run and cancel jobs |
+| Manager | Everything Jobs can, plus machine price and sharing |
+| Admin | Everything a Manager can, plus request, accept, decline and end partnerships, and add or remove machines. Only a company admin can create one |
 
 No key can manage keys or team members. A key that can run jobs reads only the `assistant/` folder of your storage and writes results only to `computemesh-results/`. An agreement accepted with a key is recorded as accepted by an access key.
 

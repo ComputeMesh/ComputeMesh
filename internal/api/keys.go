@@ -26,7 +26,7 @@ var keyRoles = func() map[string]*regexp.Regexp {
 	}
 	return map[string]*regexp.Regexp{
 		"viewer":  any(read, money),
-		"jobs":    any(read, deploy, reach),
+		"jobs":    any(read, money, deploy, reach),
 		"manager": any(read, money, deploy, reach, manage),
 		"admin":   any(read, money, deploy, reach, manage, admin),
 	}

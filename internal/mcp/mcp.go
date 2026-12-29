@@ -413,7 +413,7 @@ func allowed(role string, consumer bool, all []any) []any {
 	case "viewer":
 		names = slices.Concat(read, money)
 	case "jobs":
-		names = slices.Concat(read, deploy)
+		names = slices.Concat(read, money, deploy)
 	case "manager", "admin":
 		names = slices.Concat(read, money, manage)
 		if role == "admin" {

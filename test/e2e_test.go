@@ -289,7 +289,7 @@ func TestEndToEnd(t *testing.T) {
 				t.Fatal(path, status)
 			}
 		}
-		for _, r := range [][2]string{{"POST", "/v1/keys"}, {"POST", "/v1/enroll-tokens"}, {"GET", "/v1/billing"}, {"POST", "/v1/nodes/1/remove"}, {"POST", "/v1/billing/credit"}, {"POST", "/v1/jobs/1/rerun"}} {
+		for _, r := range [][2]string{{"POST", "/v1/keys"}, {"POST", "/v1/enroll-tokens"}, {"POST", "/v1/nodes/1/remove"}, {"POST", "/v1/billing/credit"}, {"POST", "/v1/jobs/1/rerun"}} {
 			if status, _ := call(r[0], r[1], made.Key, `{}`); status != http.StatusForbidden {
 				t.Fatal(r, status)
 			}
