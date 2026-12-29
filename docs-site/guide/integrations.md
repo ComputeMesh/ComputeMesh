@@ -19,6 +19,8 @@ Create an access key on the **AI assistants** page. The page then shows what to 
 | Claude Code, Cursor, VS Code | To the server's `/mcp` address, with the key in the `Authorization` header. Nothing to download. |
 | Claude Desktop | Through a small program on your computer (Mac or Linux). |
 
+For Claude Code, the command on the page includes `--scope user`, so ComputeMesh is available in every folder. Without it, only the folder you ran the command in has it. To check the connection, run `claude mcp list`. To replace a key, run `claude mcp remove computemesh`, then add it again.
+
 ChatGPT and Claude's web connectors are not supported yet.
 
 Through `/mcp` the assistant cannot read files on your computer: job input is given as text. The downloaded program can also upload a file and save a result.

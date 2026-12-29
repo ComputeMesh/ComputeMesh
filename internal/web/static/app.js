@@ -1628,8 +1628,8 @@ function assistants(server, key) {
     `cat <<EOF\n{ "mcpServers": { "computemesh": {\n  "command": "$HOME/.computemesh/bin/mcp",\n` +
     `  "env": { "MESH_SERVER": "${server}", "MESH_API_KEY": "${key}" }\n} } }\nEOF`;
   return {
-    claudeCode: { name: "Claude Code", help: "Run this once in a terminal:",
-      text: `claude mcp add --transport http computemesh ${url} --header "Authorization: Bearer ${key}"` },
+    claudeCode: { name: "Claude Code", help: "Run this once in a terminal. It works in every folder:",
+      text: `claude mcp add --scope user --transport http computemesh ${url} --header "Authorization: Bearer ${key}"` },
     cursor: { name: "Cursor", help: "Add this to ~/.cursor/mcp.json:",
       text: json({ mcpServers: { computemesh: { url, headers } } }) },
     vscode: { name: "VS Code", help: "Run “MCP: Open User Configuration” from the command palette and add:",
