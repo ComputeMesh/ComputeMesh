@@ -121,6 +121,8 @@ type Offer struct {
 	Cloud     string `json:"cloud"`
 	Verified  bool   `json:"verified"`
 	BatchOnly bool   `json:"batch_only"` // a microVM: batch jobs only
+	// What the agent found; jobs do not use it yet.
+	ConfidentialHW string `json:"confidential_hw"`
 }
 
 // Offers lists online shareable machines that belong to someone else. With
@@ -136,7 +138,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		clusters AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
-		country, green, ping_ms, cloud, verified, batch_only
+		country, green, ping_ms, cloud, verified, batch_only, confidential_hw
 		FROM nodes n WHERE NOT removed AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
@@ -145,8 +147,8 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Offer])
 }
 
-// SetConfidentialHardware records what a machine's agent found. It is shown to
-// the owner only, and promises customers nothing.
+// SetConfidentialHardware records what a machine's agent found. It names the
+// hardware only: jobs do not run confidentially.
 func (s *Store) SetConfidentialHardware(ctx context.Context, node int64, kind string) error {
 	_, err := s.DB.Exec(ctx, `UPDATE nodes SET confidential_hw=$2 WHERE id=$1 AND confidential_hw<>$2`, node, kind)
 	return err

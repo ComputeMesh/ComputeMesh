@@ -8,7 +8,7 @@
 | Standard | gVisor sandbox | Used only if the customer allows it for that job |
 | Confidential | Encrypted memory, hidden from the machine's owner | **Not available** |
 
-On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and only the machine's owner sees this. Jobs do not use it yet, so it protects nothing.
+On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and the machine gets a label such as **AMD SEV-SNP hardware**, with nothing for the owner to tick. It describes the hardware only: it is not independently checked, jobs do not use it yet, and the owner can still read job data.
 
 ## Controls on a job
 
