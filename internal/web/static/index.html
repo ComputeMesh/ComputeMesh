@@ -19,8 +19,8 @@
 
   <header class="hero">
     <p id="loginError" class="error" role="alert"></p>
-    <h1>Run workloads close to where you need them</h1>
-    <p>Use computers from companies you trust. Choose them by latency, location and price.</p>
+    <h1>Run AI jobs on GPUs from companies you trust</h1>
+    <p>Use partners' idle GPUs for prompts, speech to text and video. Choose them by latency, location and price.</p>
     <div class="cta"><button type="button" class="signin" hidden>Get started</button><button type="button" id="register" class="linkish" hidden>Register your company</button><a href="#how">See how it works</a></div>
   </header>
 
@@ -29,20 +29,21 @@
     <figcaption>Example data</figcaption>
   </figure>
 
+  <section id="ai">
+    <h2>GPU and AI workloads</h2>
+    <ul class="ai">
+      <li><strong>GPU jobs.</strong> Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.</li>
+      <li><strong>Other AI jobs.</strong> Ready-made embeddings, or your own AI container.</li>
+      <li><strong>AI agents.</strong> Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.</li>
+    </ul>
+  </section>
+
   <section id="features">
     <div class="grid">
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7a3 3 0 100 6 3 3 0 000-6zM16 11a3 3 0 100 6 3 3 0 000-6zM10.5 11l3 2"/></svg><h3>Low latency by choice</h3><p>See how far each machine is from you or your data, set a limit, and run on a partner nearby.</p></article>
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>Isolated by design</h3><p>Each job gets a fresh virtual machine, or a gVisor sandbox if you allow it, with no network by default.</p></article>
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg><h3>No servers to buy</h3><p>Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own.</p></article>
     </div>
-  </section>
-
-  <section id="ai">
-    <h2>AI workloads and AI agents</h2>
-    <ul class="ai">
-      <li><strong>AI jobs.</strong> Ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on an NVIDIA Tesla T4.</li>
-      <li><strong>AI agents.</strong> Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.</li>
-    </ul>
   </section>
 
   <section id="how">

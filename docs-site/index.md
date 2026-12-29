@@ -2,8 +2,8 @@
 layout: home
 hero:
   name: ComputeMesh
-  text: "Run workloads close to where you need them"
-  tagline: "Use computers from companies you trust. Choose them by latency, location and price."
+  text: "Run AI jobs on GPUs from companies you trust"
+  tagline: "Use partners' idle GPUs for prompts, speech to text and video. Choose them by latency, location and price."
   actions:
     - theme: brand
       text: Get started
@@ -23,9 +23,10 @@ features:
     details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
 ---
 
-## AI workloads and AI agents
+## GPU and AI workloads
 
-- **AI jobs.** Ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on an NVIDIA Tesla T4.
+- **GPU jobs.** Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.
+- **Other AI jobs.** Ready-made embeddings, or your own AI container.
 - **AI agents.** Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.
 
 See [AI workloads and agents](/guide/ai).

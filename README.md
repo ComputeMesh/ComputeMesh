@@ -2,7 +2,7 @@
 
 <h1 align="center">ComputeMesh</h1>
 
-<p align="center"><strong>Share idle computers with companies you trust, and run work close to where you need it.</strong></p>
+<p align="center"><strong>Share idle GPUs and computers with companies you trust, and run AI jobs close to where you need them.</strong></p>
 
 <p align="center">
   <a href="#try-it-in-one-minute">Try it</a> ·
@@ -14,7 +14,7 @@
 
 <p align="center">Apache 2.0 · Self-hosted or hosted preview · Early preview</p>
 
-ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
+ComputeMesh is an open-source marketplace for GPU and other computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
 
 ![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
 <p align="center"><sub>Example data</sub></p>
