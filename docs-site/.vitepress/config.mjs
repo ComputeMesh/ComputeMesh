@@ -42,7 +42,7 @@ export default defineConfig({
         { text: "Product status", link: "/guide/status" },
       ] },
     ],
-    socialLinks: [{ icon: "github", link: "https://github.com/maradwan/ComputeMesh" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/ComputeMesh/ComputeMesh" }],
     outline: [2, 3],
   },
 });

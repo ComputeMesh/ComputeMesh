@@ -16,6 +16,9 @@
 
 ComputeMesh is an open-source marketplace for GPU and other computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys, and the logs of jobs where you choose to keep them, still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
 
+<p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
+<p align="center"><sub>Watch on YouTube · 80 seconds</sub></p>
+
 ![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
 <p align="center"><sub>Example data</sub></p>
 
@@ -33,12 +36,12 @@ ComputeMesh is an open-source marketplace for GPU and other computing power betw
 You need only [Go](https://go.dev/dl/) 1.26.5 or later. The demo simulates jobs and keeps nothing.
 
 ```sh
-git clone https://github.com/maradwan/ComputeMesh.git
+git clone https://github.com/ComputeMesh/ComputeMesh.git
 cd ComputeMesh
 go run ./cmd/demo        # open the link it prints
 ```
 
-To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/maradwan/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
+To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
 
 > [!WARNING]
 > ComputeMesh is an early preview. It has had no outside security review, and online payments are not built. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine.

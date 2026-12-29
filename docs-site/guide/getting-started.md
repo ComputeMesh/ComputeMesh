@@ -1,5 +1,7 @@
 # Get started
 
+New here? [Watch the 80-second introduction](https://youtu.be/jFyblS-k2bs) on YouTube.
+
 Three ways to try ComputeMesh, from quickest to most complete.
 
 ## 1. Demo: no setup
@@ -7,7 +9,7 @@ Three ways to try ComputeMesh, from quickest to most complete.
 You need [Go](https://go.dev/dl/) 1.26.5 or later. Jobs are **simulated**: no container runs, and nothing is kept.
 
 ```sh
-git clone https://github.com/maradwan/ComputeMesh.git
+git clone https://github.com/ComputeMesh/ComputeMesh.git
 cd ComputeMesh
 go run ./cmd/demo
 ```

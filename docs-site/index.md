@@ -23,6 +23,10 @@ features:
     details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
 ---
 
+## Watch: what is ComputeMesh?
+
+[![Watch the video: What is ComputeMesh? (80 seconds, on YouTube)](/video.jpg)](https://youtu.be/jFyblS-k2bs)
+
 ## GPU and AI workloads
 
 - **GPU jobs.** Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.
