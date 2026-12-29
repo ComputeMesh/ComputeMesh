@@ -12,4 +12,6 @@ The `mesh` command submits and follows jobs, and connects `kubectl` to a [rented
 
 Assistants that support the Model Context Protocol (MCP), such as Claude, can use ComputeMesh directly: list machines, run a job and read the result.
 
+In [signal-only mode](./operations#signal-only), as on computemesh.io, assistants cannot submit jobs.
+
 Each access key has a role, so you decide what an assistant may do. See [Roles and access](./roles).

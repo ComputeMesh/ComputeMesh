@@ -528,3 +528,5 @@ nav .alert[hidden] { display: none; }
 .days { display: flex; flex-wrap: wrap; gap: .25rem 1rem; border: 0; padding: 0; margin: 0; }
 .terms ul { margin: .5rem 0 0; padding-left: 1.2rem; }
 small.block { display: block; max-width: 34rem; }
+#login .ai{list-style:none;padding:0;max-width:760px;margin:0 auto;display:grid;gap:14px;text-align:center}
+#login .ai strong{color:var(--text)}

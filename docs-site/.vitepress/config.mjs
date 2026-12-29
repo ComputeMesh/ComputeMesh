@@ -26,6 +26,7 @@ export default defineConfig({
       ] },
       { text: "For customers", items: [
         { text: "Run a job", link: "/guide/run-jobs" },
+        { text: "AI workloads and agents", link: "/guide/ai" },
         { text: "Agent tasks", link: "/guide/agents" },
         { text: "Rent a Kubernetes cluster", link: "/guide/clusters" },
         { text: "CI/CD and AI assistants", link: "/guide/integrations" },

@@ -23,6 +23,13 @@ features:
     details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
 ---
 
+## AI workloads and AI agents
+
+- **AI jobs.** Ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on an NVIDIA Tesla T4.
+- **AI agents.** Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.
+
+See [AI workloads and agents](/guide/ai).
+
 ## How it works
 
 1. **Connect.** A provider adds a machine with one command.

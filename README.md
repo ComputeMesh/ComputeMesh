@@ -43,6 +43,15 @@ To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To u
 > [!WARNING]
 > ComputeMesh is an early preview. It has had no outside security review, and online payments are not built. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine.
 
+## AI workloads and AI agents
+
+- **AI jobs:** ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on an NVIDIA Tesla T4.
+- **AI agents:** run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.
+- **AI assistants:** tools that support MCP, such as Claude, can list machines, run jobs and read results. Running a job this way needs signal-only mode off.
+- **Model endpoints:** serve a model with streamed answers, when you host ComputeMesh yourself with signal-only mode off.
+
+More in [AI workloads and agents](docs-site/guide/ai.md).
+
 ## Features
 
 **Run work**
@@ -114,7 +123,7 @@ Each of these connected to a hosted server, ran a job, and kept it away from the
 | Managed Kubernetes cluster | gVisor | gVisor and network policy set up first |
 | Windows Server 2025 with WSL2 | A VM for each job | A one-line job took about 4 minutes |
 
-An NVIDIA Tesla T4 ran the three GPU job types under gVisor. Not tested: other graphics processors and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
+GPU: tested on one card, an NVIDIA Tesla T4, under gVisor. All three GPU job types ran. Not yet tested: other graphics cards, and Windows 11. Serverless container services are not supported, because they give no access to the host. Macs are used for development.
 
 ## Documentation
 
