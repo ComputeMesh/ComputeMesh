@@ -42,6 +42,8 @@ The agent always starts the connection. The server never connects to a machine, 
 
 ![The eight steps of a job between the customer, the server and the machine.](/arch-job.svg)
 
+The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](/guide/operations#signal-only) they do not: job data goes between your storage and the machine, and logs are not stored. Names, sizes, prices and storage keys still pass through ComputeMesh.
+
 A job is held by a **lease** that the agent keeps renewing. If a machine disappears, the lease expires and the job goes back to the queue. After repeated failures the job is marked failed.
 
 ## Placement

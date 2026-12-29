@@ -14,7 +14,7 @@
 
 <p align="center">Apache 2.0 · Self-hosted or hosted preview · Early preview</p>
 
-ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run as a control plane only, so data moves between the customer's storage and the machine. Both companies must agree before anything runs.
+ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
 
 ![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
 <p align="center"><sub>Example data</sub></p>
@@ -55,6 +55,7 @@ To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To u
 - Access for AI assistants through MCP
 
 **Choose where it runs**
+- Agreements: a provider sets hours, days, job length, price, countries and isolation; customers accept them, and ComputeMesh enforces them
 - Latency measured from your browser, your storage or a place you name, with a limit you set
 - Country or EU-only placement
 - A record of the machine, location and latency of each run
@@ -83,6 +84,8 @@ To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To u
 ### What happens to a job
 
 ![The eight steps of a job between the customer, the server and the machine.](docs-site/public/arch-job.svg)
+
+The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](docs-site/guide/operations.md#signal-only) they do not: job data goes between your storage and the machine, and logs are not stored. Names, sizes, prices and storage keys still pass through ComputeMesh.
 
 ### Isolation
 
