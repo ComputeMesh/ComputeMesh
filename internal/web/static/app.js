@@ -635,10 +635,23 @@ function drawAvailable(body) {
   if (!shown.length) body.append(el("p", list.length ? "No machine matches these filters." : "No machine is available. Request capacity in the Marketplace, or add your own hardware.", "card muted"));
 }
 
+// A leaf marks a machine whose owner says it runs on renewable power.
+function leaf() {
+  const ns = "http://www.w3.org/2000/svg", tag = el("span", "", "eco");
+  const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", "M5 19c0-9 5-14 15-14 0 10-5 15-12 15-2 0-3-.4-3-1zM5 20c2-5 5-8 10-10");
+  svg.append(path);
+  tag.title = "The owner says this machine runs on renewable power. ComputeMesh does not check it.";
+  tag.append(svg, "Renewable power");
+  return tag;
+}
+
 // One machine: who it is, what it has, how far it is, what it costs.
 function machineRow(m, best) {
   const row = el("article", "", "card machineRow"), who = el("div", "", "who"), name = el("div"), chips = el("div", "", "levels");
-  chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [el("span", "Renewable", "badge succeeded")] : []));
+  chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []));
   name.append(el("strong", m.name), el("span", [m.from, whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
   if (reliability(m)) name.append(el("span", reliability(m), "sub"));
   who.append(el("span", m.from.slice(0, 2).toUpperCase(), "avatar square"), name);
@@ -800,10 +813,18 @@ $("placeForm").onsubmit = async e => {
 };
 
 // What a job probably used: a rough figure per CPU, per GB and per GPU.
-function energy(job) {
+function wattHours(job) {
   const seconds = (job.history ?? []).reduce((t, a) => t + (a.ended_at ? (new Date(a.ended_at) - new Date(a.started_at)) / 1000 : 0), 0);
-  const wh = (8 * job.cpu + 0.4 * job.mem_mb / 1024 + 200 * job.gpus) * seconds / 3600;
-  return !seconds ? "" : wh < 1 ? "under 1 Wh (estimate)" : `about ${Math.round(wh)} Wh (estimate)`;
+  return (8 * job.cpu + 0.4 * job.mem_mb / 1024 + 200 * job.gpus) * seconds / 3600;
+}
+const rough = (n, unit) => n < 1 ? `under 1 ${unit} (estimate)` : `about ${Math.round(n)} ${unit} (estimate)`;
+function footprint(job) {
+  const wh = wattHours(job);
+  if (!wh) return [];
+  // 0.475 g per Wh is about the world's average electricity. It is the same for every machine.
+  const green = (job.history ?? []).at(-1)?.node?.green;
+  return [["Energy used", rough(wh, "Wh")],
+    ["CO₂", `${rough(wh * 0.475, "g")}, at average grid power${green ? ". The machine's owner says it runs on renewable power." : ""}`]];
 }
 
 const level = n => n.batch_only ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
@@ -943,9 +964,10 @@ function drawHardware() {
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
     const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), sharing = cell(el("span", s.label, "badge " + s.tone));
     const where = el("td");
-    if (n.country) where.append(el("strong", whereText(n)), el("span", [whereFrom(n), n.green && "renewable"].filter(Boolean).join(" · "), "sub"));
+    if (n.country) where.append(el("strong", whereText(n)), el("span", whereFrom(n), "sub"));
     else if (ownMachine(n)) where.append(button("Set location", () => openPlace(n)));
     else where.append(el("span", "Not stated", "muted"));
+    if (n.green) where.append(leaf());
     if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
     name.append(el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
     sharing.append(el("span", s.text, "sub wide"), ...requestsFor(n));
@@ -1006,7 +1028,7 @@ async function drawJob(id) {
     ["Run on", job.node_id ? "Machine #" + job.node_id : "Any available machine"],
     ...(job.country ? [["Location", countryName(job.country)]] : []),
     ...(job.green ? [["Power", "Prefers renewable"]] : []),
-    ...(energy(job) ? [["Energy used", energy(job)]] : [])];
+    ...footprint(job)];
   if (job.cluster) facts.splice(0, 1, ["Type", "Kubernetes cluster"], ["kubectl", job.state === "running" ? `Run "mesh kube ${id}" with your server address and an access key, then use kubectl with the file it writes.` : "Available while the cluster is running"]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
@@ -2137,7 +2159,7 @@ function pickRow(m, title, from, best) {
     return label;
   }
   label.dataset.id = m.id;
-  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated"].filter(Boolean).join(" · "), "sub"), el("span", "", "why"));
+  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated"].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), el("span", "", "why"));
   const size = el("span", "", "size");
   size.append(el("strong", `${m.cpu} CPU · ${amount(m.mem_mb)}`), el("span", m.gpus ? `${m.gpus} GPU · ${m.arch}` : m.arch, "sub"));
   const distance = el("span", "", "distance");

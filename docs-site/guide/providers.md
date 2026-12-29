@@ -69,7 +69,7 @@ The operator cannot change your price, make your machine private or shared, or g
 
 ## Location and renewable power
 
-In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Customers can choose machines by these. Each machine also measures and shows its round trip to the ComputeMesh server.
+In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Customers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
 
 Customers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
 

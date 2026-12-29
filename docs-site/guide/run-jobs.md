@@ -83,7 +83,7 @@ Choose **Notebook** when you deploy. When the job is running, choose **Open note
 
 In the deploy window you can require a **Location**: the job runs only on machines in that country. **Prefer renewable power** makes the job wait up to 2 minutes for a machine on renewable power, then run on any machine.
 
-Country and power are stated by each machine's owner and are not verified. The energy shown on a job's page is an estimate from its size and run time, not a measurement.
+Country and power are stated by each machine's owner and are not verified. A green leaf marks a machine whose owner states renewable power. The energy and CO₂ shown on a job's page are estimates from its size and run time, not measurements. CO₂ is calculated at about 475 g per kWh, roughly the world's average electricity, for every machine.
 
 ## Latency
 
