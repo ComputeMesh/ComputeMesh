@@ -47,7 +47,9 @@ async function tokens(form) {
   const t = await res.json();
   key = t.access_token;
   sessionStorage.setItem("key", key);
-  sessionStorage.setItem("sso", JSON.stringify({ refresh: t.refresh_token, id: t.id_token, expires: Date.now() + t.expires_in * 1000 }));
+  // Roles travel in the token, so renew well before it runs out: a role an admin
+  // grants then shows within half a minute instead of after several.
+  sessionStorage.setItem("sso", JSON.stringify({ refresh: t.refresh_token, id: t.id_token, expires: Date.now() + Math.min(t.expires_in, 60) * 1000 }));
 }
 
 const session = () => JSON.parse(sessionStorage.getItem("sso") || "null");
