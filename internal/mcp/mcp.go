@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +26,7 @@ import (
 const (
 	maxJobs   = 10        // per session, so an assistant cannot flood the mesh
 	maxInput  = 100 << 20 // bytes
+	maxListed = 50        // jobs in one list
 	maxInline = 20_000    // bytes of result or log returned to the assistant
 )
 
@@ -72,6 +74,8 @@ type params struct {
 	Arch      string  `json:"arch"`
 	Price     float64 `json:"price_per_hour"` // euros; 0 removes the price
 	OwnerOnly bool    `json:"owner_only"`
+	State     string  `json:"state"`
+	Search    string  `json:"search"`
 }
 
 func inline(b []byte) string {
@@ -196,6 +200,28 @@ func (c *client) unavailable(name string) bool {
 	return c.hosted && c.signalOnly && (name == "submit_job" || name == "job_result")
 }
 
+// jobs lists the newest jobs. Commands are left out: they may hold secrets.
+func (c *client) jobs(p params) (string, error) {
+	out, err := c.call("GET", "/v1/jobs?"+url.Values{"state": {p.State}, "q": {p.Search}}.Encode(), nil)
+	if err != nil {
+		return "", err
+	}
+	var list []struct {
+		ID      int64     `json:"id"`
+		Name    string    `json:"name"`
+		State   string    `json:"state"`
+		Machine string    `json:"machine"`
+		Created time.Time `json:"created_at"`
+		Seconds float64   `json:"seconds"`
+		Waiting string    `json:"waiting,omitempty"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return "", err
+	}
+	out, err = json.Marshal(list[:min(len(list), maxListed)])
+	return fmt.Sprintf("Newest first, at most %d. Now: %s.\n%s", maxListed, time.Now().UTC().Format(time.RFC3339), out), err
+}
+
 func (c *client) run(name string, p params) (string, error) {
 	if c.unavailable(name) {
 		return "", errors.New("this server only coordinates: job data does not pass through it, so deploy jobs and read results in the app")
@@ -206,6 +232,11 @@ func (c *client) run(name string, p params) (string, error) {
 	switch name {
 	case "list_machines":
 		return c.machines()
+	case "list_jobs":
+		return c.jobs(p)
+	case "list_job_types":
+		out, err := c.call("GET", "/v1/job-types", nil)
+		return inline(out), err
 	case "get_billing":
 		out, err := c.call("GET", "/v1/billing", nil)
 		return "Amounts are in millionths of a euro.\n" + inline(out), err
@@ -297,7 +328,7 @@ func tool(name, description string, required []string, props map[string]any) map
 // allowed hides tools the key's role cannot use. The server enforces the role;
 // this only keeps the assistant from trying.
 func allowed(role string, consumer bool, all []any) []any {
-	read := []string{"list_machines", "job_status", "job_result", "job_logs"}
+	read := []string{"list_machines", "list_jobs", "list_job_types", "job_status", "job_result", "job_logs"}
 	money := []string{"get_billing", "list_partners"}
 	deploy := []string{"submit_job", "cancel_job"}
 	manage := []string{"set_machine_price", "set_machine_sharing"}
@@ -361,12 +392,15 @@ func tools() []any {
 				"allow_standard":     map[string]any{"type": "boolean", "description": "also allow gVisor machines, which isolate less than a VM. Ask the user first."},
 				"arch":               str("amd64 (default) or arm64"),
 				"cpu":                num("default 1"), "mem_mb": num("default 512"), "timeout_s": num("default 3600")}),
+		tool("list_jobs", "List your jobs with state, machine, time and run seconds. Use it to find job numbers.", []string{},
+			map[string]any{"state": str("only pending, running, succeeded, failed or cancelled"), "search": str("part of a job's number, name, command or machine")}),
+		tool("list_job_types", "List the ready-made job types that can be deployed.", []string{}, map[string]any{}),
 		tool("job_status", "Get a job's state. Jobs take at least half a minute.", []string{"job_id"}, id),
 		tool("job_result", "Get a succeeded job's output.", []string{"job_id"},
 			map[string]any{"job_id": num("job number"), "save_to": str("new local file for the result")}),
 		tool("job_logs", "Get a job's logs.", []string{"job_id"}, id),
 		tool("cancel_job", "Cancel a job.", []string{"job_id"}, id),
-		tool("get_billing", "Balance, spending, earnings and recent transactions.", []string{}, map[string]any{}),
+		tool("get_billing", "Balance, earnings, spending in total and this month, this month's costliest jobs, and recent transactions.", []string{}, map[string]any{}),
 		tool("list_partners", "Companies in the marketplace, partnerships and pending requests. Changing them is done in the app.", []string{}, map[string]any{}),
 		tool("set_machine_price", "Set one of your machines' hourly price. Confirm with the user first.", []string{"machine_id", "price_per_hour"},
 			map[string]any{"machine_id": num("your own machine"), "price_per_hour": map[string]any{"type": "number", "description": "euros per hour; 0 removes the price, and then only the owner can use the machine"}}),

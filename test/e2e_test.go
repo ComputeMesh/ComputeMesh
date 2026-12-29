@@ -690,6 +690,10 @@ func TestBilling(t *testing.T) {
 		t.Fatalf("cost=%d seller=%d fee=%d", cost, p.Earned, all.Balance)
 	}
 
+	if b.MonthSpent != cost || len(b.ByJob) != 1 || b.ByJob[0].Amount != cost || len(p.ByJob) != 0 || all.ByJob != nil {
+		t.Fatalf("this month: buyer %+v seller %+v operator %+v", b, p, all)
+	}
+
 	days, err := st.Stats(ctx, store.User{ID: &buyer}, "UTC")
 	must(t, err)
 	mine, err := st.Stats(ctx, store.User{ID: &seller}, "UTC")

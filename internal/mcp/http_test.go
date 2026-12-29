@@ -19,6 +19,10 @@ func TestHosted(t *testing.T) {
 		case "/v1/me":
 			_, _ = io.WriteString(w, `{}`)
 		case "/v1/jobs":
+			if r.Method == http.MethodGet {
+				_, _ = io.WriteString(w, `[{"id":7,"name":"report","state":"failed","command":["curl","-H","token"]}]`)
+				return
+			}
 			submitted++
 			_, _ = io.WriteString(w, `{"id":1}`)
 		case "/v1/jobs/1":
@@ -52,6 +56,9 @@ func TestHosted(t *testing.T) {
 	}
 	if _, out := send(open, "good", "", list); !strings.Contains(out, "submit_job") || strings.Contains(out, "input_file") || strings.Contains(out, "save_to") {
 		t.Error("tools:", out)
+	}
+	if _, out := send(quiet, "good", "", call("list_jobs", `{"state":"failed"}`)); !strings.Contains(out, "report") || strings.Contains(out, "curl") {
+		t.Error("job list:", out)
 	}
 	// The server's own files and addresses users supply stay out of reach.
 	for _, c := range []string{call("submit_job", `{"input_file":"/etc/hosts"}`), call("job_result", `{"job_id":1,"save_to":"/tmp/x"}`), call("job_result", `{"job_id":1}`)} {

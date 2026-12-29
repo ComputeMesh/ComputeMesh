@@ -10,7 +10,7 @@ The `mesh` command submits and follows jobs, and connects `kubectl` to a [rented
 
 ## AI assistants
 
-Assistants that support the Model Context Protocol (MCP), such as Claude, can use ComputeMesh directly: list machines, run a job and read the result.
+Assistants that support the Model Context Protocol (MCP), such as Claude, can use ComputeMesh directly: list machines and jobs, see spending, run a job and read the result.
 
 Create an access key on the **AI assistants** page. The page then shows what to copy for your assistant.
 

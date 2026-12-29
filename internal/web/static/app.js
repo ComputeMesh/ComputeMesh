@@ -1596,7 +1596,7 @@ function drawRoles() {
   $("roleCan").replaceChildren(...can.map(t => el("li", t)));
   $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...NEVER].map(t => el("li", t)));
 }
-$("keyCreate").onchange = drawRoles;
+$("keyCreate").onchange = () => { drawRoles(); drawSetup(); };
 let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
 
 async function drawKeys() {
@@ -1650,7 +1650,11 @@ function drawSetup() {
   tabs($("aiTabs"), Object.entries(all).map(([id, a]) => [id, a.name]), aiTab, t => { aiTab = t; drawSetup(); });
   // A signal-only server takes no jobs from assistants, so do not suggest it.
   $("aiSignal").hidden = !me.signal_only;
-  set("ex2", me.signal_only ? "What have we spent this month, and on which jobs?" : "Run a job that counts the words in this text, and show me the result.");
+  // Suggest only what this server and the chosen key's role can answer.
+  const role = $("keyCreate").elements.role.value;
+  set("ex2", role !== "jobs" ? "What have we spent this month, and on which jobs?"
+    : me.signal_only ? "Which of my jobs are running or failed?" : "Run a job that counts the words in this text, and show me the result.");
+  set("ex3", me.signal_only ? "What kinds of jobs can I run on ComputeMesh?" : "Show the logs of my last job and explain why it failed.");
 }
 
 function forgetKey() {

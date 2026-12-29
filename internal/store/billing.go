@@ -167,14 +167,23 @@ type Balance struct {
 	Balance int64  `json:"balance"`
 }
 
+// JobCost is what one job was charged this month.
+type JobCost struct {
+	Job    int64  `json:"job_id"`
+	Name   string `json:"name"`
+	Amount int64  `json:"amount"`
+}
+
 type Billing struct {
-	Balance  int64     `json:"balance"` // the platform's fees for the operator
-	Reserved int64     `json:"reserved"`
-	Spent    int64     `json:"spent"`
-	Earned   int64     `json:"earned"`
-	Entries  []Entry   `json:"entries"` // one page, newest first
-	Total    int       `json:"total_entries"`
-	Accounts []Balance `json:"accounts,omitempty"` // operator only
+	MonthSpent int64     `json:"month_spent"`            // since the 1st of this month
+	ByJob      []JobCost `json:"month_by_job,omitempty"` // the 20 that cost most; not for the operator
+	Balance    int64     `json:"balance"`                // the platform's fees for the operator
+	Reserved   int64     `json:"reserved"`
+	Spent      int64     `json:"spent"`
+	Earned     int64     `json:"earned"`
+	Entries    []Entry   `json:"entries"` // one page, newest first
+	Total      int       `json:"total_entries"`
+	Accounts   []Balance `json:"accounts,omitempty"` // operator only
 }
 
 // Billing returns the user's account, or the platform's view for the operator.
@@ -187,6 +196,22 @@ func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billi
 		COALESCE(sum(amount) FILTER (WHERE kind='earning'), 0)::bigint, count(*)
 		FROM ledger WHERE $1::bigint IS NULL OR account_id = $1`, u.ID).Scan(&b.Spent, &b.Earned, &b.Total); err != nil {
 		return b, err
+	}
+	if err = s.DB.QueryRow(ctx, `SELECT COALESCE(-sum(amount), 0)::bigint FROM ledger
+		WHERE kind='charge' AND created_at >= date_trunc('month', now()) AND ($1::bigint IS NULL OR account_id = $1)`, u.ID).Scan(&b.MonthSpent); err != nil {
+		return b, err
+	}
+	if !u.Admin() {
+		costs, err := s.DB.Query(ctx, `SELECT l.job_id, COALESCE(j.name, ''), -sum(l.amount)::bigint
+			FROM ledger l LEFT JOIN jobs j ON j.id=l.job_id
+			WHERE l.kind='charge' AND l.job_id IS NOT NULL AND l.created_at >= date_trunc('month', now()) AND l.account_id = $1
+			GROUP BY l.job_id, j.name ORDER BY 3 DESC, 1 DESC LIMIT 20`, u.ID)
+		if err != nil {
+			return b, err
+		}
+		if b.ByJob, err = pgx.CollectRows(costs, pgx.RowToStructByPos[JobCost]); err != nil {
+			return b, err
+		}
 	}
 	rows, err := s.DB.Query(ctx, `SELECT COALESCE(a.name, 'ComputeMesh'), l.job_id, l.kind, l.amount, l.created_at
 		FROM ledger l LEFT JOIN accounts a ON a.id=l.account_id
