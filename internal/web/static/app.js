@@ -1580,13 +1580,16 @@ const KEY_ROLES = {
   viewer: { name: "Viewer", can: ["See jobs, logs and results", "See machines and prices", "See spending, earnings and partners"], cannot: ["Deploy or cancel jobs", "Change machines"] },
   jobs: { name: "Jobs", can: ["List machines and prices", "Deploy and cancel jobs", "Read logs and results"], cannot: ["See billing or partners", "Change machines"] },
   manager: { name: "Manager", can: ["Everything a Viewer and Jobs can", "Change your machines' prices", "Make a machine owner-only or shared"], cannot: [] },
+  admin: { name: "Admin", can: ["Everything a Manager can", "Request, accept, decline and end partnerships", "Remove your machines"], cannot: [] },
 };
-const NEVER = ["Accept or end partnerships", "Add or remove machines", "Add credit, or manage keys"];
+const NEVER = ["Add machines", "Manage keys or team members"];
+const NOT_ADMIN = ["Accept or end partnerships", "Remove machines"];
 
 function drawRoles() {
   const form = $("keyCreate"), options = [...form.querySelectorAll("[name=role]")];
   for (const o of options) {
-    o.disabled = o.value === "jobs" ? !me.consumer : o.value === "manager" ? !(me.provider && canManage()) : false;
+    o.disabled = o.value === "jobs" ? !me.consumer : o.value === "manager" ? !(me.provider && canManage())
+      : o.value === "admin" ? !(me.company && me.company_admin) : false;
     o.closest("label").classList.toggle("off", o.disabled);
   }
   if (form.elements.role.value === "" || options.find(o => o.checked)?.disabled) options.find(o => !o.disabled).checked = true;
@@ -1594,7 +1597,7 @@ function drawRoles() {
   const can = role === KEY_ROLES.manager
     ? [me.consumer ? "Everything a Viewer and Jobs can" : "Everything a Viewer can", ...role.can.slice(1)] : role.can;
   $("roleCan").replaceChildren(...can.map(t => el("li", t)));
-  $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...NEVER].map(t => el("li", t)));
+  $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...(role === KEY_ROLES.admin ? [] : NOT_ADMIN), ...NEVER].map(t => el("li", t)));
 }
 $("keyCreate").onchange = () => { drawRoles(); drawSetup(); };
 let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
@@ -1666,6 +1669,8 @@ $("keyCreate").onsubmit = e => {
   const f = e.target;
   $("keyError").textContent = "";
   run(async () => {
+    if (f.elements.role.value === "admin" && !await ask({ title: "Create an admin key?", danger: true, ok: "Create admin key",
+      text: "Whoever has this key, or an assistant that is misled, can accept partners who then run jobs on your machines, and can remove machines. Keep it private and revoke it when you no longer need it." })) return;
     try {
       freshKey = (await (await api("/v1/keys", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, role: f.elements.role.value }) })).json()).key;
       f.elements.name.value = "";

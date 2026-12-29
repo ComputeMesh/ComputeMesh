@@ -21,6 +21,14 @@ func (s *Server) companyAdmin(h userHandler) http.HandlerFunc {
 	})
 }
 
+// signer is who an agreement says accepted it.
+func signer(u store.User) string {
+	if u.KeyRole != "" {
+		return u.Name + " (access key)"
+	}
+	return u.Name
+}
+
 // market is for companies and the operator.
 func (s *Server) market(w http.ResponseWriter, r *http.Request, u store.User) {
 	if !u.Company && !u.Admin() {
@@ -111,7 +119,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "that is your own company", http.StatusBadRequest)
 		return
 	default:
-		err = s.Sched.RequestPartner(r.Context(), req.Owner, u.Account, u.Name, req.Version)
+		err = s.Sched.RequestPartner(r.Context(), req.Owner, u.Account, signer(u), req.Version)
 	}
 	if errors.Is(err, store.ErrTermsChanged) {
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -149,7 +157,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, terms, http.StatusBadRequest)
 		return
 	default:
-		err = s.Sched.AcceptPartner(r.Context(), *u.ID, req.Company, u.Name)
+		err = s.Sched.AcceptPartner(r.Context(), *u.ID, req.Company, signer(u))
 	}
 	if err != nil {
 		fail(w, err)

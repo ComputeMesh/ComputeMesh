@@ -346,6 +346,28 @@ func TestEndToEnd(t *testing.T) {
 		if _, me := call("GET", "/v1/me", viewer, ""); !strings.Contains(me, `"key_role":"viewer"`) {
 			t.Fatal(me)
 		}
+		acme, err := st.SSOAccount(ctx, "company:keys-co", "keys-co")
+		must(t, err)
+		boss := store.User{ID: &acme, Name: "boss", Company: true, CompanyAdmin: true, Consumer: true, Provider: true}
+		must(t, st.CreateAccessKey(ctx, boss, "x", "admin", api.Hash("cm_admin")))
+		for _, c := range []struct {
+			method, path string
+			want         int
+		}{
+			{"POST", "/v1/market/incoming", 404}, // allowed, and there is no such request
+			{"POST", "/v1/keys", 403}, {"POST", "/v1/enroll-tokens", 403}, {"POST", "/v1/market/listing", 403},
+		} {
+			if got, body := call(c.method, c.path, "cm_admin", `{"company":"nobody","accept":true,"terms":true}`); got != c.want {
+				t.Fatalf("admin %s: %d %s, want %d", c.path, got, body, c.want)
+			}
+		}
+		if got, _ := call("POST", "/v1/keys", "k", `{"name":"x","role":"admin"}`); got != http.StatusForbidden {
+			t.Fatal("the operator made an admin key: ", got)
+		}
+		boss.CompanyAdmin = false
+		if err := st.CreateAccessKey(ctx, boss, "x", "admin", "h2"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("a member made an admin key: %v", err)
+		}
 		member := store.User{ID: new(int64), Company: true, Provider: true}
 		if err := st.CreateAccessKey(ctx, member, "x", "manager", "h"); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("a member made a manager key: %v", err)

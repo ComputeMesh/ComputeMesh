@@ -24,7 +24,7 @@ type AccessKey struct {
 }
 
 func (s *Store) CreateAccessKey(ctx context.Context, u User, name, role, hash string) error {
-	if role == "manager" && (!manages(u) || !u.Provider) {
+	if role == "manager" && (!manages(u) || !u.Provider) || role == "admin" && !(u.Company && u.CompanyAdmin) {
 		return ErrNotFound
 	}
 	tag, err := s.DB.Exec(ctx, `INSERT INTO access_keys (account_id, name, created_by, key_hash, role, consumer, provider)
@@ -62,7 +62,7 @@ func (s *Store) UserByAccessKey(ctx context.Context, hash string) (User, error) 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}
-	// Only a manager key, made by someone allowed to manage, changes machines.
-	u.Account, u.CompanyAdmin = u.Name, u.Company && u.KeyRole == "manager"
+	// Only manager and admin keys, made by someone allowed to, act for the company.
+	u.Account, u.CompanyAdmin = u.Name, u.Company && (u.KeyRole == "manager" || u.KeyRole == "admin")
 	return u, err
 }

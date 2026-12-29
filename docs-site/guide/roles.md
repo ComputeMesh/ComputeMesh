@@ -11,8 +11,9 @@ A **company admin** accepts partners, manages machines and publishes the company
 | Viewer | See jobs, results, machines, spending and partners |
 | Jobs | Run and cancel jobs, read results |
 | Manager | Both, plus machine price and sharing |
+| Admin | Also request, accept, decline and end partnerships, and remove machines. Only a company admin can create one |
 
-No key can accept partners, add or remove machines, add credit, or manage keys.
+No key can add machines or manage keys and team members. An agreement accepted with a key is recorded as accepted by an access key.
 
 ## Joining
 
