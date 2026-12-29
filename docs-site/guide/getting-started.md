@@ -2,37 +2,32 @@
 
 New here? [Watch the 80-second introduction](https://youtu.be/jFyblS-k2bs) on YouTube.
 
-Three ways to try ComputeMesh, from quickest to most complete.
+computemesh.io is an early preview for invited companies. To ask for access, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) without private details, because issues are public. You can also [try it on your own computer](./try-it) or [host your own server](./hosting).
 
-## 1. Demo: no setup
+## Accept the invitation
 
-You need [Go](https://go.dev/dl/) 1.26.5 or later. Jobs are **simulated**: no container runs, and nothing is kept.
+1. Open the link in the invitation email and choose a password.
+2. Sign in at [computemesh.io](https://computemesh.io).
+3. If you are a company admin, invite colleagues under **Team**.
 
-```sh
-git clone https://github.com/ComputeMesh/ComputeMesh.git
-cd ComputeMesh
-go run ./cmd/demo
-```
+## Run your first job
 
-Open the link it prints. Press Ctrl+C to stop.
+1. **Connect storage.** On the **Storage** page, add an S3-compatible bucket. Use a key limited to that bucket. See [Storage and data](./storage).
+2. **Find a partner.** In **Marketplace**, request capacity from a company. The job can run once its admin accepts and your account has credit, which the operator adds.
+3. **Deploy.** Choose **Deploy job**, a task, a file from your storage and a size.
+4. **Collect the result.** It is written to your bucket. The job's page shows its state, cost and the machine it ran on.
 
-## 2. Real jobs on your Mac
+Your own machine works too, and costs nothing: add it first, then deploy to it.
 
-You also need Docker and [Lima](https://lima-vm.io). In the project folder:
+## Share your first machine
 
-```sh
-docker run -d --name mesh-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=mesh postgres:17-alpine
-export DATABASE_URL="postgres://postgres:dev@127.0.0.1:5432/mesh?sslmode=disable"
-export MESH_API_KEY=$(openssl rand -hex 16)
-echo "$MESH_API_KEY"       # you sign in with this
-sh tools/build-agents.sh   # builds the agent that machines download
-go run ./cmd/api           # then open http://127.0.0.1:8080
-```
+1. Choose **Add your hardware** and run the command it shows on the machine.
+2. Set an hourly price.
+3. Fill in your company profile, so that partners can find you. The operator reviews it first.
+4. Accept the companies you want to work with.
 
-Sign in, choose **Add your hardware** and run the command it shows. Then [run a job](/guide/run-jobs).
+See [Share your hardware](./providers).
 
-The database password `dev` is for this local test only.
-
-## 3. A server for your companies
-
-Host ComputeMesh with HTTPS and single sign-on on one server. See [Running ComputeMesh](/guide/operations).
+::: warning Before you send data
+A machine's owner can technically read the data of jobs that run there. Read [Shared responsibility](./responsibilities) first.
+:::

@@ -2,11 +2,11 @@
 
 ## AI jobs
 
-Run ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on one card, an NVIDIA Tesla T4, under gVisor. Other graphics cards are not yet tested. See [Share your hardware](./providers#graphics-processors).
+Run ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on one card, an NVIDIA Tesla T4, under gVisor. Other graphics cards are not yet tested. See [Share your hardware](./platforms#graphics-processors).
 
 ## AI agents
 
-[Agent tasks](./agents) run your agent once or keep it always on. An agent that needs the internet runs only on your own machines, not a partner's. An agent that calls an outside model needs no graphics processor.
+[AI agents](./agents) run once or stay always on. An agent that needs the internet runs only on your own machines, not a partner's. An agent that calls an outside model needs no graphics processor.
 
 ## AI assistants
 
@@ -14,11 +14,11 @@ Assistants that support the Model Context Protocol (MCP), such as Claude, can [l
 
 ## Model endpoints
 
-A [model endpoint](./run-jobs#model-endpoints) serves a model and streams its answers.
+A [model endpoint](./notebooks#model-endpoints) serves a model and streams its answers, on a self-hosted server.
 
 ## In signal-only mode
 
-computemesh.io runs in [signal-only mode](./operations#signal-only):
+computemesh.io runs in [signal-only mode](./hosting#signal-only):
 
 - Notebooks and model endpoints are off.
 - AI assistants can run jobs, on files in the `assistant/` folder of your connected storage. They cannot send input as text or read results. See [AI assistants](./integrations#ai-assistants).

@@ -1,3 +1,8 @@
+---
+aside: false
+pageClass: wide-page
+---
+
 # How it works
 
 ComputeMesh connects two kinds of company. A company can be both.
@@ -14,7 +19,7 @@ ComputeMesh connects two kinds of company. A company can be both.
 2. **The provider publishes a company profile.** The platform operator reviews it before it appears in the marketplace.
 3. **The customer requests capacity.** Both company admins accept the terms, and the two companies become partners.
 4. **The customer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
-5. **The result comes back.** The customer downloads the output and logs, and the machine is released.
+5. **The result comes back.** It is written to the customer's storage, and the machine is released.
 
 ## Company profiles
 
@@ -43,6 +48,6 @@ Like data spaces such as Catena-X, providers set terms, customers accept them, a
 
 ## What happens during a job
 
-![The steps of a job between the customer, ComputeMesh and the provider machine.](/arch-job.svg)
+![The nine steps of a job between the customer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
 
 The agent only makes outgoing connections, so a provider does not open any incoming port, unless they choose to offer SSH. If a machine stops responding, its job goes back to the queue, and is given up after three attempts.

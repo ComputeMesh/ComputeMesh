@@ -1,5 +1,7 @@
 # Security
 
+What protects your work, and what does not. See also [Data protection](./data-protection) and [Shared responsibility](./responsibilities).
+
 ## Isolation levels
 
 | Level | How work is separated | Availability |
@@ -12,7 +14,7 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 
 ## Controls on a job
 
-- No network access (except agent tasks, always-on agents and CI builds on your own machines, and rented clusters, which reach the internet only)
+- No network access (except AI agents and CI builds on your own machines, and rented clusters, which reach the internet only)
 - Read-only system, unprivileged user, no extra Linux permissions
 - Limits on processors, memory, processes, time and disk space
 - Images pinned by digest
@@ -26,6 +28,8 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 - Do not send highly sensitive or regulated data to another company's machine.
 
 ## SSH
+
+![SSH goes straight to the pod. The agent accepts only the job's key.](/arch-ssh.svg)
 
 SSH is off unless a machine's owner offers it. It then opens one port on that machine.
 
@@ -46,5 +50,5 @@ SSH is off unless a machine's owner offers it. It then opens one port on that ma
 Sign-in uses single sign-on (OpenID Connect). Each company sees only its own jobs and billing.
 
 - Access keys end after 90 days unless you choose another period, and can be revoked at any time.
-- On a hosted server, the operator must use a second factor to sign in.
-- On a hosted server, the operator's fixed key works only from named addresses.
+- Servers set up with [`deploy/hosted`](./hosting) ask the operator for a second factor at sign-in.
+- The operator's fixed key can be limited to named addresses.

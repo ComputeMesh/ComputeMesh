@@ -2,6 +2,10 @@
 
 A provider can let partners rent a small Kubernetes cluster on a machine.
 
+::: info Self-hosted servers only
+Traffic to the cluster passes through the ComputeMesh server, so this is off in [signal-only mode](./hosting#signal-only) and on computemesh.io.
+:::
+
 1. In the Marketplace, choose **Rent cluster** and pick processors, memory and hours (1 to 24).
 2. When it is ready, run `mesh kube <number>` on your computer (see below).
 3. Use `kubectl` as usual.

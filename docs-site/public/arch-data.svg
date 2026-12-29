@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 474" width="1120" height="474" role="img" aria-label="Where job data goes in signal-only mode and in default mode" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Where job data goes in signal-only mode and in default mode</title><rect width="1120" height="474" fill="#fff"/>
+<rect x="20" y="20" width="530" height="434" rx="4" fill="#f8fbff" stroke="#1257d6" stroke-width="1.6"/>
+<path d="M110 214L110 99L246 99" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M460 214L460 99L324 99" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M149 245L421 245" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<rect x="40" y="326" width="490" height="110" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="570" y="20" width="530" height="434" rx="4" fill="#fafbfc" stroke="#475569" stroke-width="1.6"/>
+<path d="M660 206L660 99L796 99" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M1010 206L1010 99L874 99" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<rect x="590" y="326" width="490" height="110" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="20" y="20" width="30" height="30" rx="4.8" fill="#1257d6"/><path transform="translate(26.3 26.3) scale(0.725)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="60" y="40" font-size="14" fill="#1257d6" font-weight="650" text-anchor="start">Signal-only mode</text>
+<text x="530" y="40" font-size="12.5" fill="#526077" font-weight="400" text-anchor="end">computemesh.io, or your own server</text>
+<rect x="258" y="72" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(269.3 83.3) scale(1.305)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="285" y="146" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">ComputeMesh</text>
+<rect x="83" y="218" width="54" height="54" rx="8.6" fill="#0b7a75"/><path transform="translate(94.3 229.3) scale(1.305)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="110" y="292" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">You, your storage</text>
+<rect x="433" y="218" width="54" height="54" rx="8.6" fill="#0f2a4a"/><path transform="translate(444.3 229.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="460" y="292" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Provider machine</text>
+<path d="M254 99L244 94L244 104z" fill="#1257d6"/>
+<path d="M316 99L326 104L326 94z" fill="#1257d6"/>
+<path d="M429 245L419 240L419 250z" fill="#0b7a75"/>
+<path d="M141 245L151 250L151 240z" fill="#0b7a75"/>
+<text x="285" y="272" font-size="13" fill="#0b7a75" font-weight="650" text-anchor="middle">files, directly</text>
+<text x="118" y="90" font-size="12.5" fill="#1257d6" font-weight="400" text-anchor="start">job request</text>
+<text x="452" y="90" font-size="12.5" fill="#1257d6" font-weight="400" text-anchor="end">status</text>
+<text x="56" y="350" font-size="13" fill="#0f172a" font-weight="650" text-anchor="start">What the ComputeMesh server holds</text>
+<text x="56" y="373" font-size="13" fill="#526077" font-weight="400" text-anchor="start">Job name, image, command, size, times and price</text>
+<text x="56" y="394" font-size="13" fill="#526077" font-weight="400" text-anchor="start">Your storage key, encrypted</text>
+<text x="56" y="415" font-size="13" fill="#526077" font-weight="400" text-anchor="start">Logs, only for jobs where you choose to keep them</text>
+<rect x="570" y="20" width="30" height="30" rx="4.8" fill="#475569"/><path transform="translate(576.3 26.3) scale(0.725)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="610" y="40" font-size="14" fill="#475569" font-weight="650" text-anchor="start">Default mode</text>
+<text x="1080" y="40" font-size="12.5" fill="#526077" font-weight="400" text-anchor="end">your own server only</text>
+<rect x="808" y="72" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(819.3 83.3) scale(1.305)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="835" y="146" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">ComputeMesh</text>
+<rect x="633" y="218" width="54" height="54" rx="8.6" fill="#0b7a75"/><path transform="translate(644.3 229.3) scale(1.305)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="660" y="292" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">You</text>
+<text x="660" y="309" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">upload and download</text>
+<rect x="983" y="218" width="54" height="54" rx="8.6" fill="#0f2a4a"/><path transform="translate(994.3 229.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1010" y="292" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Provider machine</text>
+<path d="M804 99L794 94L794 104z" fill="#0b7a75"/>
+<path d="M660 214L655 204L665 204z" fill="#0b7a75"/>
+<path d="M866 99L876 104L876 94z" fill="#0b7a75"/>
+<path d="M1010 214L1005 204L1015 204z" fill="#0b7a75"/>
+<text x="668" y="90" font-size="12.5" fill="#0b7a75" font-weight="650" text-anchor="start">files and logs</text>
+<text x="1002" y="90" font-size="12.5" fill="#0b7a75" font-weight="650" text-anchor="end">files and logs</text>
+<text x="606" y="350" font-size="13" fill="#0f172a" font-weight="650" text-anchor="start">What the ComputeMesh server holds</text>
+<text x="606" y="373" font-size="13" fill="#526077" font-weight="400" text-anchor="start">The same, plus input files, results and logs</text>
+<text x="606" y="394" font-size="13" fill="#526077" font-weight="400" text-anchor="start">Each file up to 100 MB</text>
+<text x="606" y="415" font-size="13" fill="#526077" font-weight="400" text-anchor="start">Larger files use your own storage, as on the left</text>
+</svg>

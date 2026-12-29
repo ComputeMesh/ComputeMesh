@@ -26,7 +26,7 @@ ComputeMesh is an open-source marketplace for GPU and other computing power betw
 
 | If you need computing power | If you have idle machines |
 |---|---|
-| Run jobs, notebooks and model endpoints without buying servers | Earn from capacity that would sit unused |
+| Run AI and other jobs without buying servers | Earn from capacity that would sit unused |
 | Choose machines near your users or data | Set your price and accept each partner |
 | Keep work in a country or in the EU | Open no inbound ports: the agent connects outwards (optional SSH needs one) |
 | Pay per second of use | Remove a machine at any time |
@@ -59,10 +59,9 @@ More in [AI workloads and agents](docs-site/guide/ai.md).
 
 **Run work**
 - Ready-made jobs (embeddings, text from PDFs and images, data cleaning, video and more) or your own container
-- Jupyter notebooks in the browser
-- Model endpoints, with streamed answers
-- Rented Kubernetes clusters, used with `kubectl` from your computer
-- Agent tasks, including always-on agents, on your own machines
+- Pods you open with your own `ssh`, straight to the machine
+- Self-hosted servers only: Jupyter notebooks, model endpoints with streamed answers, and rented Kubernetes clusters
+- AI agents, once or always on, on your own machines
 - CI/CD builds for GitHub Actions and GitLab CI, on your own machines (not yet tried against a real repository)
 - Access for AI assistants through MCP
 
@@ -95,9 +94,9 @@ More in [AI workloads and agents](docs-site/guide/ai.md).
 
 ### What happens to a job
 
-![The eight steps of a job between the customer, the server and the machine.](docs-site/public/arch-job.svg)
+![The nine steps of a job between the customer, their storage, ComputeMesh and the provider machine.](docs-site/public/arch-job.svg)
 
-The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](docs-site/guide/operations.md#signal-only) they do not: job data goes between your storage and the machine, and logs are stored only for jobs where you choose to keep them. Names, sizes, prices and storage keys still pass through ComputeMesh.
+The diagrams show [signal-only mode](docs-site/guide/hosting.md#signal-only), as on computemesh.io: job data goes between your storage and the machine, and logs are stored only for jobs where you choose to keep them. Names, sizes, prices and storage keys still pass through ComputeMesh. A self-hosted server can also carry files itself.
 
 ### Isolation
 
@@ -135,8 +134,9 @@ GPU: tested on one card, an NVIDIA Tesla T4, under gVisor. All three GPU job typ
 - [How it works](docs-site/guide/how-it-works.md)
 - [Run a job](docs-site/guide/run-jobs.md)
 - [Share your hardware](docs-site/guide/providers.md)
-- [Security](docs-site/guide/security.md)
-- [Host your own](docs-site/guide/operations.md), using [`deploy/hosted`](deploy/hosted)
+- [Security](docs-site/guide/security.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)
+- [API reference](docs-site/guide/api.md)
+- [Host your own](docs-site/guide/hosting.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built
 
 ## Contributing

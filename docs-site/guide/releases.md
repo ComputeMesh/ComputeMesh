@@ -1,0 +1,20 @@
+# Release notes
+
+ComputeMesh is updated continuously during the preview. Agents update themselves, except inside imported Kubernetes clusters.
+
+## December 2026
+
+**Changed**
+- A job whose own program fails is now charged for the time it used, and runs only once. Runs that fail because of the machine stay free.
+- New access keys end after 90 days unless you choose another period. Existing keys are unchanged.
+- A job that writes more disk than it asked for is stopped.
+
+**New**
+- [Pods with SSH](./pods), straight to the machine
+- [Interruptible jobs](./run-jobs#interruptible-jobs) at a lower price, and taking a machine back
+- [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs
+- [Signal-only mode](./hosting#signal-only)
+- Agreements that ComputeMesh enforces, and partner approval of price increases
+- Invitations by email link
+- GPU jobs, tested on an NVIDIA Tesla T4
+- For operators: encrypted backups, separate database logins and automatic deletion of old data

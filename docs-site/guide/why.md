@@ -13,7 +13,7 @@ The farther a machine is from you, the longer every request takes. Distance adds
 
 A large cloud has a limited number of regions. A partner's machine can be in your city, your country or your industry park. ComputeMesh shows you how far each machine is and lets you set a limit.
 
-![A job with the rules "EU only, under 50 milliseconds" is matched to nearby partner machines. A distant machine is filtered out. The figures are examples.](/arch-placement.svg)
+![A job that needs the EU, under 50 milliseconds and a virtual machine is matched to two nearby machines. A distant machine is filtered out. The figures are examples.](/arch-placement.svg)
 
 - **Measured, not guessed.** Each machine reports how long a connection takes to open, from your browser's route, your storage, or a place you name.
 - **A limit you set.** With a longest allowed latency, a job never starts on a machine that is farther away or not yet measured.
@@ -21,7 +21,7 @@ A large cloud has a limited number of regions. A partner's machine can be in you
 - **A record of what happened.** Every new run shows the machine, its location, its protection level and the latency at the time.
 
 ::: tip When nearby helps, and when it does not
-You gain only if a partner machine really is closer than your alternative. Notebooks pass through the ComputeMesh server, so the server's location counts too. For a long batch job, a few milliseconds make no difference.
+You gain only if a partner machine really is closer than your alternative. Notebooks pass through the ComputeMesh server, so its location counts too. For a long batch job, a few milliseconds make no difference.
 :::
 
 ## Benefits
@@ -52,11 +52,11 @@ You gain only if a partner machine really is closer than your alternative. Noteb
 | Cost before first use | High | None | None |
 | Where it runs | Your site | The provider's regions | Wherever your partners are |
 | Who operates the machine | You | A large provider | A company you chose |
-| Service guarantees | Yours to build | Published | **None yet** |
+| Service guarantees | Yours to build | Published | None yet |
 | Managed databases and other services | No | Yes | No |
 
 ComputeMesh does not replace a public cloud. It is for work that benefits from a partner you trust, a nearby machine or capacity that would otherwise sit idle.
 
-## Before you rely on it
+## Current limits
 
 ComputeMesh is an early preview. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine. We have not benchmarked it against public clouds. See [Product status](/guide/status).

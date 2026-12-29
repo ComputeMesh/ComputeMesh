@@ -1,4 +1,4 @@
-# Agent tasks
+# AI agents
 
 An AI agent usually needs to call a model service or another API. Tick **Network access** when deploying to allow that.
 

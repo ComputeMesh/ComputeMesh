@@ -1,0 +1,87 @@
+# API reference
+
+Everything in the web app uses the same HTTP API. During the preview it can change.
+
+## Basics
+
+- **Address:** `https://your-server/v1/...`, for example `https://computemesh.io/v1/me`
+- **Sign-in:** send an [access key](./roles#access-keys-for-programs) in the `Authorization` header.
+- **Format:** JSON in both directions. Logs are plain text.
+- **Money:** millionths of a euro. `7200000` is €7.20.
+
+```sh
+export MESH_SERVER=https://computemesh.io
+export MESH_API_KEY=cm_...
+curl -H "Authorization: Bearer $MESH_API_KEY" "$MESH_SERVER/v1/me"
+```
+
+## Run a job
+
+```sh
+curl -X POST "$MESH_SERVER/v1/jobs" \
+  -H "Authorization: Bearer $MESH_API_KEY" \
+  -d '{
+    "name": "word count",
+    "image": "alpine@sha256:<digest>",
+    "command": ["sh", "-c", "wc -w < /in/input > /out/result"],
+    "cpu": 1, "mem_mb": 256, "disk_mb": 512, "timeout_s": 300,
+    "arch": "amd64",
+    "input_object": "assistant/text.txt",
+    "output_object": "computemesh-results/count.txt"
+  }'
+```
+
+The answer holds the job's number: `{"id": 42}`.
+
+| Field | Meaning |
+|---|---|
+| `image` | Container image, pinned by digest |
+| `type` | A ready-made task instead of `image` and `command`. `GET /v1/job-types` lists them |
+| `command` | The command and its arguments |
+| `cpu`, `mem_mb`, `disk_mb`, `gpus` | Size |
+| `timeout_s` | Time limit in seconds, 24 hours at most |
+| `arch` | `amd64` or `arm64` |
+| `env` | Variables, each as `KEY=VALUE` |
+| `input_object`, `output_object` | Files in your connected storage |
+| `input_url`, `output_url` | Signed links, instead of connected storage |
+| `node_id` | A particular machine. Leave it out for any that fits |
+| `max_price` | Highest hourly price |
+| `country`, `max_latency` | Two-letter country code; longest latency in milliseconds |
+| `allow_standard` | `true` also allows partners' gVisor machines |
+| `interruptible` | `true` accepts [interruption](./run-jobs#interruptible-jobs) for a lower price |
+| `volume` | Name of a [volume](./storage#volumes-keep-files-between-runs) |
+| `ssh_key` | Your public key, to make the job a [pod](./pods) |
+| `keep_logs` | `true` stores the logs on a signal-only server |
+
+## Main requests
+
+| Request | Does | Smallest key role |
+|---|---|---|
+| `GET /v1/me` | Who the key belongs to, and what it may do | Viewer |
+| `GET /v1/jobs` | Lists jobs | Viewer |
+| `GET /v1/jobs/{id}` | One job, with its result if the server holds it | Viewer |
+| `GET /v1/jobs/{id}/logs` | Its logs | Viewer |
+| `POST /v1/jobs` | Runs a job | Jobs |
+| `POST /v1/jobs/{id}/cancel` | Cancels it | Jobs |
+| `GET /v1/nodes` | Your machines | Viewer |
+| `GET /v1/market` | Companies, offers and requests | Viewer |
+| `GET /v1/billing` | Balance and records | Viewer |
+| `POST /v1/nodes/{id}/price` | Sets a machine's price | Manager |
+
+## Job states
+
+`pending` → `assigned` → `running` → `succeeded`, `failed` or `cancelled`. While a job is pending, `waiting` says why.
+
+## Errors
+
+The status code says what kind of problem it is, and the body explains it in one sentence.
+
+| Code | Meaning |
+|---|---|
+| 400 | Something in the request is not valid |
+| 401 | The key is missing, wrong, ended or revoked |
+| 402 | Not enough credit |
+| 403 | The key's role or your account does not allow it |
+| 404 | Not found, or not yours |
+| 409 | Something else is using it, or has changed it |
+| 429 | Too many jobs waiting, or too many requests |

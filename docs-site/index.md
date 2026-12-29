@@ -3,29 +3,39 @@ layout: home
 hero:
   name: ComputeMesh
   text: "Run AI jobs on GPUs from companies you trust"
-  tagline: "Use partners' idle GPUs for prompts, speech to text and video. Choose them by latency, location and price."
+  tagline: "Use partners' idle capacity, close to you and at an agreed price. Your job files stay between your storage and the machine."
+  image:
+    light: /overview.png
+    dark: /overview-dark.png
+    alt: "The ComputeMesh overview page with example data"
   actions:
     - theme: brand
       text: Get started
       link: /guide/getting-started
     - theme: alt
-      text: Why ComputeMesh
-      link: /guide/why
-    - theme: alt
       text: Architecture
       link: /guide/architecture
+    - theme: alt
+      text: Security
+      link: /guide/security
 features:
-  - title: "Low latency by choice"
-    details: "See how far each machine is from you or your data, set a limit, and run on a partner nearby."
+  - title: "Your data takes the direct path"
+    details: "On computemesh.io, job files move between your storage and the machine. They do not pass through the ComputeMesh server."
+    link: /guide/data-protection
+    linkText: Data protection
+  - title: "Close to you"
+    details: "See how far each machine is, set a limit, and require a country or the EU."
+    link: /guide/placement
+    linkText: Location and latency
   - title: "Isolated by design"
     details: "Each job gets a fresh virtual machine, or a gVisor sandbox if you allow it, with no network by default."
+    link: /guide/security
+    linkText: Security
   - title: "No servers to buy"
     details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
+    link: /guide/pricing
+    linkText: Pricing
 ---
-
-## Watch: what is ComputeMesh?
-
-<Video />
 
 ## GPU and AI workloads
 
@@ -35,11 +45,21 @@ features:
 
 See [AI workloads and agents](/guide/ai).
 
+## Architecture at a glance
+
+![Customers and provider machines both connect to the ComputeMesh control plane. Job files go directly between the customer's storage and the machine.](/arch-overview.svg)
+
+See [Architecture and networking](/guide/architecture).
+
 ## How it works
 
 1. **Connect.** A provider adds a machine with one command.
 2. **Agree.** The two companies accept the terms and become partners.
 3. **Run.** Choose a task and a machine. Your data goes from your storage to the machine and back.
+
+## Introduction video
+
+<Video />
 
 ::: info
 Early preview: online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine. See [Product status](/guide/status).

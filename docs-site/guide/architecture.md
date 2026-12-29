@@ -9,7 +9,7 @@ ComputeMesh has one **control plane** that customers and machines both connect t
 
 ## Overview
 
-![Customers use the web console, command line or API to reach the ComputeMesh control plane. An agent at the provider site connects out to it and runs each job in its own virtual machine or sandbox. Files can move directly between the customer's storage and the machine.](/arch-overview.svg)
+![Customers and provider machines both connect to the ComputeMesh control plane. The agent runs each job in its own virtual machine or sandbox. Job files go directly between the customer's storage and the machine.](/arch-overview.svg)
 
 | Component | What it does |
 |---|---|
@@ -18,7 +18,7 @@ ComputeMesh has one **control plane** that customers and machines both connect t
 | Billing and policy | Usage, credit, prices and partnerships |
 | Database | PostgreSQL: accounts, jobs, leases and billing records |
 | Sign-in | Single sign-on with OpenID Connect |
-| Agent | A small program on each machine that runs jobs |
+| Agent | A small program on each provider machine that runs jobs. Not to be confused with an AI agent, which is a job |
 
 ## Design principles
 
@@ -42,9 +42,11 @@ The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) 
 
 ## What happens to a job
 
-![The eight steps of a job between the customer, the server and the machine.](/arch-job.svg)
+![The nine steps of a job between the customer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
 
-The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](/guide/operations#signal-only) they do not: job data goes between your storage and the machine, and logs are not stored. Names, sizes, prices and storage keys still pass through ComputeMesh.
+The diagrams show [signal-only mode](./hosting#signal-only), as on computemesh.io. A self-hosted server can also carry files and logs itself:
+
+![Where job data goes in each mode, and what the server holds.](/arch-data.svg)
 
 A job is held by a **lease** that the agent keeps renewing. If a machine disappears, the lease expires and the job goes back to the queue. After three attempts the job is marked failed. A job whose own program fails is marked failed at once.
 
@@ -56,18 +58,19 @@ A job is given only to a machine that meets all of its rules: permission to use 
 
 ## Live sessions
 
-A notebook is interactive, so its traffic is relayed by the server. The machine accepts no inbound connection for it.
+On a self-hosted server, a [notebook](./notebooks) is relayed by the server. The machine accepts no inbound connection for it.
 
 ![The browser reaches the server, which checks the session and relays it over a connection opened by the agent to a notebook that has no network.](/arch-session.svg)
 
-In production, notebooks need their own domain. See [Running ComputeMesh](/guide/operations).
+In production, notebooks need [their own domain](./hosting#notebooks-in-production). Interactive work on computemesh.io uses [SSH](./pods), which goes straight to the machine.
 
 ## Network isolation
 
-![Jobs and notebooks have no network. Agent tasks and CI builds, on your own machines only, have full access. Rented clusters reach the internet but not private networks.](/arch-network.svg)
+![Jobs, notebooks and pods reach nothing by default. AI agents and CI builds, on your own machines only, have full access. Rented clusters reach the internet but not private networks. Only pods with SSH accept incoming connections.](/arch-network.svg)
 
 - **Jobs and notebooks** run with networking switched off. The agent moves files in and out for them. The machine itself still downloads the container image.
-- **Agent tasks and CI builds** can reach everything the machine can, so they are limited to your own machines.
+- **Pods with SSH** accept connections on one port that the machine's owner opens, with the job's key only.
+- **AI agents and CI builds** can reach everything the machine can, so they are limited to your own machines.
 - **Rented clusters** are blocked from private networks. From another computer, `mesh kube` reaches one through the server over a connection the machine opens; `kubectl` encrypts it all the way to the cluster.
 - **Kubernetes providers** need a network plugin that enforces network policies. The agent tests this before accepting work.
 
@@ -79,7 +82,9 @@ In production, notebooks need their own domain. See [Running ComputeMesh](/guide
 | Browser | Sign-in service | Log in |
 | Server | Sign-in service, database | Verify users, store records |
 | Server | GitHub or GitLab | Find and report builds |
-| Agent | Server | Check in, take jobs, move files |
+| Agent | Server | Check in, take jobs |
+| Agent | Customer's storage | Fetch the input, write the result |
+| Customer's computer | Machine, one port | SSH, only where the owner offers it |
 | Machine | Image registries | Download container images |
 
 ## Encrypted agent connections

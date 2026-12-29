@@ -6,7 +6,7 @@ Connect a GitHub repository or a GitLab project (including a self-hosted GitLab)
 
 ## Command line
 
-The `mesh` command submits and follows jobs, and connects `kubectl` to a [rented cluster](./clusters). Model endpoints can [stream their answers](./run-jobs#model-endpoints).
+The `mesh` command submits and follows jobs, and connects `kubectl` to a [rented cluster](./clusters). Model endpoints can [stream their answers](./notebooks#model-endpoints).
 
 ## AI assistants
 
@@ -25,7 +25,7 @@ ChatGPT and Claude's web connectors are not supported yet.
 
 Through `/mcp` the assistant cannot read files on your computer: job input is given as text. The downloaded program can also upload a file and save a result.
 
-In [signal-only mode](./operations#signal-only), as on computemesh.io, job data does not pass through the server. An assistant can still deploy a job:
+In [signal-only mode](./hosting#signal-only), as on computemesh.io, job data does not pass through the server. An assistant can still deploy a job:
 
 1. Connect your storage on the **Storage** page.
 2. Put the input file in its `assistant/` folder.
