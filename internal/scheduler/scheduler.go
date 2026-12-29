@@ -137,6 +137,8 @@ type Result struct {
 	Success bool    `json:"success"`
 	Seconds float64 `json:"seconds"`
 	Logs    string  `json:"logs"`
+	// Quiet drops the logs unless the job asked to keep them; set by the server.
+	Quiet bool `json:"-"`
 }
 
 // Complete records the result once. An expired lease is rejected so no job is paid twice.
@@ -166,9 +168,9 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE jobs SET logs=$2, output_key=CASE WHEN output_url='' AND output_object='' THEN $3 ELSE '' END, state = CASE
+		_, err = tx.Exec(ctx, `UPDATE jobs SET logs=CASE WHEN $6 AND NOT keep_logs THEN '' ELSE $2 END, output_key=CASE WHEN output_url='' AND output_object='' THEN $3 ELSE '' END, state = CASE
 			WHEN $4 THEN 'succeeded' WHEN attempts >= $5 THEN 'failed' ELSE 'pending' END
-			WHERE id=$1`, job, logs, outputKey, r.Success, store.MaxAttempts)
+			WHERE id=$1`, job, logs, outputKey, r.Success, store.MaxAttempts, r.Quiet)
 		return err
 	})
 }

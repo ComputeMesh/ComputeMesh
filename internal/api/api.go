@@ -483,6 +483,10 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, node int64) {
 		out = l.Job.OutputURL
 	}
 	in, out = s.signStorage(r.Context(), l.Job, in, out)
+	// No result is collected for a job that named no place for one.
+	if s.SignalOnly && l.Job.OutputURL == "" && l.Job.OutputObject == "" {
+		out = ""
+	}
 	l.Job.InputURL, l.Job.OutputURL = "", ""
 	res := ClaimResponse{Lease: l, InputURL: in, OutputURL: out}
 	if l.Job.ModelObject != "" {
@@ -511,10 +515,12 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request, node int64) {
 		return
 	}
 	lease := pathID(r)
+	key := outputKey(lease)
 	if s.SignalOnly {
-		res.Logs = "" // whatever a job prints may contain its data
+		// What a job prints may contain its data: it is kept only if asked for.
+		res.Quiet, key = true, ""
 	}
-	if err := s.Sched.Complete(r.Context(), lease, node, res, outputKey(lease)); err != nil {
+	if err := s.Sched.Complete(r.Context(), lease, node, res, key); err != nil {
 		fail(w, err)
 	}
 }
@@ -533,6 +539,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.BatchID, j.CheckOf = 0, 0
 	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
 	maxPrice, network := j.MaxPrice, j.Network
+	keepLogs := j.KeepLogs
 	always := j.Always
 	country, green := j.Country, j.Green
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
@@ -568,7 +575,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)
 		return
 	}
-	j.Network = network
+	j.Network, j.KeepLogs = network, keepLogs
 	j.Always, j.Restarts = always, 0
 	// A restarted job needs files that do not expire, so none from storage.
 	if always && (!network || j.InputURL != "" || j.OutputURL != "" || j.InputObject != "" || j.OutputObject != "" || req.Endpoint > 0 || j.Endpoint > 0) {
@@ -686,7 +693,12 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 		// A signal-only server keeps no results, so they go to the storage.
 		if s.SignalOnly && j.OutputObject == "" && outURL == "" {
-			j.OutputObject = keyResults + Token()[:12] + "/result"
+			if _, err := s.Sched.StorageOf(r.Context(), u.ID); err == nil {
+				j.OutputObject = keyResults + Token()[:12] + "/result"
+			} else if !errors.Is(err, store.ErrNotFound) {
+				fail(w, err)
+				return
+			}
 		}
 	}
 	if j.Endpoint < 0 || j.Endpoint > 65535 || (j.Endpoint > 0 && ((req.Type != "" && app == 0) || req.Split > 1 || req.Verify || network || j.Cluster)) {
@@ -717,9 +729,6 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 			return
 		case j.Endpoint > 0:
 			http.Error(w, "notebooks and model endpoints are off: their traffic would pass through this server", http.StatusBadRequest)
-			return
-		case outURL == "" && j.OutputObject == "":
-			http.Error(w, "say where the result goes: a place in your storage or an output link", http.StatusBadRequest)
 			return
 		}
 	}
@@ -1020,7 +1029,7 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a job with network access cannot be run again: its keys are not kept. Clone it and enter them, or restart a CI build from GitHub or GitLab", http.StatusBadRequest)
 		return
 	}
-	if s.SignalOnly && j.OutputObject == "" {
+	if s.SignalOnly && j.OutputKey != "" {
 		http.Error(w, "this job's files passed through the server: deploy it again with your own storage", http.StatusBadRequest)
 		return
 	}

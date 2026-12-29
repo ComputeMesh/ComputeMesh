@@ -84,6 +84,8 @@ type params struct {
 	Terms     bool           `json:"user_accepted_terms"`
 	Version   int            `json:"terms_version"`
 	Object    string         `json:"input_object"`
+	YAML      string         `json:"yaml"`
+	KeepLogs  bool           `json:"keep_logs"`
 	Method    string         `json:"method"`
 	Path      string         `json:"path"`
 	Body      map[string]any `json:"body"`
@@ -131,8 +133,8 @@ func (c *client) submit(p params) (string, error) {
 	if j.TimeoutS == 0 {
 		j.TimeoutS = 3600
 	}
-	j.InputObject = p.Object
-	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, Input: input})
+	j.InputObject, j.KeepLogs = p.Object, p.KeepLogs
+	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, YAML: p.YAML, Input: input})
 	if err != nil {
 		return "", err
 	}
@@ -392,6 +394,9 @@ func (c *client) run(name string, p params) (string, error) {
 		return string(out), err
 	case "job_logs":
 		out, err := c.call("GET", path+"/logs", nil)
+		if err == nil && len(out) == 0 {
+			return "No logs: the job has not finished, printed nothing, or was not submitted with keep_logs.", nil
+		}
 		return inline(out), err
 	case "cancel_job":
 		_, err := c.call("POST", path+"/cancel", nil)
@@ -511,6 +516,8 @@ func tools() []any {
 				"type":       str("ready-made job: embeddings, pdf-text, ocr, python, csv-to-jsonl, classify, evaluate or video-720p. Otherwise give image and command."),
 				"image":      str("container image pinned by digest, name@sha256:..."),
 				"command":    str("shell command"),
+				"yaml":       str("or a Kubernetes batch/v1 Job with one container, in place of image, command, cpu, mem_mb and timeout_s"),
+				"keep_logs":  map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
 				"input_text": str("input contents"), "input_file": str("or a local file to upload"),
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),

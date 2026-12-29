@@ -82,8 +82,8 @@ This setup runs the preview at computemesh.io. It is backed up nightly. It has n
 
 Set `MESH_SIGNAL_ONLY=1` in `.env` to keep job data off the server, which then only arranges what runs where.
 
-- **Jobs** take input from your storage or a link, and must name where the result goes. Uploads are refused.
-- **Logs** are not stored.
+- **Jobs** take input from your storage or a link and write the result there. A job can also run without either, and then no result is kept. Uploads are refused.
+- **Logs** are not stored, unless whoever deploys a job chooses to keep them. They then pass through the server and are stored encrypted.
 - **Off:** notebooks, model endpoints, rented clusters, and splitting or checking a job, because their data would pass through the server.
 
 The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web page hides these choices.

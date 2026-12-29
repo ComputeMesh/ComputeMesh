@@ -173,6 +173,24 @@ func features(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 	if done.State != "succeeded" || string(stored) != "FROM MY STORAGE" || done.Logs != "" {
 		t.Fatalf("signal only: %s, stored %q, logs %q", done.State, stored, done.Logs)
 	}
+	// Without storage a job can still run: nothing is uploaded, and its logs are
+	// kept only when asked for.
+	for _, keep := range []bool{true, false} {
+		plain := map[string]any{"image": "sha256:" + strings.Repeat("0", 64), "command": []string{"true"}, "cpu": 1, "mem_mb": 64, "disk_mb": 10, "timeout_s": 60, "arch": runtime.GOARCH, "keep_logs": keep}
+		raw, _ := json.Marshal(plain)
+		req, _ := http.NewRequest("POST", signal.URL+"/v1/jobs", bytes.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer k")
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		must(t, json.NewDecoder(res.Body).Decode(&accepted))
+		res.Body.Close()
+		must(t, through.Once(ctx))
+		ran, err := st.Job(ctx, accepted.ID)
+		must(t, err)
+		if ran.State != "succeeded" || ran.OutputKey != "" || (ran.Logs != "") != keep {
+			t.Fatalf("no storage, keep %v: %s, result %q, logs %q", keep, ran.State, ran.OutputKey, ran.Logs)
+		}
+	}
 	lock.Lock()
 	defer lock.Unlock()
 	if traffic := strings.ToLower(seen.String()); strings.Contains(traffic, "from my storage") || strings.Contains(traffic, "znjvbsbtesbzdg9yywdl") || strings.Contains(traffic, "rljptsbnwsbtve9squdf") {

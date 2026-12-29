@@ -2289,13 +2289,13 @@ function fitSize() {
 function signalForm() {
   if (!me.signal_only) return;
   const f = $("submitForm").elements;
-  $("dropBox").hidden = $("runOptions").hidden = $("asYaml").hidden = true;
-  $("signalNote").hidden = false;
+  $("dropBox").hidden = $("runOptions").hidden = true;
+  $("signalNote").hidden = $("keepLogs").hidden = false;
   $("storageBox").open = true;
   $("storageBox").querySelector("summary").textContent = "Or give signed links";
-  $("deploySub").textContent = "Choose a task, say where your data is and deploy.";
-  $("fileStep").textContent = "Your data";
-  $("outLabel").textContent = "Save the result as";
+  $("deploySub").textContent = "Choose a task and deploy. Add your storage if the job reads or writes files.";
+  $("fileStep").textContent = "Your data (optional)";
+  $("outLabel").textContent = "Save the result as (optional)";
   f.outobject.placeholder = "results/output.txt";
 }
 
@@ -2326,7 +2326,7 @@ $("submitForm").onsubmit = async e => {
   try {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
-    const extra = { latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { keep_logs: f.keeplogs.checked, latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];

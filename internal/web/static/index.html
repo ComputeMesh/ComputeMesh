@@ -564,7 +564,8 @@ jobs:
       </div>
 
       <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
-        <p class="muted" id="signalNote" hidden>Your data never passes through ComputeMesh. The machine reads it from your storage, or from a link you give, and writes the result back there.</p>
+        <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
+        <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
           <label>Or pick a file from your storage<select name="object"></select></label>

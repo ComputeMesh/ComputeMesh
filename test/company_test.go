@@ -84,7 +84,7 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 		path, extra, want string
 	}{
 		{"/v1/jobs", `,"input":"aGk=","output_url":"https://files.example/out"`, "does not pass through"},
-		{"/v1/jobs", ``, "say where the result goes"},
+		{"/v1/jobs", ``, `"id"`},
 		{"/v1/jobs", `,"endpoint":8000,"output_url":"https://files.example/out"`, "model endpoints are off"},
 		{"/v1/clusters", ``, "clusters are off"},
 		{"/v1/jobs", `,"input_url":"https://files.example/in","output_url":"https://files.example/out"`, `"id"`},

@@ -386,3 +386,5 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}
 -- Jobs that finished before variables were erased.
 UPDATE jobs SET env = ARRAY['erased'] WHERE state IN ('succeeded','failed','cancelled')
 	AND cardinality(env) > 0 AND env <> ARRAY['erased'];
+-- What a job prints is stored on a signal-only server only when asked for.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS keep_logs boolean NOT NULL DEFAULT false;

@@ -14,7 +14,7 @@
 
 <p align="center">Apache 2.0 · Self-hosted or hosted preview · Early preview</p>
 
-ComputeMesh is an open-source marketplace for GPU and other computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
+ComputeMesh is an open-source marketplace for GPU and other computing power between companies. A provider adds a machine with one command. A customer picks a task and a machine by latency, location and price. ComputeMesh can run in a signal-only mode, where job data goes between the customer's storage and the provider's machine; names, sizes, prices and storage keys, and the logs of jobs where you choose to keep them, still pass through ComputeMesh. Both companies must agree before anything runs, and the provider's terms are enforced.
 
 ![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
 <p align="center"><sub>Example data</sub></p>
@@ -94,7 +94,7 @@ More in [AI workloads and agents](docs-site/guide/ai.md).
 
 ![The eight steps of a job between the customer, the server and the machine.](docs-site/public/arch-job.svg)
 
-The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](docs-site/guide/operations.md#signal-only) they do not: job data goes between your storage and the machine, and logs are not stored. Names, sizes, prices and storage keys still pass through ComputeMesh.
+The diagrams of the overview and of a job show the default mode, where files can pass through the server. In [signal-only mode](docs-site/guide/operations.md#signal-only) they do not: job data goes between your storage and the machine, and logs are stored only for jobs where you choose to keep them. Names, sizes, prices and storage keys still pass through ComputeMesh.
 
 ### Isolation
 

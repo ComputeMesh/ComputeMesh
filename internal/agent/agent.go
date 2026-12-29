@@ -343,6 +343,10 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 	if c.Job.Cluster {
 		ctx = context.WithoutCancel(ctx)
 	}
+	// No address: the server keeps no data and the job named no place for a result.
+	if c.OutputURL == "" {
+		return logs, nil
+	}
 	return logs, retry(ctx, func() (int, error) { return a.upload(ctx, c.OutputURL, filepath.Join(out, "result"), most) })
 }
 
