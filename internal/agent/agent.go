@@ -353,6 +353,9 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 			})
 		},
 	}
+	if c.Job.Confidential {
+		spec.Unlock = func(ctx context.Context, evidence []byte) ([]byte, error) { return a.jobKey(ctx, c.ID, evidence) }
+	}
 	if c.Job.ModelObject != "" {
 		dir, file, err := a.model(ctx, c.ModelURL, c.Job.ModelID, c.Job.ModelObject)
 		if err != nil {

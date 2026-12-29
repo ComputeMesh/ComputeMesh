@@ -77,6 +77,8 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  AND (j.target_node IS NULL OR j.target_node = n.id)
 			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))
 			  AND (NOT j.network OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  -- sealed jobs go to confidential machines, and those take nothing else
+			  AND j.confidential = n.confidential
 			  AND (NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1'))
 			  AND (($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
 				AND terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
@@ -129,9 +131,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 }
 
 func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
-		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey)
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential)
 	if err != nil {
 		return j, err
 	}

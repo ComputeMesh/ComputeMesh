@@ -31,5 +31,5 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 
 - A production-ready hosted service (monitoring and an outside security review)
 - Online payments
-- Confidential level
+- [Confidential jobs](./confidential): built, but switched off until they are tested on real hardware
 - The Firecracker jailer, and notebooks or endpoints on microVM machines

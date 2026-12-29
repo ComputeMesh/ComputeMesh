@@ -41,6 +41,7 @@ export default defineConfig({
       ] },
       { text: "Security and governance", items: [
         { text: "Security", link: "/guide/security" },
+        { text: "Confidential jobs", link: "/guide/confidential" },
         { text: "Data protection", link: "/guide/data-protection" },
         { text: "Shared responsibility", link: "/guide/responsibilities" },
         { text: "Roles and access", link: "/guide/roles" },

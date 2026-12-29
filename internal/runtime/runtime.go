@@ -68,6 +68,9 @@ type Spec struct {
 	Cluster bool
 	// Ready hands over the cluster's kubeconfig.
 	Ready func(kubeconfig string) error
+	// Unlock sends a confidential virtual machine's evidence to the customer and
+	// waits for the job's key, encrypted for that virtual machine.
+	Unlock func(ctx context.Context, evidence []byte) (key []byte, err error)
 }
 
 type Stats struct{ Running bool }

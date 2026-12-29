@@ -1,4 +1,4 @@
-package runtime
+package guest
 
 import (
 	"archive/tar"
@@ -8,20 +8,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
-// GuestInit is the first and only program inside a Firecracker microVM. It runs
+// MicroVM is the first and only program inside a Firecracker microVM. It runs
 // one job as an unprivileged user, writes what came out and powers off.
-func GuestInit() {
+func MicroVM() {
 	if os.Getpid() != 1 {
 		return // never on a real machine
 	}
 	logs := &tail{}
-	status := guestStatus{Exit: -1}
+	status := Status{Exit: -1}
 	spec, err := guestPrepare()
 	if err == nil {
 		status, err = guestRun(spec, logs)
@@ -38,8 +39,11 @@ func GuestInit() {
 	select {}
 }
 
-func guestPrepare() (spec guestSpec, err error) {
-	const safe = syscall.MS_NOSUID | syscall.MS_NODEV
+const safeMount = syscall.MS_NOSUID | syscall.MS_NODEV
+
+// guestMounts sets up what a job sees beside its image, below root.
+func guestMounts(root string) error {
+	const safe = safeMount
 	mounts := []struct {
 		kind, at, data string
 		flags          uintptr
@@ -54,9 +58,16 @@ func guestPrepare() (spec guestSpec, err error) {
 	}
 	for _, m := range mounts {
 		// The kernel may have mounted /dev already.
-		if err := syscall.Mount(m.kind, m.at, m.kind, m.flags, m.data); err != nil && !errors.Is(err, syscall.EBUSY) {
-			return spec, errors.New("mounting " + m.at + ": " + err.Error())
+		if err := syscall.Mount(m.kind, root+m.at, m.kind, m.flags, m.data); err != nil && !errors.Is(err, syscall.EBUSY) {
+			return errors.New("mounting " + m.at + ": " + err.Error())
 		}
+	}
+	return nil
+}
+
+func guestPrepare() (spec Spec, err error) {
+	if err := guestMounts(""); err != nil {
+		return spec, err
 	}
 	disk, err := os.Open("/dev/vdb")
 	if err != nil {
@@ -93,7 +104,7 @@ func guestPrepare() (spec guestSpec, err error) {
 			return spec, err
 		}
 	}
-	if err := syscall.Mount("", "/in", "", safe|syscall.MS_REMOUNT|syscall.MS_RDONLY, ""); err != nil {
+	if err := syscall.Mount("", "/in", "", safeMount|syscall.MS_REMOUNT|syscall.MS_RDONLY, ""); err != nil {
 		return spec, err
 	}
 	if _, err := os.Stat("/in/model"); err == nil {
@@ -104,7 +115,7 @@ func guestPrepare() (spec guestSpec, err error) {
 	return spec, nil
 }
 
-func guestRun(spec guestSpec, logs io.Writer) (status guestStatus, err error) {
+func guestRun(spec Spec, logs io.Writer) (status Status, err error) {
 	status.Exit = -1
 	if len(spec.Command) == 0 {
 		return status, errors.New("the image names no command, and the job gives none")
@@ -136,7 +147,7 @@ func guestRun(spec guestSpec, logs io.Writer) (status guestStatus, err error) {
 	}
 	// Nothing the job starts can gain rights. The setting belongs to the thread
 	// that starts it.
-	goruntime.LockOSThread()
+	runtime.LockOSThread()
 	const setNoNewPrivileges = 38
 	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, setNoNewPrivileges, 1, 0); errno != 0 {
 		return status, errno
@@ -172,13 +183,18 @@ func guestRun(spec guestSpec, logs io.Writer) (status guestStatus, err error) {
 	return status, nil
 }
 
-func guestReport(spec guestSpec, status guestStatus, logs []byte) error {
+func guestReport(spec Spec, status Status, logs []byte) error {
 	disk, err := os.OpenFile("/dev/vdc", os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
 	defer disk.Close()
-	w := tar.NewWriter(disk)
+	return errors.Join(writeOutput(disk, spec, status, logs), disk.Sync())
+}
+
+// writeOutput writes what readOutput reads.
+func writeOutput(to io.Writer, spec Spec, status Status, logs []byte) error {
+	w := tar.NewWriter(to)
 	add := func(name string, size int64, from io.Reader) error {
 		if err := w.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: size, Typeflag: tar.TypeReg}); err != nil {
 			return err
@@ -216,5 +232,18 @@ func guestReport(spec guestSpec, status guestStatus, logs []byte) error {
 			return err
 		}
 	}
-	return errors.Join(w.Close(), disk.Sync())
+	return w.Close()
+}
+
+const waitDelay = 5 * time.Second
+
+// tail keeps the end of what a job prints.
+type tail struct{ b []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if n := len(t.b) - MaxLog; n > 0 {
+		t.b = append(t.b[:0], t.b[n:]...)
+	}
+	return len(p), nil
 }

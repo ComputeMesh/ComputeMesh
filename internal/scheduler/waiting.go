@@ -33,6 +33,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id))), false),
 		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR n.isolated OR (n.sandboxed AND j.allow_standard), false)
 			AND (NOT j.cluster OR COALESCE(n.isolated AND (n.clusters OR n.account_id IS NOT DISTINCT FROM j.account_id), false))
+			AND COALESCE(j.confidential = n.confidential, false)
 			AND COALESCE((NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1')), false),
 		COALESCE(j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus, false),
 		COALESCE(NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0, false),

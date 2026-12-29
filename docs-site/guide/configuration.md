@@ -27,6 +27,7 @@ The server reads its settings from environment variables. With [`deploy/hosted`]
 | `MESH_SHARE` | off | `1` lets companies share machines |
 | `MESH_BILLING` | off | `1` switches on prices and credit |
 | `MESH_SIGNUP` | on | `0` closes public registration. `deploy/hosted` closes it |
+| `MESH_CONFIDENTIAL` | off | `1` allows [confidential jobs](./confidential), which are in development. Leave it off |
 | `MESH_SIGNAL_ONLY` | off | `1` keeps [job data off the server](./hosting#signal-only) |
 | `MESH_MAX_JOBS` | `100` | Jobs waiting or running for each account |
 | `MESH_RETENTION_DAYS` | `0` | Days until [old data is deleted](./hosting#deleting-old-data). `0` keeps it |

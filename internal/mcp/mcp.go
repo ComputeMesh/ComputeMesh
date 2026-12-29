@@ -195,6 +195,9 @@ func (c *client) machines() (string, error) {
 	}
 	list := []machine{}
 	for _, n := range own {
+		if n.Confidential {
+			continue // its jobs are sealed with the mesh command, not here
+		}
 		state := "offline"
 		if n.Paused {
 			state = "paused"
@@ -204,7 +207,7 @@ func (c *client) machines() (string, error) {
 		list = append(list, machine{n.ID, "your own", n.CPU, n.MemMB, n.Arch, "your own machine", "free", state})
 	}
 	for _, o := range offers {
-		if !o.Partner {
+		if !o.Partner || o.Confidential {
 			continue
 		}
 		price, state := "no price set", "online"

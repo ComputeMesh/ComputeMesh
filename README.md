@@ -108,7 +108,7 @@ The diagrams show [signal-only mode](docs-site/guide/hosting.md#signal-only), as
 | Linux with KVM and Firecracker | A microVM for each job, batch jobs only | Yes |
 | Plain Docker or Kubernetes | Shared kernel | No, the owner's jobs only |
 
-Ordinary jobs and notebooks have no network. Confidential computing is not built.
+Ordinary jobs and notebooks have no network. Confidential computing is in development and switched off.
 
 ![Network access for each kind of workload.](docs-site/public/arch-network.svg)
 

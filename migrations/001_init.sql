@@ -304,7 +304,7 @@ BEGIN
         ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id)
       THEN (SELECT name FROM accounts WHERE id = n.account_id) ELSE 'Community' END,
     'country', n.country, 'cloud', n.cloud, 'verified', n.verified, 'green', n.green,
-    'level', CASE WHEN to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (Firecracker)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
+    'level', CASE WHEN to_jsonb(n)->>'confidential' = 'true' THEN 'Confidential (AMD SEV-SNP)' WHEN to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (Firecracker)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
     'arch', n.arch, 'ping_ms', n.ping_ms,
     'place', t.name, 'place_ms', t.ms)
   INTO NEW.node_info
@@ -495,3 +495,11 @@ CREATE OR REPLACE TRIGGER machine_ending AFTER UPDATE OF reclaim_at ON nodes FOR
 
 -- An old job whose details were deleted. Its size, machine and charges stay, as billing records.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS forgotten boolean NOT NULL DEFAULT false;
+
+-- Confidential jobs: sealed by the customer, opened only inside an encrypted
+-- virtual machine. This server passes on the machine's evidence and the wrapped
+-- key; it can read neither the job nor the key.
+ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS confidential boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS confidential boolean NOT NULL DEFAULT false;
+ALTER TABLE leases ADD COLUMN IF NOT EXISTS evidence bytea;
+ALTER TABLE leases ADD COLUMN IF NOT EXISTS wrapped_key bytea;

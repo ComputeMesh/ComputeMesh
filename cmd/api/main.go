@@ -73,6 +73,7 @@ func main() {
 	}
 	srv.NoSignup = os.Getenv("MESH_SIGNUP") == "0"
 	srv.SignalOnly = os.Getenv("MESH_SIGNAL_ONLY") == "1"
+	srv.Confidential = os.Getenv("MESH_CONFIDENTIAL") == "1"
 	srv.MaxJobs, _ = strconv.Atoi(os.Getenv("MESH_MAX_JOBS"))
 	srv.ClientIPHeader = os.Getenv("MESH_CLIENT_IP_HEADER")
 	for _, v := range strings.FieldsFunc(os.Getenv("MESH_ADMIN_IPS"), func(r rune) bool { return r == ',' || r == ' ' }) {

@@ -615,8 +615,8 @@ function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
-    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · interruptible ${hourly(o.spot_price)}` : ""), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
+    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · interruptible ${hourly(o.spot_price)}` : ""), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company");
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -656,10 +656,10 @@ function leaf() {
 }
 
 // Names the confidential computing hardware an agent found. It is not a promise
-// about jobs, which do not use it yet.
+// about jobs: only machines at the Confidential level use it.
 function hardwareLabel(m) {
   const tag = el("span", `${m.confidential_hw === "tdx" ? "Intel TDX" : "AMD SEV-SNP"} hardware`, "chip blue hw");
-  tag.title = "Found by the machine's agent and not independently checked. Jobs' memory is not encrypted yet, so the machine's owner can still read job data.";
+  tag.title = m.confidential ? "Runs confidential jobs only. Your mesh tool checks the machine before it hands over a job's key." : "Found by the machine's agent and not independently checked. Jobs' memory is not encrypted here, so the machine's owner can still read job data.";
   return tag;
 }
 
@@ -679,7 +679,7 @@ function machineRow(m, best) {
   price.append(el("strong", m.own ? "Free" : m.amount ? money(m.amount) : "No price"), el("span", m.own ? "your machine" : "per hour", "sub"));
   const act = el("div", "", "row-actions");
   if (m.rentable && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
-  act.append(button("Deploy", () => openDeploy(0, m.id), ""));
+  act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
   return row;
@@ -842,10 +842,12 @@ function footprint(job) {
     ["CO₂", `${rough(wh * 0.475, "g")}, at average grid power${green ? ". The machine's owner says it runs on renewable power." : ""}`]];
 }
 
-const level = n => n.batch_only ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
+const level = n => n.confidential ? "Confidential (AMD SEV-SNP)" : n.batch_only ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
 // The operator looks after every machine, but changes and uses only its own.
 const ownMachine = n => !me.admin || n.operator;
 const deployable = () => nodes.filter(n => ownMachine(n) && !n.blocked);
+// The form cannot seal a job, so it leaves confidential machines out.
+const takesForms = m => !m.confidential;
 const partnered = () => (market.incoming ?? []).filter(r => r.accepted).map(r => r.company);
 
 // One answer to "who can use this machine, and what is missing?"
@@ -1094,10 +1096,10 @@ function drawHardware() {
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
     size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
     size.append(el("span", offersSSH(n) ? "SSH offered" : "SSH not offered", "sub"));
-    if (n.confidential_hw) size.append(hardwareLabel(n), el("span", "Jobs do not use it yet.", "sub"));
+    if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
-      ...(me.consumer && ownMachine(n) && !n.blocked ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
+      ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
       ...(ownMachine(n) ? [["Location and power…", () => openPlace(n)]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
@@ -2249,8 +2251,8 @@ $("asYaml").onclick = () => {
 const amount = mb => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 function readiness(f) {
   const chosen = +f.node.value, networked = f.network.checked;
-  const own = deployable().map(n => ({ ...n, ssh: offersSSH(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
-  let list = [...own, ...(networked ? [] : offers.filter(o => o.partner || f.public.checked))];
+  const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
+  let list = [...own, ...(networked ? [] : offers.filter(o => takesForms(o) && (o.partner || f.public.checked)))];
   if (chosen) list = list.filter(m => m.id === chosen);
   // A ready-made type may need more memory than the size chosen.
   const type = types.find(t => t.id === f.type.value), least = type?.mem_mb ?? 0;
@@ -2394,7 +2396,7 @@ $("submitForm").elements.maxlat.addEventListener("change", checkFit);
   if (n === "cpu" || n === "mem") pick("size", "");
   checkFit();
 });
-const offerLevel = o => o.standard ? "Standard (gVisor)" : o.batch_only ? "Isolated (Firecracker)" : "Isolated (VM)";
+const offerLevel = o => o.confidential ? "Confidential (AMD SEV-SNP)" : o.standard ? "Standard (gVisor)" : o.batch_only ? "Isolated (Firecracker)" : "Isolated (VM)";
 // One row per machine, so latency, size and price can be compared before choosing.
 function pickRow(m, title, from, best) {
   const label = el("label", "", "pick"), input = document.createElement("input"), who = el("span", "", "who");
@@ -2418,8 +2420,8 @@ function pickRow(m, title, from, best) {
 }
 
 const candidates = () => [
-  ...deployable().map(n => ({ ...n, ssh: offersSSH(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
-  ...offers.filter(o => o.partner).map(o => ({ ...o, from: o.company, title: `Machine #${o.id}` }))];
+  ...deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
+  ...offers.filter(o => o.partner && takesForms(o)).map(o => ({ ...o, from: o.company, title: `Machine #${o.id}` }))];
 
 function drawMachineCards() {
   // Offline machines go last.

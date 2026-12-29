@@ -1,0 +1,31 @@
+--- a/drivers/acpi/acpica/exregion.c	2026-12-29 23:35:58
++++ b/drivers/acpi/acpica/exregion.c	2026-12-29 23:35:58
+@@ -10,6 +10,7 @@
+ #include <acpi/acpi.h>
+ #include "accommon.h"
+ #include "acinterp.h"
++#include <asm/e820/api.h>
+ 
+ #define _COMPONENT          ACPI_EXECUTER
+ ACPI_MODULE_NAME("exregion")
+@@ -140,6 +141,20 @@
+ 		if (map_length > ACPI_DEFAULT_PAGE_SIZE)
+ 			map_length = ACPI_DEFAULT_PAGE_SIZE;
+ 
++		/*
++		 * The host writes the ACPI tables of a confidential guest and
++		 * nothing measures them. Their code may reach devices, but no
++		 * memory: not the kernel's, and not what the firmware reserved,
++		 * such as the page with the keys for asking the processor.
++		 */
++		if (address + map_length < address ||
++		    e820__mapped_any(ALIGN_DOWN(address, PAGE_SIZE),
++				     ALIGN(address + map_length, PAGE_SIZE), 0)) {
++			pr_err_ratelimited("ACPI: code from the host tried to reach memory; refused\n");
++			ACPI_FREE(mm);
++			return_ACPI_STATUS(AE_ACCESS);
++		}
++
+ 		/* Create a new mapping starting at the address given */
+ 
+ 		logical_addr_ptr = acpi_os_map_memory(address, map_length);

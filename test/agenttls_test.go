@@ -84,6 +84,12 @@ func agentTLS(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 	if code, _ := post(beat, token, body); code != http.StatusForbidden {
 		t.Fatal("without a certificate: ", code)
 	}
+	// Every address a machine calls is here, and guarded the same way.
+	for _, name := range []string{"renew", "release", "complete", "kubeconfig", "ssh", "evidence", "key", "next", "tunnel/c", "reply", "stream/a"} {
+		if code, _ := post("/v1/leases/1/"+name, token, body); code != http.StatusForbidden {
+			t.Fatalf("%s without a certificate: %d", name, code)
+		}
+	}
 	agent.Secure(other)
 	if code, _ := post(beat, token, body); code != http.StatusForbidden {
 		t.Fatal("with another machine's certificate: ", code)

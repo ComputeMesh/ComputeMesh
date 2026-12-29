@@ -27,6 +27,7 @@ const usage = `usage:
   mesh map -type TYPE -input FILE -parts N [-header]   (split lines, run in parallel, merge)
   mesh status ID | logs ID | output ID | cancel ID
   mesh kube ID            (use a rented cluster with kubectl from this computer)
+  mesh confidential seal | run | open   (a job no one else can read; see mesh confidential)
   mesh pause | resume`
 
 var server = "http://127.0.0.1:8080"
@@ -144,6 +145,10 @@ func main() {
 				}
 				time.Sleep(3 * time.Second)
 			}
+		}
+	case "confidential":
+		if err := confidentialCommand(args); err != nil {
+			log.Fatal(err)
 		}
 	case "kube":
 		if len(args) != 1 {

@@ -19,6 +19,7 @@ import (
 
 	"computemesh/internal/agent"
 	"computemesh/internal/api"
+	"computemesh/internal/guest"
 	"computemesh/internal/jobtypes"
 	"computemesh/internal/pki"
 	"computemesh/internal/runtime"
@@ -49,7 +50,7 @@ type config struct {
 func main() {
 	// Inside a Firecracker microVM this program is the one that runs the job.
 	if os.Getpid() == 1 && os.Args[0] == "/.mesh/init" {
-		runtime.GuestInit()
+		guest.MicroVM()
 	}
 	server := flag.String("server", "http://127.0.0.1:8080", "API address")
 	caHash := flag.String("ca-hash", "", "fingerprint of the server's certificate authority, for an https agent port")
@@ -61,7 +62,7 @@ func main() {
 	disk := flag.Int("disk", 0, "most disk to offer, MB (0: half of free, up to 50 GB)")
 	gpus := flag.Int("gpu", -1, "NVIDIA GPUs to offer (-1: all, Linux with -runtime docker only)")
 	schedule := flag.String("schedule", "", `hours to run, for example "22-7"`)
-	kind := flag.String("runtime", "", `"vm", "firecracker", "gvisor", "docker" or "k8s" (default: the strongest this machine can run)`)
+	kind := flag.String("runtime", "", `"vm", "firecracker", "confidential", "gvisor", "docker" or "k8s" (default: the strongest this machine can run)`)
 	kube := flag.String("context", "", "kubeconfig context of the cluster, for -runtime k8s")
 	homeDir := flag.String("home", "", "where this agent keeps its identity (default ~/.computemesh)")
 	connectOnly := flag.Bool("connect-only", false, "add this machine, then exit (used by the installer)")
@@ -109,6 +110,11 @@ func main() {
 				log.Fatal(err)
 			}
 		}
+		if *kind == "confidential" {
+			if err := checkConfidential(context.Background(), filepath.Join(home, "confidential")); err != nil {
+				log.Fatal(err)
+			}
+		}
 		// A cluster can be shared only if its sandbox and network block are real.
 		sandbox := ""
 		if *kind == "k8s" {
@@ -153,7 +159,7 @@ func main() {
 			agent.Secure(pki.Pinned(*caHash))
 		}
 		body, _ := json.Marshal(api.EnrollRequest{Token: *enroll, CSR: string(csr), Node: store.Node{
-			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker", BatchOnly: *kind == "firecracker", Sandboxed: *kind == "gvisor" || sandbox != ""}})
+			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker" || *kind == "confidential", BatchOnly: *kind == "firecracker" || *kind == "confidential", Confidential: *kind == "confidential", Sandboxed: *kind == "gvisor" || sandbox != ""}})
 		res, err := agent.HTTP.Post(*server+"/v1/nodes/enroll", "application/json", bytes.NewReader(body))
 		if err != nil {
 			log.Fatal(err)
@@ -168,6 +174,8 @@ func main() {
 		case "vm":
 		case "firecracker":
 			access = "it can be shared: each job runs in its own microVM. It runs batch jobs only"
+		case "confidential":
+			access = "it can be shared: each job runs in an encrypted virtual machine that you cannot look into. It runs confidential jobs only"
 		case "gvisor":
 			access = "it can be shared at the Standard level: each job runs under gVisor"
 		case "k8s":
@@ -221,6 +229,9 @@ func main() {
 	if enrolled == "firecracker" && *kind != "firecracker" {
 		log.Fatal("this machine was added as a microVM machine; add it again to use another runtime")
 	}
+	if (enrolled == "confidential") != (*kind == "confidential") {
+		log.Fatal("a confidential machine cannot change its runtime; add it again")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var rt runtime.Runtime
@@ -238,6 +249,12 @@ func main() {
 			log.Fatal(err)
 		}
 		rt = fc
+	case "confidential":
+		c := runtime.Confidential{Dir: filepath.Join(home, "confidential")}
+		if err := c.Prepare(ctx); err != nil {
+			log.Fatal(err)
+		}
+		rt = c
 	case "docker":
 		rt = runtime.Docker{}
 	case "gvisor":

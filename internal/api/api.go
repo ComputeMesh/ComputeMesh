@@ -66,7 +66,9 @@ type Server struct {
 	// SignalOnly keeps job data off this server: it only says what should run
 	// where. Files move between the customer's storage and the machine.
 	SignalOnly bool
-	Sched      scheduler.Scheduler
+	// Confidential allows sealed jobs and the machines that run them.
+	Confidential bool
+	Sched        scheduler.Scheduler
 	// CA and AgentURL are set when the encrypted agent port is on.
 	// StorageClient replaces the guarded client for customers' storage; tests only.
 	StorageClient *http.Client
@@ -299,6 +301,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/connect", s.consumer(s.connect))
 	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", s.node(s.putKubeconfig))
 	m.HandleFunc("POST /v1/leases/{id}/ssh", s.node(s.listening))
+	m.HandleFunc("POST /v1/leases/{id}/evidence", s.node(s.putEvidence))
+	m.HandleFunc("POST /v1/leases/{id}/key", s.node(s.wrappedKey))
+	m.HandleFunc("GET /v1/jobs/{id}/evidence", s.owned(s.evidence))
+	m.HandleFunc("POST /v1/jobs/{id}/key", s.owned(s.putKey))
 	m.HandleFunc("POST /v1/nodes/{id}/clusters", s.provider(s.setClusters))
 	m.HandleFunc("GET /v1/jobs/{id}", s.owned(s.get))
 	m.HandleFunc("POST /v1/jobs/{id}/rerun", s.owned(s.rerun))
@@ -412,6 +418,10 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+	}
+	if req.Node.Confidential && !s.Confidential {
+		http.Error(w, "confidential machines are not available on this server", http.StatusBadRequest)
+		return
 	}
 	token := Token()
 	id, err := s.Sched.Redeem(r.Context(), Hash(req.Token), req.Node, Hash(token))
@@ -819,6 +829,12 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 			return
 		}
 	}
+	if j.Confidential {
+		if err := s.checkConfidential(j, req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	if j.Volume != "" {
 		switch {
 		case !volumeName.MatchString(j.Volume):
@@ -1084,7 +1100,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.
@@ -1137,6 +1153,10 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.Cluster {
 		http.Error(w, "rent a new cluster from the Marketplace", http.StatusBadRequest)
+		return
+	}
+	if j.Confidential {
+		http.Error(w, "run a confidential job again with the mesh command, which has its key", http.StatusBadRequest)
 		return
 	}
 	if j.Network {

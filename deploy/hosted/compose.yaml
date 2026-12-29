@@ -85,6 +85,7 @@ services:
       MESH_SHARE: "1"
       MESH_SIGNUP: ${MESH_SIGNUP:-0}   # 1 lets anyone ask to register a company
       MESH_BILLING: "1"
+      MESH_CONFIDENTIAL: ${MESH_CONFIDENTIAL:-0} # in development; leave it off
       MESH_SIGNAL_ONLY: ${MESH_SIGNAL_ONLY:-0}   # 1 keeps job data off this server
       MESH_RETENTION_DAYS: ${MESH_RETENTION_DAYS:-0}   # 0 keeps finished jobs and logs for ever
       MESH_SMTP_URL: ${MESH_SMTP_URL:-}

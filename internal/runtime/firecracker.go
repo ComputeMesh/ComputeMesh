@@ -15,6 +15,8 @@ import (
 	goruntime "runtime"
 	"strings"
 	"sync"
+
+	"computemesh/internal/guest"
 )
 
 // Firecracker runs each job in its own microVM with no network device. The
@@ -33,24 +35,7 @@ const (
 	guestInit  = guestMount + "/init"
 	// fcOverheadMB is what the guest's kernel needs beside the job.
 	fcOverheadMB = 128
-	maxGuestLog  = 64 << 10
 )
-
-// guestSpec is what the host tells the program inside the microVM.
-type guestSpec struct {
-	Command []string `json:"command"`
-	Env     []string `json:"env"`
-	Dir     string   `json:"dir"`
-	MemMB   int      `json:"mem_mb"`
-	Result  int64    `json:"result"` // the largest result accepted
-}
-
-// guestStatus is what the guest reports back. The host trusts none of it beyond
-// the job's own success.
-type guestStatus struct {
-	Exit  int    `json:"exit"`
-	Error string `json:"error,omitempty"`
-}
 
 var fcRunning sync.Map // name → context.CancelFunc
 
@@ -249,7 +234,7 @@ func copyFile(from, to string, mode os.FileMode) error {
 }
 
 // jobDisk writes the job's files as an archive the guest reads from a raw disk.
-func jobDisk(path string, spec guestSpec, s Spec) (size int64, err error) {
+func jobDisk(path string, spec guest.Spec, s Spec) (size int64, err error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return 0, err
@@ -309,7 +294,7 @@ func jobDisk(path string, spec guestSpec, s Spec) (size int64, err error) {
 // readOutput takes the logs, status and result off the disk the guest wrote.
 // The guest ran someone's code, so only these three names are read, each up to
 // its limit, and only the result is written to the host.
-func readOutput(disk io.Reader, outDir string, most int64) (logs string, status *guestStatus, err error) {
+func readOutput(disk io.Reader, outDir string, most int64) (logs string, status *guest.Status, err error) {
 	r := tar.NewReader(disk)
 	for range 3 {
 		h, err := r.Next()
@@ -319,7 +304,7 @@ func readOutput(disk io.Reader, outDir string, most int64) (logs string, status 
 		if err != nil {
 			return logs, status, errors.New("the microVM left no readable output")
 		}
-		limit := map[string]int64{"log": maxGuestLog, "status.json": 4096, "result": most}[h.Name]
+		limit := map[string]int64{"log": guest.MaxLog, "status.json": 4096, "result": most}[h.Name]
 		if h.Typeflag != tar.TypeReg || h.Size < 0 || h.Size > limit {
 			return logs, status, fmt.Errorf("the microVM's output is not usable (%.40q)", h.Name)
 		}
@@ -331,7 +316,7 @@ func readOutput(disk io.Reader, outDir string, most int64) (logs string, status 
 			}
 			logs = strings.ToValidUTF8(strings.ReplaceAll(string(raw), "\x00", ""), "?")
 		case "status.json":
-			status = &guestStatus{}
+			status = &guest.Status{}
 			if err := json.NewDecoder(r).Decode(status); err != nil {
 				return logs, nil, err
 			}
@@ -388,7 +373,7 @@ func (f Firecracker) Run(ctx context.Context, s Spec) (string, error) {
 	if s.MaxResult > 0 {
 		most = s.MaxResult
 	}
-	spec := guestSpec{Command: command, Env: append(append([]string{}, image.Config.Env...), s.Env...),
+	spec := guest.Spec{Command: command, Env: append(append([]string{}, image.Config.Env...), s.Env...),
 		Dir: image.Config.WorkingDir, MemMB: s.MemMB, Result: most}
 	input, output := filepath.Join(work, "job.img"), filepath.Join(work, "out.img")
 	carried, err := jobDisk(input, spec, s)
