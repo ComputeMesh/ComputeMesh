@@ -333,6 +333,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/latency", s.consumer(s.jobLatency))
 	m.HandleFunc("GET /v1/market", s.user(s.market))
 	m.HandleFunc("POST /v1/market/listing", s.companyAdmin(s.listing))
+	m.HandleFunc("POST /v1/market/profile", s.companyAdmin(s.profile))
 	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
 	m.HandleFunc("POST /v1/market/incoming", s.companyAdmin(s.answer))
 	m.HandleFunc("POST /v1/market/approve", s.user(s.approve))

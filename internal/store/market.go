@@ -8,6 +8,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Profile is what a company states about itself. Nothing in it is checked.
+type Profile struct {
+	LegalName string `json:"legal_name"`
+	Website   string `json:"website"`
+	Location  string `json:"location"`
+	Contact   string `json:"contact"`
+	About     string `json:"about"`
+}
+
 // Company is what others see in the marketplace: totals only, never machines.
 type Company struct {
 	ID        int64  `json:"id"`
@@ -26,6 +35,7 @@ type Company struct {
 	Version    int        `json:"terms_version"`
 	Agreement  *Terms     `json:"agreement"` // what the caller agreed to
 	AcceptedAt *time.Time `json:"accepted_at"`
+	Profile    Profile    `json:"profile"`
 }
 
 type Listing struct {
@@ -55,20 +65,23 @@ type Request struct {
 	Agreement   *Terms     `json:"agreement"`
 	RequestedAt *time.Time `json:"requested_at"`
 	AcceptedAt  *time.Time `json:"accepted_at"`
+	Profile     Profile    `json:"profile"`
 }
 
 // ErrTermsChanged means the provider changed its terms after they were read.
 var ErrTermsChanged = errors.New("the terms have changed, read them again")
 
 type Review struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	About    string `json:"about"`
-	Approved bool   `json:"approved"`
-	Notes    string `json:"notes"`
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	About    string  `json:"about"`
+	Approved bool    `json:"approved"`
+	Notes    string  `json:"notes"`
+	Profile  Profile `json:"profile"`
 }
 
 type Market struct {
+	Profile   Profile   `json:"profile"` // the caller's own
 	Mine      Listing   `json:"mine"`
 	Companies []Company `json:"companies"`
 	Incoming  []Request `json:"incoming"`
@@ -89,7 +102,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		(SELECT count(*) FROM usage g JOIN leases l ON l.id=g.lease_id JOIN nodes n ON n.id=l.node_id
 			WHERE n.account_id = a.id AND g.status='succeeded')::int,
 		COALESCE(CASE WHEN p.accepted THEN 'partner' WHEN NOT p.accepted THEN 'requested' END, ''),
-		v.terms, v.terms_version, p.agreement, p.accepted_at
+		v.terms, v.terms_version, p.agreement, p.accepted_at, a.profile
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -100,26 +113,35 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Companies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Company]); err != nil {
 		return m, err
 	}
+	err = s.DB.QueryRow(ctx, `SELECT profile FROM accounts WHERE id=$1`, u.ID).Scan(&m.Profile)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return m, err
+	}
 	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1`, u.ID).
 		Scan(&m.Mine.About, &m.Mine.Listed, &m.Mine.Approved, &m.Mine.Terms, &m.Mine.Version)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT company, accepted, agreement, requested_at, accepted_at FROM partners
-		WHERE owner=$1 ORDER BY accepted, company`, u.ID)
+	rows, err = s.DB.Query(ctx, `SELECT company, accepted, agreement, requested_at, accepted_at,
+		COALESCE((SELECT profile FROM accounts a WHERE a.external_id = 'company:' || p.company), '{}')
+		FROM partners p WHERE owner=$1 ORDER BY accepted, company`, u.ID)
 	if err != nil {
 		return m, err
 	}
 	if m.Incoming, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Request]); err != nil || !u.Admin() {
 		return m, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT a.id, a.name, v.about, v.approved, COALESCE(v.terms->>'notes', '') FROM listings v
+	rows, err = s.DB.Query(ctx, `SELECT a.id, a.name, v.about, v.approved, COALESCE(v.terms->>'notes', ''), a.profile FROM listings v
 		JOIN accounts a ON a.id=v.account_id WHERE v.listed ORDER BY v.approved, a.name`)
 	if err != nil {
 		return m, err
 	}
 	m.Reviews, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Review])
 	return m, err
+}
+
+func (s *Store) SetProfile(ctx context.Context, account int64, p Profile) error {
+	return s.changed(ctx, `UPDATE accounts SET profile=$2 WHERE id=$1`, account, p)
 }
 
 // SetListing shows or hides the company. Changing the description needs a new approval.

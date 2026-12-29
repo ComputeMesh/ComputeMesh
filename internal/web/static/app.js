@@ -1336,10 +1336,24 @@ const partnerButtons = r => !me.company_admin ? [] : r.accepted
   : [button("Accept", () => acceptPartner(r.company), ""),
      button("Decline", () => send("incoming", { company: r.company }))];
 
+// What a company states about itself, or nothing.
+function profileFacts(p = {}) {
+  const box = el("div", "", "profileFacts");
+  const link = (text, href) => { const a = el("a", text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+  const who = [p.legal_name, p.location].filter(Boolean).join(" · ");
+  if (who) box.append(el("span", who));
+  if (p.website?.startsWith("https://")) box.append(link(p.website.slice(8).replace(/\/$/, ""), p.website));
+  if (p.contact) box.append(link(p.contact, "mailto:" + p.contact));
+  if (box.childElementCount) box.title = "Stated by the company. ComputeMesh does not check it.";
+  return box;
+}
+
 function agreementCell(r) {
   const td = el("td", r.company), lines = termLines(r.agreement);
   const when = r.accepted_at ? `Agreed on ${r.accepted_at.slice(0, 10)}` : r.requested_at ? `Asked on ${r.requested_at.slice(0, 10)}` : "";
   td.append(el("small", [when, ...lines.length ? lines : ["No conditions"]].filter(Boolean).join(" · "), "muted block"));
+  if (r.profile?.about) td.append(el("small", r.profile.about, "muted block"));
+  td.append(profileFacts(r.profile));
   return td;
 }
 
@@ -1371,7 +1385,7 @@ function companyCard(c) {
     ? button(c.status === "partner" ? "End partnership" : "Withdraw request", () => send("requests", { owner: c.id, end: true }))
     : button("Request capacity", () => requestAccess(c), ""));
   else if (!c.status) foot.append(el("span", "Your company admin can request capacity", "muted"));
-  card.append(head, el("p", c.about || "No description yet.", "about"), stats, levels, deal, foot);
+  card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), profileFacts(c.profile), stats, levels, deal, foot);
   return card;
 }
 
@@ -1395,10 +1409,16 @@ for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAva
   $(form).onsubmit = e => e.preventDefault();
 }
 
+function described(c) {
+  const td = el("td", [c.about, c.notes && `Note: ${c.notes}`].filter(Boolean).join(" · "));
+  td.append(profileFacts(c.profile));
+  return td;
+}
+
 function drawMarket() {
   const m = market;
   $("reviewCard").hidden = !me.admin;
-  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(c.name, "Company"), el("td", [c.about, c.notes && `Note: ${c.notes}`].filter(Boolean).join(" · ")),
+  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(c.name, "Company"), described(c),
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
 
@@ -1411,12 +1431,15 @@ function drawMarket() {
     kpi("Companies listed", String(companies.length), `${companies.filter(c => c.online).length} online now`),
     ...me.consumer ? [kpi("Machines you can use", String(own.length + usable.length), `${own.length} yours · ${usable.length} from partners`),
       kpi("Free now", String(free), "Ready to take a job")] : []);
-  const views = [["companies", "Companies"], ...me.consumer ? [["machines", `Machines ${own.length + usable.length}`]] : [], ...offering ? [["offer", "Your offer"]] : []];
+  const views = [["companies", "Companies"], ...me.consumer ? [["machines", `Machines ${own.length + usable.length}`]] : [], ...offering ? [["offer", "Your offer"]] : [], ...me.company_admin ? [["profile", "Company profile"]] : []];
   if (!views.some(v => v[0] === marketTab)) marketTab = me.consumer ? "companies" : "offer";
   if (!me.admin) tabs($("mTabs"), views, marketTab, t => { marketTab = t; drawMarket(); });
   $("directoryCard").hidden = me.admin || marketTab !== "companies";
   $("mAvailableCard").hidden = me.admin || marketTab !== "machines";
   $("offerBox").hidden = me.admin || marketTab !== "offer";
+  const pf = $("profileForm");
+  pf.hidden = me.admin || marketTab !== "profile";
+  if (!pf.dataset.edited) for (const k of ["legal_name", "website", "location", "contact", "about"]) pf.elements[k].value = m.profile?.[k] ?? "";
 
   drawAvailable($("mAvailable"));
   drawCompanies();
@@ -1461,6 +1484,16 @@ $("moreFilters").onclick = () => {
   const box = $("extraFilters");
   box.hidden = !box.hidden;
   $("moreFilters").ariaExpanded = String(!box.hidden);
+};
+$("profileForm").oninput = () => $("profileForm").dataset.edited = "1";
+$("profileForm").onsubmit = e => {
+  e.preventDefault();
+  const f = e.target;
+  run(async () => {
+    await send("profile", Object.fromEntries(new FormData(f)));
+    delete f.dataset.edited;
+    drawMarket();
+  });
 };
 $("listingForm").oninput = () => $("listingForm").dataset.edited = "1";
 $("listingForm").onsubmit = e => {

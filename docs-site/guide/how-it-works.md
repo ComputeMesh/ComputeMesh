@@ -16,6 +16,10 @@ ComputeMesh connects two kinds of company. A company can be both.
 4. **The customer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
 5. **The result comes back.** The customer downloads the output and logs, and the machine is released.
 
+## Company profiles
+
+In **Marketplace**, a company admin can fill in **Company profile**: legal name, website, location, contact email and a description. Companies that see your offer, and providers you ask for capacity, see it. ComputeMesh does not check any of it.
+
 ## Agreements
 
 A provider can set terms that a company accepts before it uses the provider's machines:

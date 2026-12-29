@@ -218,6 +218,16 @@
         <div class="machineList" id="mAvailable"></div>
         <div class="pager" id="machinePager" hidden></div>
       </div>
+      <form class="card" id="profileForm" hidden>
+        <h2>Company profile</h2>
+        <p class="muted">Companies that see your offer, and providers you ask for capacity, see this. All fields are optional. ComputeMesh does not check them.</p>
+        <label>Legal name<input name="legal_name" maxlength="120" autocomplete="organization"></label>
+        <label>Website<input name="website" maxlength="200" placeholder="https://example.com" autocomplete="url"></label>
+        <label>Location<input name="location" maxlength="120" placeholder="For example: Berlin, Germany"></label>
+        <label>Contact email (shown to other companies)<input name="contact" type="email" maxlength="120" placeholder="contact@example.com"></label>
+        <label>About your company<textarea name="about" rows="2" maxlength="300"></textarea></label>
+        <div class="actions"><button>Save profile</button></div>
+      </form>
       <div id="offerBox">
         <div class="card" id="offerState"><h2 id="offerTitle"></h2><p class="muted" id="offerText"></p></div>
         <form class="card" id="listingForm" hidden>

@@ -1039,4 +1039,18 @@ func TestTerms(t *testing.T) {
 	if l, err := sched.Claim(ctx, node); err != nil || l.Job.ID != short {
 		t.Fatalf("a job within the agreement: %v %d", err, l.Job.ID)
 	}
+
+	// Each side sees what the other states about itself.
+	must(t, st.SetProfile(ctx, a, store.Profile{LegalName: "A GmbH"}))
+	must(t, st.SetProfile(ctx, b, store.Profile{Website: "https://b.example"}))
+	m, err = st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
+	must(t, err)
+	if m.Profile.LegalName != "A GmbH" || m.Companies[0].Profile.Website != "https://b.example" {
+		t.Fatalf("profiles as the customer: %+v", m)
+	}
+	m, err = st.Market(ctx, store.User{ID: &b, Account: "b", Company: true})
+	must(t, err)
+	if len(m.Incoming) != 1 || m.Incoming[0].Profile.LegalName != "A GmbH" {
+		t.Fatalf("profiles as the provider: %+v", m.Incoming)
+	}
 }

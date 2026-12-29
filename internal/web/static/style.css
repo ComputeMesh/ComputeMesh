@@ -534,3 +534,6 @@ small.block { display: block; max-width: 34rem; }
 .eco{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:#16a34a;white-space:nowrap;justify-self:start;align-self:flex-start}
 .eco svg{width:15px;height:15px;fill:#16a34a33;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .chip.hw{justify-self:start;align-self:flex-start;cursor:help}
+.profileFacts{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.profileFacts:empty{display:none}
+.profileFacts a{color:var(--accent)}

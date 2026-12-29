@@ -376,3 +376,6 @@ RETURNS text LANGUAGE sql STABLE AS $$
 		END THEN 'jobs only in the agreed hours'
 		ELSE '' END
 $$;
+
+-- What a company tells others about itself.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}';
