@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -47,7 +48,17 @@ func (s *Store) SSOAccount(ctx context.Context, external, name string) (id int64
 // CreateEnrollToken allows one node to join the user's account within an hour.
 func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, expiry)
-		VALUES ($1,$2,$3, now() + interval '1 hour')`, tokenHash, u.ID, u.Name)
+		VALUES ($1,$2,$3, now() + interval '1 hour')`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name))
+	return err
+}
+
+// NameAdder puts a person's name on the machines they added under their sign-in
+// name, which is often an email address.
+func (s *Store) NameAdder(ctx context.Context, u User) error {
+	if u.FullName == "" || u.FullName == u.Name {
+		return nil
+	}
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET added_by=$3 WHERE added_by=$2 AND account_id IS NOT DISTINCT FROM $1::bigint`, u.ID, u.Name, u.FullName)
 	return err
 }
 

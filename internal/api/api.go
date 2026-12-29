@@ -928,6 +928,10 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request, u store.User) 
 }
 
 func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User) {
+	if err := s.Sched.NameAdder(r.Context(), u); err != nil {
+		fail(w, err)
+		return
+	}
 	nodes, err := s.Sched.Nodes(r.Context(), u)
 	if err != nil {
 		fail(w, err)

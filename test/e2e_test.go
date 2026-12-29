@@ -621,6 +621,28 @@ func TestBilling(t *testing.T) {
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "p", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 
+	// A machine shows who added it by name, not by the email they sign in with.
+	adder := store.User{ID: &seller, Name: "sam@example.com", FullName: "Sam Example"}
+	addedBy := func(want string) {
+		list, err := st.Nodes(ctx, adder)
+		must(t, err)
+		for _, n := range list {
+			if n.AddedBy == want {
+				return
+			}
+		}
+		t.Fatalf("no machine added by %q: %+v", want, list)
+	}
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller, Name: adder.Name}, "older"))
+	_, err = st.Redeem(ctx, "older", store.Node{Owner: "old", Arch: "amd64", CPU: 1, MemMB: 64, DiskMB: 64}, "node-older")
+	must(t, err)
+	addedBy("sam@example.com")
+	must(t, st.NameAdder(ctx, adder))
+	addedBy("Sam Example")
+	// Later tests count on one machine only.
+	_, err = st.DB.Exec(ctx, `DELETE FROM nodes WHERE owner='old' AND account_id=$1`, seller)
+	must(t, err)
+
 	// 3_600_000 an hour is 1000 millionths a second.
 	must(t, st.SetPrice(ctx, store.User{ID: &seller}, node, 3_600_000))
 	job := store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 100, Arch: "amd64", InputKey: "in", AccountID: &buyer, MaxPrice: 3_600_000}
