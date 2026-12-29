@@ -3,7 +3,7 @@ layout: home
 hero:
   name: ComputeMesh
   text: "Run AI jobs on GPUs from companies you trust"
-  tagline: "Use partners' idle capacity, close to you and at an agreed price. Your job files stay between your storage and the machine."
+  tagline: "Use partners' idle capacity, close to you and at an agreed price. Keep your job files between your own storage and the machine."
   image:
     light: /overview.png
     dark: /overview-dark.png
