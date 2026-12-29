@@ -974,6 +974,7 @@ function drawHardware() {
     if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
+    if (n.confidential_hw && ownMachine(n)) size.append(el("span", `Has ${n.confidential_hw === "tdx" ? "Intel TDX" : "AMD SEV-SNP"}. Not used yet: jobs' memory is not encrypted.`, "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),

@@ -412,6 +412,8 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		PingMS int      `json:"ping_ms"`
 		Probes []Probed `json:"probes"`
 		Cloud  string   `json:"cloud"`
+		// Absent from older agents.
+		Hardware *string `json:"confidential_hw"`
 	}
 	if pathID(r) != node {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -426,6 +428,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 	}
 	if country := regionCountry[req.Cloud]; country != "" {
 		if err := s.Sched.SetCloud(r.Context(), node, req.Cloud, country); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if h := req.Hardware; h != nil && (*h == "" || *h == "sev-snp" || *h == "tdx") {
+		if err := s.Sched.SetConfidentialHardware(r.Context(), node, *h); err != nil {
 			fail(w, err)
 			return
 		}

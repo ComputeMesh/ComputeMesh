@@ -40,6 +40,8 @@ type NodeSummary struct {
 	Probes   bool     `json:"probes"`   // measures latency to customers' places
 	Cloud    string   `json:"cloud"`    // region as the cloud reports it, or ""
 	Verified bool     `json:"verified"` // the operator checked the location
+	// What the hardware could do; jobs do not use it yet.
+	ConfidentialHW string `json:"confidential_hw"`
 }
 
 // JobFilter narrows and pages the job list.
@@ -86,13 +88,13 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, batch_only, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
 		COALESCE(last_heartbeat > now() - interval '30 seconds', false),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
-		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified FROM nodes n
+		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw FROM nodes n
 		WHERE NOT removed AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified)
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW)
 		return n, err
 	})
 }
@@ -141,6 +143,13 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Offer])
+}
+
+// SetConfidentialHardware records what a machine's agent found. It is shown to
+// the owner only, and promises customers nothing.
+func (s *Store) SetConfidentialHardware(ctx context.Context, node int64, kind string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET confidential_hw=$2 WHERE id=$1 AND confidential_hw<>$2`, node, kind)
+	return err
 }
 
 // SetPlace records where a machine is and what powers it. Only its owner can.

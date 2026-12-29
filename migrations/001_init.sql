@@ -279,6 +279,7 @@ CREATE TABLE IF NOT EXISTS latency (
 CREATE INDEX IF NOT EXISTS latency_newest ON latency (node_id, target_id, at DESC);
 -- The owner may refuse to measure.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS probes boolean NOT NULL DEFAULT true;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS confidential_hw text NOT NULL DEFAULT '';
 -- A job may require a latency at most this, from a target or (0) to this server.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS latency_target bigint NOT NULL DEFAULT 0;
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS max_latency integer NOT NULL DEFAULT 0;

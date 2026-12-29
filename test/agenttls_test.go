@@ -94,6 +94,20 @@ func agentTLS(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 		t.Fatal("job API on the agent port: ", code)
 	}
 
+	// The owner learns what the hardware could do; made-up kinds are ignored.
+	for _, c := range [][2]string{{"sev-snp", "sev-snp"}, {"magic", "sev-snp"}, {"", ""}} {
+		if code, _ := post(beat, token, map[string]string{"confidential_hw": c[0]}); code != http.StatusOK {
+			t.Fatal("heartbeat: ", code)
+		}
+		nodes, err := st.Nodes(ctx, store.User{})
+		must(t, err)
+		for _, n := range nodes {
+			if n.ID == id && n.ConfidentialHW != c[1] {
+				t.Fatalf("sent %q, kept %q", c[0], n.ConfidentialHW)
+			}
+		}
+	}
+
 	// A machine can replace its certificate before it runs out.
 	csr, _, err := pki.Request()
 	must(t, err)

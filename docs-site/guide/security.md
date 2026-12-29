@@ -8,6 +8,8 @@
 | Standard | gVisor sandbox | Used only if the customer allows it for that job |
 | Confidential | Encrypted memory, hidden from the machine's owner | **Not available** |
 
+On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and only the machine's owner sees this. Jobs do not use it yet, so it protects nothing.
+
 ## Controls on a job
 
 - No network access (except agent tasks, always-on agents and CI builds on your own machines, and rented clusters, which reach the internet only)
