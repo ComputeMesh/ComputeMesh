@@ -11,6 +11,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **New**
 - [Pods with SSH](./pods), straight to the machine
+- [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
 - [Interruptible jobs](./run-jobs#interruptible-jobs) at a lower price, and taking a machine back
 - [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs
 - [Signal-only mode](./hosting#signal-only)

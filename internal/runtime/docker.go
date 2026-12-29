@@ -36,6 +36,9 @@ func args(s Spec) []string {
 	if s.VolumeDir != "" {
 		a = append(a, "-v", s.VolumeDir+":/data")
 	}
+	if s.Web {
+		a = append(a, "-v", relayVolume+":"+relayDir+":ro")
+	}
 	a = append(a, lockdown(s.Network)...)
 	// What a job prints is read as it comes; a copy kept by Docker could fill the disk.
 	a = append(a, "--log-driver", "none")
@@ -105,6 +108,12 @@ func (d Docker) command(s Spec) []string {
 func (d Docker) Run(ctx context.Context, s Spec) (string, error) {
 	if s.Cluster {
 		return "", errors.New("clusters need the VM runtime")
+	}
+	if s.Web {
+		// Nothing of the customer's runs with this volume writable.
+		if out, err := exec.CommandContext(ctx, "docker", relayArgs(relayVolume)...).CombinedOutput(); err != nil {
+			return "", fmt.Errorf("preparing the way to the web app: %w: %s", err, out)
+		}
 	}
 	cmd := exec.CommandContext(ctx, "docker", d.command(s)...)
 	var out tail

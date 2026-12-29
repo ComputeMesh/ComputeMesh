@@ -78,7 +78,7 @@ func (s *Server) checkConfidential(j store.Job, req SubmitRequest) error {
 		return errors.New("confidential jobs are not available on this server")
 	case req.Type != "" || req.YAML != "" || req.From != 0 || req.Split > 1 || req.Verify || len(j.Command) > 0 || len(j.Env) > 0:
 		return errors.New("a confidential job is prepared with the mesh command, which seals its command and variables")
-	case j.Network || j.Always || j.Cluster || j.Endpoint > 0 || j.GPUs > 0 || j.SSHKey != "" || j.Volume != "" || j.ModelObject != "":
+	case j.Network || j.Always || j.Cluster || j.Endpoint > 0 || j.GPUs > 0 || j.Pod() || j.Volume != "" || j.ModelObject != "":
 		return errors.New("confidential jobs are batch jobs without a network, GPU, SSH, model or volume")
 	case j.Arch != "amd64" || j.CPU > confidential.MaxCPU:
 		return errors.New("confidential jobs run on amd64 machines with at most 64 CPUs")

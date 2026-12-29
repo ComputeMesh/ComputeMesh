@@ -16,6 +16,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts
 - Notebooks (JupyterLab) in the browser
+- [Web apps in pods](./web-apps), on container machines and virtual machines, with a test certificate authority
 - Choosing machines by location and latency, and seeing where each job ran
 - Model endpoints and cached models (tested with a small stand-in model, not a real language model)
 - Company registration, approval, team management and suspension

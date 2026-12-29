@@ -1,0 +1,11 @@
+# Adds web apps in pods. Start with:
+#   docker compose -f compose.yaml -f web-apps.yaml up -d
+# See "Web apps" in the hosting documentation first.
+services:
+  api:
+    environment:
+      MESH_WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in .env, a domain used for nothing else}
+      MESH_WEB_NS: ${DOMAIN}
+      MESH_WEB_DNS: ":5353"
+      MESH_ACME_DIRECTORY: ${ACME_DIRECTORY:-}   # empty is Let's Encrypt
+    ports: ["53:5353/udp", "53:5353/tcp"]

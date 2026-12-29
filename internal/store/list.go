@@ -51,6 +51,7 @@ type NodeSummary struct {
 	Pods           bool       `json:"pods"`     // its agent can serve one
 	SSHHost        string     `json:"ssh_host"` // "": SSH not offered
 	SSHPort        int        `json:"ssh_port"`
+	Web            bool       `json:"web"` // its agent can serve web apps
 	// What a machine of the same name cost before, offered when it is added again.
 	LastPrice int64 `json:"last_price"`
 	LastSpot  int64 `json:"last_spot_price"`
@@ -100,7 +101,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, batch_only, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
 		COALESCE(last_heartbeat > now() - interval '30 seconds', false),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
-		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, confidential,
+		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
 		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
 		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0)
 		FROM nodes n
@@ -109,7 +110,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Confidential, &n.LastPrice, &n.LastSpot)
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot)
 		return n, err
 	})
 }
@@ -143,6 +144,7 @@ type Offer struct {
 	GPUMemMB       int    `json:"gpu_mem_mb"`
 	SSH            bool   `json:"ssh"`          // the caller could open a shell in a pod here
 	Confidential   bool   `json:"confidential"` // runs sealed jobs only
+	Web            bool   `json:"web"`          // the caller could open a web app here
 }
 
 // Offers lists online shareable machines that belong to someone else. With
@@ -159,7 +161,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
-		pods AND ssh_host <> '' AND partner_pods, confidential
+		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods
 		FROM nodes n WHERE NOT removed AND reclaim_at IS NULL AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
@@ -187,9 +189,9 @@ func (s *Store) SetVolumes(ctx context.Context, node int64, can bool) error {
 	return err
 }
 
-// SetPods records whether a machine's agent can serve pods.
-func (s *Store) SetPods(ctx context.Context, node int64, can bool) error {
-	_, err := s.DB.Exec(ctx, `UPDATE nodes SET pods=$2 WHERE id=$1 AND pods<>$2`, node, can)
+// SetPods records whether a machine's agent can serve pods, and web apps in them.
+func (s *Store) SetPods(ctx context.Context, node int64, can, web bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET pods=$2, web=$3 WHERE id=$1 AND (pods<>$2 OR web<>$3)`, node, can, web)
 	return err
 }
 

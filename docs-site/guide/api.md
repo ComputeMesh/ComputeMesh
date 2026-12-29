@@ -51,6 +51,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `interruptible` | `true` accepts [interruption](./run-jobs#interruptible-jobs) for a lower price |
 | `volume` | Name of a [volume](./storage#volumes-keep-files-between-runs) |
 | `ssh_key` | Your public key, to make the job a [pod](./pods) |
+| `web_port` | The port of a [web app](./web-apps) in the job, from 1024 to 65535 |
 | `keep_logs` | `true` stores the logs on a signal-only server |
 
 ## Main requests

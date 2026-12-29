@@ -48,6 +48,23 @@ Set `MESH_SIGNAL_ONLY=1` in `.env` to keep job data off the server, which then o
 
 The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web page hides these choices.
 
+## Web apps
+
+[Web apps in pods](./web-apps) need a domain of their own. The server answers DNS for it, so each app gets a name that leads straight to its machine, and gets each machine a certificate from Let's Encrypt.
+
+1. Register a **separate domain**, used for nothing else, such as `example-apps.com`. Customers' apps run under it, so do not use your main domain.
+2. Delegate it, or a subdomain such as `run.example-apps.com`, to this server with one `NS` record that names your server, such as `mesh.example.com`.
+3. Open port 53, UDP and TCP, in the server's firewall. The port must be free on the server.
+4. Set `WEB_DOMAIN` in `.env` and start with both files:
+
+```sh
+docker compose -f compose.yaml -f web-apps.yaml up -d
+```
+
+By switching this on you accept the certificate authority's terms. Let's Encrypt limits new certificates per domain and week; each machine needs one. For many machines, ask for a higher limit.
+
+Machines' addresses can be looked up through these names, and the names of machines appear in public certificate logs as numbers, such as `*.m7.run.example-apps.com`.
+
 ## Backups
 
 `deploy/hosted/backup.sh DIRECTORY` saves both databases, stored files, keys and settings. `deploy/hosted/nightly.sh s3://BUCKET/backups` does the same, encrypts every file and uploads it to object storage. Run it from a daily timer.

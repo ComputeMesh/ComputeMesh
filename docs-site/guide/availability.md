@@ -10,6 +10,7 @@ computemesh.io runs in [signal-only mode](./hosting#signal-only): job data stays
 | File upload and download through the server | No | Yes |
 | [Volumes](./storage#volumes-keep-files-between-runs) | Yes | Yes |
 | [Pods with SSH](./pods) | Yes | Yes |
+| [Web apps in pods](./web-apps) | Not yet | Yes, once set up |
 | [AI agents](./agents) on your own machines | Yes | Yes |
 | [Interruptible jobs](./run-jobs#interruptible-jobs) | Yes | Yes |
 | [CI/CD builds](./integrations#ci-cd) on your own machines | Yes | Yes |

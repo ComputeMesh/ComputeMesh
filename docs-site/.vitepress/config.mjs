@@ -29,6 +29,7 @@ export default defineConfig({
         { text: "Storage and data", link: "/guide/storage" },
         { text: "Location, latency and energy", link: "/guide/placement" },
         { text: "Pods with SSH", link: "/guide/pods" },
+        { text: "Web apps", link: "/guide/web-apps" },
         { text: "AI workloads", link: "/guide/ai" },
         { text: "AI agents", link: "/guide/agents" },
         { text: "Notebooks and endpoints", link: "/guide/notebooks" },

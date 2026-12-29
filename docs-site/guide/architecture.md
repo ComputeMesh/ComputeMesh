@@ -70,6 +70,7 @@ In production, notebooks need [their own domain](./hosting#notebooks-in-producti
 
 - **Jobs and notebooks** run with networking switched off. The agent moves files in and out for them. The machine itself still downloads the container image.
 - **Pods with SSH** accept connections on one port that the machine's owner opens, with the job's key only.
+- **Web apps in pods** use that same port, over HTTPS and only for people the job's company allows.
 - **AI agents and CI builds** can reach everything the machine can, so they are limited to your own machines.
 - **Rented clusters** are blocked from private networks. From another computer, `mesh kube` reaches one through the server over a connection the machine opens; `kubectl` encrypts it all the way to the cluster.
 - **Kubernetes providers** need a network plugin that enforces network policies. The agent tests this before accepting work.

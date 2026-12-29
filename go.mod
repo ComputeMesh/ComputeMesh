@@ -9,6 +9,7 @@ require (
 	github.com/google/go-sev-guest v0.15.0
 	github.com/jackc/pgx/v5 v5.14.1
 	golang.org/x/crypto v0.62.0
+	golang.org/x/net v0.65.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

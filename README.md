@@ -60,6 +60,7 @@ More in [AI workloads and agents](docs-site/guide/ai.md).
 **Run work**
 - Ready-made jobs (embeddings, text from PDFs and images, data cleaning, video and more) or your own container
 - Pods you open with your own `ssh`, straight to the machine
+- Web apps in pods, opened from the browser over HTTPS, straight on the machine
 - Self-hosted servers only: Jupyter notebooks, model endpoints with streamed answers, and rented Kubernetes clusters
 - AI agents, once or always on, on your own machines
 - CI/CD builds for GitHub Actions and GitLab CI, on your own machines (not yet tried against a real repository)

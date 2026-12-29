@@ -633,6 +633,7 @@ func TestEndToEnd(t *testing.T) {
 	t.Run("rented cluster", func(t *testing.T) { clusters(t, st, blobs, sched) })
 	t.Run("always on", func(t *testing.T) { alwaysOn(t, st, blobs, sched) })
 	t.Run("pod with ssh", func(t *testing.T) { pods(t, st, blobs, sched) })
+	t.Run("web app", func(t *testing.T) { webApps(t, st, blobs, sched) })
 	t.Run("confidential", func(t *testing.T) { confidentialJobs(t, st, blobs, sched) })
 	t.Run("companies", func(t *testing.T) { companies(t, st, blobs, sched) })
 }

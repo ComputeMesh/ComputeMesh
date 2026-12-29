@@ -37,6 +37,14 @@ SSH is off unless a machine's owner offers it. It then opens one port on that ma
 - It reaches the job's sandbox, never the machine itself.
 - The number of connections and of failed attempts is limited.
 
+## Web apps
+
+[Web apps](./web-apps) use the same port as SSH, and the browser connects straight to the machine.
+
+- The agent asks ComputeMesh about each visitor, and passes them to that one app only.
+- Each app has its own host name, so one app's pages cannot read another's or ComputeMesh's.
+- The machine makes its certificate's private key, and the key never leaves it.
+
 ## What is encrypted
 
 - Connections use TLS.

@@ -56,7 +56,7 @@ func pods(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Sche
 		t.Fatal("claimed without being able to serve a pod")
 	}
 	a := &agent.Agent{Server: web.URL, ID: id, Token: "podhost", Home: t.TempDir(), Runtime: shelled{}, Interval: time.Second}
-	must(t, st.SetPods(ctx, id, true))
+	must(t, st.SetPods(ctx, id, true, false))
 	// Nor one whose owner gave no address.
 	if _, err := sched.Claim(ctx, id); err == nil {
 		t.Fatal("claimed without an SSH address")

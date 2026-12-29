@@ -149,6 +149,22 @@ func Request() (csrPEM, keyPEM []byte, err error) {
 	return block("CERTIFICATE REQUEST", der), keyPEM, err
 }
 
+// NewKey makes a private key.
+func NewKey() ([]byte, error) {
+	_, keyPEM, err := newKey()
+	return keyPEM, err
+}
+
+// RequestName asks for a certificate for name, for a key made by NewKey.
+func RequestName(keyPEM []byte, name string) ([]byte, error) {
+	key, err := x509.ParseECPrivateKey(decode(keyPEM))
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{name}}, key)
+	return block("CERTIFICATE REQUEST", der), err
+}
+
 // Check reports whether a request is well formed.
 func Check(csrPEM []byte) (*x509.CertificateRequest, error) {
 	csr, err := x509.ParseCertificateRequest(decode(csrPEM))

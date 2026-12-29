@@ -25,6 +25,6 @@ ssh -p 22001 pod@203.0.113.10
 - **Straight to the machine.** The session does not pass through ComputeMesh, and there is nothing extra to install.
 - **Only where SSH is offered.** The machine's owner must give a [public address and port](./providers#offer-ssh). Other machines show **SSH not offered**.
 - **Inside the sandbox only.** You never reach the machine itself. Without network access the pod has no internet, the root filesystem is read-only, and you can write to `/tmp`, `/out` and `/data`.
-- Shells and commands only: no `scp` or `sftp`, and no port forwarding. Copy a file with `ssh -p 22001 pod@203.0.113.10 "cat /data/file" > file`.
+- Shells and commands only: no `scp` or `sftp`, and no port forwarding. To open a web app, use its [Open app](./web-apps) button. Copy a file with `ssh -p 22001 pod@203.0.113.10 "cat /data/file" > file`.
 - Container, gVisor and Mac virtual machines.
 - The machine's owner can read what is in the pod.

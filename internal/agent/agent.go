@@ -151,7 +151,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	var out struct {
 		Probe []api.Probe `json:"probe"`
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells()}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs()}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -208,6 +208,71 @@ func (a *Agent) mounts() bool {
 func (a *Agent) shells() bool {
 	_, ok := a.Runtime.(sheller)
 	return ok
+}
+
+func (a *Agent) webs() bool {
+	_, ok := a.Runtime.(connecter)
+	return ok
+}
+
+// openPod opens the machine's port for a pod: SSH if the job has a key, and its
+// web app. stop closes it.
+func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string) (stop func(), err error) {
+	key, err := hostKey(filepath.Join(a.Home, "ssh_host_key"))
+	if err != nil {
+		return nil, err
+	}
+	var p *pod
+	if c.Job.SSHKey != "" {
+		box, ok := a.Runtime.(sheller)
+		if !ok {
+			return nil, errors.New("pods are not supported on this kind of machine")
+		}
+		if p, err = newPod(box, name, c.Job.SSHKey, key); err != nil {
+			return nil, err
+		}
+	}
+	box, ok := a.Runtime.(connecter)
+	if c.Job.WebPort > 0 && (!ok || c.WebHost == "") {
+		return nil, errors.New("web apps are not supported here")
+	}
+	if c.SSHPort == 0 {
+		return nil, errors.New("this machine has no SSH port set")
+	}
+	l, err := net.Listen("tcp", ":"+strconv.Itoa(c.SSHPort))
+	if err != nil {
+		return nil, fmt.Errorf("the machine's SSH port could not be opened: %w", err)
+	}
+	serving, cancel := context.WithCancel(ctx)
+	stop = func() { cancel(); l.Close() }
+	shells := l
+	if c.Job.WebPort > 0 {
+		var browsers net.Listener
+		shells, browsers = split(serving, l)
+		go a.openWeb(serving, box, c, name, browsers)
+	}
+	if p != nil {
+		go p.listen(serving, shells)
+	} else {
+		go refuse(shells)
+	}
+	said := map[string]string{"host_key": string(ssh.MarshalAuthorizedKey(key.PublicKey()))}
+	if err := retry(ctx, func() (int, error) { return a.post(ctx, fmt.Sprintf("/v1/leases/%d/ssh", c.ID), said, nil) }); err != nil {
+		stop()
+		return nil, err
+	}
+	return stop, nil
+}
+
+// refuse closes connections nobody is there for.
+func refuse(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		c.Close()
+	}
 }
 
 // Once claims and runs at most one job.
@@ -363,35 +428,13 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 		}
 		spec.ModelDir, spec.ModelFile = dir, file
 	}
-	if c.Job.SSHKey != "" {
-		box, ok := a.Runtime.(sheller)
-		if !ok {
-			return "", errors.New("pods are not supported on this kind of machine")
-		}
-		key, err := hostKey(filepath.Join(a.Home, "ssh_host_key"))
+	if c.Job.Pod() {
+		stop, err := a.openPod(ctx, c, spec.Name)
 		if err != nil {
 			return "", err
 		}
-		p, err := newPod(box, spec.Name, c.Job.SSHKey, key)
-		if err != nil {
-			return "", err
-		}
-		if c.SSHPort == 0 {
-			return "", errors.New("this machine has no SSH port set")
-		}
-		l, err := net.Listen("tcp", ":"+strconv.Itoa(c.SSHPort))
-		if err != nil {
-			return "", fmt.Errorf("the machine's SSH port could not be opened: %w", err)
-		}
-		defer l.Close()
-		spec.Serve = true // a scratch /tmp
-		serving, stop := context.WithCancel(ctx)
 		defer stop()
-		go p.listen(serving, l)
-		said := map[string]string{"host_key": string(ssh.MarshalAuthorizedKey(key.PublicKey()))}
-		if err := retry(ctx, func() (int, error) { return a.post(ctx, fmt.Sprintf("/v1/leases/%d/ssh", c.ID), said, nil) }); err != nil {
-			return "", err
-		}
+		spec.Serve, spec.Web = true, c.Job.WebPort > 0 // a scratch /tmp, and a way to the app
 	}
 	if c.Job.Endpoint > 0 {
 		box, ok := a.Runtime.(execer)
@@ -441,7 +484,7 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 		return logs, why
 	}
 	var theirs runtime.Failed
-	if err != nil && !errors.As(err, &theirs) && !(errors.Is(ctx.Err(), context.DeadlineExceeded) && (c.Job.Endpoint > 0 || c.Job.SSHKey != "")) {
+	if err != nil && !errors.As(err, &theirs) && !(errors.Is(ctx.Err(), context.DeadlineExceeded) && (c.Job.Endpoint > 0 || c.Job.Pod())) {
 		return logs, err // the machine's trouble: the job never ran, or not to its end
 	}
 	if err = a.finish(ctx, c, spec.VolumeDir, archive, out, most, most5, err); err != nil && !errors.As(err, &theirs) && !errors.Is(err, errNotDelivered) {
@@ -472,7 +515,7 @@ func (a *Agent) finish(ctx context.Context, c api.ClaimResponse, volume, archive
 		}
 	}
 	// An endpoint is meant to run until its time is up.
-	if (c.Job.Endpoint > 0 || c.Job.SSHKey != "") && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if (c.Job.Endpoint > 0 || c.Job.Pod()) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil
 	}
 	if err != nil {

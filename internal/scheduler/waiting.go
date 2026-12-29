@@ -54,7 +54,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 			SELECT terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated)
 			FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END,
-		COALESCE(j.ssh_key <> '' AND NOT (n.pods AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false)
+		COALESCE((j.ssh_key <> '' OR j.web_port > 0) AND NOT (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -99,7 +99,7 @@ func reason(list []candidate) string {
 		case !c.isolation:
 			return m + "does not offer the isolation level this job requires." + again
 		case c.noSSH:
-			return m + "does not offer SSH." + again
+			return m + "does not offer SSH and web apps." + again
 		case !c.priced:
 			return m + "has no price yet. The job starts when its owner sets one."
 		case !c.fits:
@@ -128,7 +128,7 @@ func reason(list []candidate) string {
 	}{
 		{func(c candidate) bool { return !c.removed && !c.private && c.partner }, "No machine is available to you. Add your own, or find a partner in Marketplace."},
 		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
-		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH."},
+		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH and web apps."},
 		{func(c candidate) bool { return c.fits }, "No machine you can use is large enough (" + need + ")."},
 		{func(c candidate) bool { return !c.elsewhere }, "No machine you can use is in the country this job requires."},
 		{func(c candidate) bool { return !c.far }, "No machine you can use is within this job's latency limit."},

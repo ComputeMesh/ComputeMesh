@@ -104,6 +104,9 @@ func containerArgs(s Spec) []string {
 		"--memory", fmt.Sprintf("%dm", s.MemMB),
 		"-v", guestDir + "/in:/in:ro", "-v", guestDir + "/out:/out",
 	}
+	if s.Web {
+		a = append(a, "-v", guestDir+"/relay:"+relayDir+":ro")
+	}
 	a = append(a, lockdown(s.Network)...)
 	modelDir := ""
 	if s.ModelDir != "" {
@@ -180,6 +183,12 @@ func (v VM) Run(ctx context.Context, s Spec) (string, error) {
 		// Images are pinned by digest, so one already here is the right one.
 		if err := guest(nil, io.Discard, "sudo", "nerdctl", "pull", "--quiet", s.Image); err != nil {
 			return "", err
+		}
+	}
+
+	if s.Web {
+		if err := guest(nil, io.Discard, append([]string{"sudo", "nerdctl"}, relayArgs(guestDir+"/relay")...)...); err != nil {
+			return "", fmt.Errorf("preparing the way to the web app: %w", err)
 		}
 	}
 

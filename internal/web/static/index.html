@@ -581,6 +581,10 @@ jobs:
         <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
         <label>SSH public key, to make this a pod<input name="sshkey" class="mono" placeholder="ssh-ed25519 AAAA… (from ~/.ssh/id_ed25519.pub)"></label>
         <p class="muted">A pod runs until its time limit and you open a shell in it with <code>ssh</code>, straight to the machine. Only machines that offer SSH can run it. It has no internet unless you turn network access on, which works on your own machines only.</p>
+        <div id="webBox" hidden>
+          <label>Web app port, to open it in your browser<input name="webport" type="number" min="1024" max="65535" placeholder="None, or a port such as 8080"></label>
+          <p class="muted">When it runs, <b>Open app</b> on the job's page opens it over HTTPS, straight on the machine. Only you and people in your company who run jobs can open it. The machine's owner can read its data.</p>
+        </div>
         <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
         <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends. Container machines only.</p>
         <label class="check"><input type="checkbox" name="interruptible"> Interruptible: costs less where the owner offers it. The owner can take the machine back; the job then starts again from the beginning on another machine.</label>
@@ -742,15 +746,15 @@ jobs:
         <p class="muted" id="earnings"></p>
         <p class="muted">Billed per second while a job runs, at least 1 minute.</p>
       </section>
-      <details id="shareMore"><summary>Optional: SSH access and Kubernetes clusters</summary>
-        <section id="podsBox"><h3>SSH access</h3>
-          <p class="muted">Lets the owner of a job use plain <code>ssh</code>, straight to this machine. It needs a public address and one port open from the internet. Leave empty to offer no SSH.</p>
+      <details id="shareMore"><summary>Optional: SSH, web apps and Kubernetes clusters</summary>
+        <section id="podsBox"><h3>SSH and web apps</h3>
+          <p class="muted">Lets the owner of a job use plain <code>ssh</code>, and open the job's web app, straight on this machine. It needs a public address and one port open from the internet. Leave empty to offer neither.</p>
           <div class="pair">
             <label>Public address<input name="sshhost" maxlength="253" placeholder="203.0.113.10 or gpu.example.com"></label>
             <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
           </div>
-          <label class="check" id="partnerShell"><input type="checkbox" name="partnerpods"> Partners can open a shell in their own jobs</label>
-          <p class="muted">The shell stays inside the job's sandbox. The port is open only while a pod runs.</p>
+          <label class="check" id="partnerShell"><input type="checkbox" name="partnerpods"> Partners can open a shell and web apps in their own jobs</label>
+          <p class="muted">Both stay inside the job's sandbox. The port is open only while a pod runs.</p>
         </section>
         <section id="clusterBox"><h3>Kubernetes clusters</h3>
           <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>

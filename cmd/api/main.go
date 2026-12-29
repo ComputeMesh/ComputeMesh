@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log"
@@ -11,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +24,7 @@ import (
 	"computemesh/internal/keycloak"
 	"computemesh/internal/mail"
 	"computemesh/internal/mcp"
+	"computemesh/internal/names"
 	"computemesh/internal/pki"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
@@ -131,6 +135,11 @@ func main() {
 			}
 		}
 	}()
+	if domain := os.Getenv("MESH_WEB_DOMAIN"); domain != "" {
+		if srv.Web, err = nameWebApps(s, domain); err != nil {
+			log.Fatal("web apps: ", err)
+		}
+	}
 	if err := serveApps(srv); err != nil {
 		log.Print("notebooks are off: ", err)
 	}
@@ -154,6 +163,53 @@ func withMCP(srv *api.Server) http.Handler {
 		}
 	}
 	return m
+}
+
+// nameWebApps answers DNS for the web apps in pods, under a domain whose NS record
+// names this server, and gets their certificates from an ACME authority.
+func nameWebApps(s *store.Store, domain string) (*names.Zone, error) {
+	host := regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$`)
+	z := &names.Zone{Domain: strings.ToLower(domain), NS: strings.ToLower(os.Getenv("MESH_WEB_NS")), Address: s.WebAddress}
+	switch {
+	case !host.MatchString(z.Domain) || !host.MatchString(z.NS) || len(z.Domain) > 200:
+		return nil, errors.New("MESH_WEB_DOMAIN and MESH_WEB_NS must be host names")
+	case strings.HasSuffix("."+z.NS, "."+z.Domain):
+		return nil, errors.New("MESH_WEB_NS, this server's name, must be outside MESH_WEB_DOMAIN")
+	}
+	client := &http.Client{Timeout: time.Minute}
+	if file := os.Getenv("MESH_ACME_CA"); file != "" {
+		pem, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(pem) {
+			return nil, errors.New("MESH_ACME_CA holds no certificate")
+		}
+		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, Proxy: http.ProxyFromEnvironment}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	if err := z.Authority(os.Getenv("MESH_ACME_DIRECTORY"), filepath.Join(home, ".computemesh", "acme.key"), client); err != nil {
+		return nil, err
+	}
+	addr := os.Getenv("MESH_WEB_DNS")
+	if addr == "" {
+		addr = ":53"
+	}
+	udp, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return nil, err
+	}
+	tcp, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Println("web apps are named under " + z.Domain)
+	go func() { log.Fatal("web apps' DNS: ", z.Serve(udp, tcp)) }()
+	return z, nil
 }
 
 // serveApps opens the port notebooks are served on. It is a separate origin from

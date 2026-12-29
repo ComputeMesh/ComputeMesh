@@ -61,6 +61,7 @@ type Spec struct {
 	VolumeDir string
 	// Serve keeps a server running: it gets a scratch /tmp.
 	Serve bool
+	Web   bool // the agent will Connect to it
 	// Network is for CI builds on the owner's own machine: network access and a
 	// writable filesystem, as the image's own user.
 	Network bool

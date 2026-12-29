@@ -50,6 +50,11 @@ The server reads its settings from environment variables. With [`deploy/hosted`]
 | `MESH_AGENT_HOSTS` | | Names or addresses machines use for that port |
 | `MESH_AGENT_URL` | | Address that imported Kubernetes clusters use, if it differs |
 | `MESH_APPS_LISTEN` | `127.0.0.1:8082` | Port for [notebooks](./hosting#notebooks-in-production) |
+| `MESH_WEB_DOMAIN` | | Domain for [web apps in pods](./hosting#web-apps); empty switches them off |
+| `MESH_WEB_NS` | | This server's own name, outside that domain |
+| `MESH_WEB_DNS` | `:53` | Where the server answers DNS for that domain |
+| `MESH_ACME_DIRECTORY` | Let's Encrypt | Address of another certificate authority |
+| `MESH_ACME_CA` | | File with that authority's own root certificate |
 | `MESH_APPS_DOMAIN` | | Domain for notebooks |
 
 ## On a provider's machine

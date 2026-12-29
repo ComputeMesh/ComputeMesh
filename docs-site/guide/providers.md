@@ -31,14 +31,14 @@ You are not paid for a run that was interrupted. In **Manage**, you can set a lo
 
 ## Offer SSH
 
-Customers can open a shell in their own [pods](./pods) on your machine. It is off until you say how to reach it.
+Customers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it.
 
-1. Open the machine's **Share** dialog and open **Optional: SSH access**.
+1. Open the machine's **Share** dialog and open **Optional: SSH, web apps and Kubernetes clusters**.
 2. Enter the machine's **public IP address or host name**, and a **port** from 1024 to 65535.
 3. Allow that port in your firewall. Behind a router, also forward it to the machine.
 4. To let partners use it, tick the box, then save.
 
-- The port is open only while a pod runs, and accepts only that pod's key.
+- The port is open only while a pod runs, and accepts only that pod's key, or people allowed to open its web app. Both use the same port.
 - People who connect see the address you entered.
 - Without a public address, leave the field empty. The machine still runs other jobs.
 

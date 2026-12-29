@@ -91,7 +91,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  AND (j.volume = '' OR (n.volumes AND NOT EXISTS (SELECT 1 FROM leases l JOIN jobs o ON o.id=l.job_id
 				WHERE l.active AND o.volume=j.volume AND o.account_id IS NOT DISTINCT FROM j.account_id)))
 			  -- a pod needs a machine that can serve one, and its owner's yes for others
-			  AND (j.ssh_key = '' OR (n.pods AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)))
+			  AND ((j.ssh_key = '' AND j.web_port = 0) OR (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)))
 			  -- a reclaimed machine runs only its owner's jobs
 			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- a suspended company neither runs jobs nor lends its machines
@@ -121,7 +121,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			jobID, node, s.TTL.String()).Scan(&l.ID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='assigned', attempts=attempts+1, ssh_host='', ssh_port=0, ssh_fingerprint='' WHERE id=$1`, jobID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET state='assigned', attempts=attempts+1, ssh_host='', ssh_port=0, ssh_fingerprint='', web_ready=false WHERE id=$1`, jobID); err != nil {
 			return err
 		}
 		l.Job, err = s.jobIn(ctx, tx, jobID)
@@ -131,9 +131,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 }
 
 func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential, web_port
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
-		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential)
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential, &j.WebPort)
 	if err != nil {
 		return j, err
 	}
@@ -188,7 +188,19 @@ func (s Scheduler) PodListening(ctx context.Context, lease, node int64, fingerpr
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE jobs j SET ssh_host=n.ssh_host, ssh_port=n.ssh_port, ssh_fingerprint=$3
-			FROM nodes n WHERE j.id=$1 AND n.id=$2 AND j.ssh_key <> ''`, job, node, fingerprint)
+			FROM nodes n WHERE j.id=$1 AND n.id=$2 AND (j.ssh_key <> '' OR j.web_port > 0)`, job, node, fingerprint)
+		return err
+	})
+}
+
+// WebReady records that the app of a live lease can be opened.
+func (s Scheduler) WebReady(ctx context.Context, lease, node int64) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		job, err := held(ctx, tx, lease, node)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE jobs SET web_ready=true WHERE id=$1 AND web_port > 0`, job)
 		return err
 	})
 }
@@ -264,6 +276,15 @@ func (s Scheduler) Release(ctx context.Context, lease, node int64) error {
 			FROM nodes n WHERE j.id=$1 AND n.id=$2`, job, node)
 		return err
 	})
+}
+
+// RunsOn returns the machine that holds a job now; 0 if none does.
+func (s Scheduler) RunsOn(ctx context.Context, job int64) (node int64, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT node_id FROM leases WHERE job_id=$1 AND active AND expiry > now()`, job).Scan(&node)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return node, err
 }
 
 // LeaseJob returns the job behind a live lease that node holds.

@@ -35,6 +35,7 @@ type session struct {
 	account int64 // 0 is the operator
 	user    string
 	until   time.Time
+	web     int // see webLink
 }
 
 type apps struct {
@@ -78,6 +79,15 @@ func (a *apps) find(secret string) (session, bool) {
 	defer a.mu.Unlock()
 	s, ok := a.sessions[Hash(secret)]
 	return s, ok && time.Now().Before(s.until)
+}
+
+// end removes a session, and says whether this call did.
+func (a *apps) end(secret string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.sessions[Hash(secret)]
+	delete(a.sessions, Hash(secret))
+	return ok
 }
 
 // hold remembers an open connection until the returned function is called.
@@ -152,7 +162,7 @@ func (s *Server) Apps() http.Handler {
 		}
 		if r.URL.Path == "/_open" {
 			key := r.URL.Query().Get("key")
-			if got, ok := s.apps.find(key); !ok || got.job != job {
+			if got, ok := s.apps.find(key); !ok || got.job != job || got.web != 0 {
 				http.Error(w, "this link has expired: open the notebook from ComputeMesh again", http.StatusUnauthorized)
 				return
 			}
@@ -167,7 +177,7 @@ func (s *Server) Apps() http.Handler {
 			http.Error(w, "open the notebook from ComputeMesh", http.StatusUnauthorized)
 			return
 		}
-		if got, ok := s.apps.find(cookie.Value); !ok || got.job != job || !s.allowed(r.Context(), cookie.Value) {
+		if got, ok := s.apps.find(cookie.Value); !ok || got.job != job || got.web != 0 || !s.allowed(r.Context(), cookie.Value) {
 			http.Error(w, "open the notebook from ComputeMesh again", http.StatusUnauthorized)
 			return
 		}

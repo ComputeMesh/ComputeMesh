@@ -91,3 +91,64 @@ func TestStrangersDoNotBlockOwner(t *testing.T) {
 		t.Fatalf("%q %v", out, err)
 	}
 }
+
+// SSH and browsers share a port, also for an SSH client that waits for the
+// greeting, and strangers who stay silent keep neither out.
+func TestSplit(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	shells, browsers := split(ctx, l)
+	kind := make(chan string, 200)
+	first := func(name string, l net.Listener) {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			b := make([]byte, 3)
+			_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+			n, _ := c.Read(b)
+			for n > 0 && n < 3 {
+				m, err := c.Read(b[n:])
+				if err != nil {
+					break
+				}
+				n += m
+			}
+			kind <- name + " " + string(b[:n])
+			c.Close()
+		}
+	}
+	for range 2 * maxSniffing {
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
+	go first("shell", shells)
+	go first("browser", browsers)
+	for says, want := range map[string]string{"SSH": "shell SSH", "\x16\x03\x01": "browser \x16\x03\x01"} {
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_, _ = c.Write([]byte(says))
+		if got := <-kind; got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	select {
+	case got := <-kind:
+		if got != "shell " {
+			t.Errorf("a silent client: %q", got)
+		}
+	case <-time.After(2 * sniffTime):
+		t.Error("a silent client was never passed on")
+	}
+}

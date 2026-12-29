@@ -25,6 +25,7 @@ import (
 
 	"computemesh/internal/blob"
 	"computemesh/internal/jobtypes"
+	"computemesh/internal/names"
 	"computemesh/internal/pki"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
@@ -78,8 +79,10 @@ type Server struct {
 	// own name. Empty: notebooks are off.
 	AppsDomain string
 	AppsScheme string
-	Directory  Directory // nil: company management is off
-	MaxJobs    int       // unfinished jobs per account; 0: the default
+	// Web names web apps in pods; nil: they are off.
+	Web       *names.Zone
+	Directory Directory // nil: company management is off
+	MaxJobs   int       // unfinished jobs per account; 0: the default
 	// ClientIPHeader names the header a proxy in front sets to the caller's address.
 	ClientIPHeader string
 	signups        limiter
@@ -125,6 +128,10 @@ type ClaimResponse struct {
 	NoLogs bool `json:"no_logs,omitempty"`
 	// SSHPort is where the machine listens for a pod's owner.
 	SSHPort int `json:"ssh_port,omitempty"`
+	// WebHost is the name of the job's web app, WebCert the one the machine's
+	// certificate is for.
+	WebHost string `json:"web_host,omitempty"`
+	WebCert string `json:"web_cert,omitempty"`
 }
 
 func Token() string {
@@ -301,6 +308,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/connect", s.consumer(s.connect))
 	m.HandleFunc("POST /v1/leases/{id}/kubeconfig", s.node(s.putKubeconfig))
 	m.HandleFunc("POST /v1/leases/{id}/ssh", s.node(s.listening))
+	m.HandleFunc("POST /v1/leases/{id}/certificate", s.node(s.webCertificate))
+	m.HandleFunc("POST /v1/leases/{id}/web", s.node(s.webReady))
+	m.HandleFunc("POST /v1/leases/{id}/visit", s.node(s.visit))
+	m.HandleFunc("POST /v1/jobs/{id}/web", s.consumer(s.openWeb))
 	m.HandleFunc("POST /v1/leases/{id}/evidence", s.node(s.putEvidence))
 	m.HandleFunc("POST /v1/leases/{id}/key", s.node(s.wrappedKey))
 	m.HandleFunc("GET /v1/jobs/{id}/evidence", s.owned(s.evidence))
@@ -456,6 +467,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		Hardware *string `json:"confidential_hw"`
 		Volumes  bool    `json:"volumes"`
 		SSH      bool    `json:"ssh"` // its agent can listen for a pod
+		Web      bool    `json:"web"` // and for a web app
 		GPU      *struct {
 			Model string `json:"model"`
 			MemMB int    `json:"mem_mb"`
@@ -494,7 +506,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	if err := s.Sched.SetPods(r.Context(), node, req.SSH); err != nil {
+	if err := s.Sched.SetPods(r.Context(), node, req.SSH, req.Web); err != nil {
 		fail(w, err)
 		return
 	}
@@ -556,7 +568,8 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, node int64) {
 		}
 		res.NoLogs = !j.KeepLogs
 	}
-	if l.Job.SSHKey != "" {
+	if l.Job.Pod() {
+		res.WebHost, res.WebCert = s.webNames(l.Job, node)
 		if res.SSHPort, err = s.Sched.SSHPort(r.Context(), node); err != nil {
 			fail(w, err)
 			return
@@ -636,7 +649,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	maxPrice, network := j.MaxPrice, j.Network
 	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible, j.GPUMemMB
 	volume, sshKey := strings.TrimSpace(j.Volume), strings.TrimSpace(j.SSHKey)
-	always := j.Always
+	always, webPort := j.Always, j.WebPort
 	country, green := j.Country, j.Green
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
 	if req.YAML != "" {
@@ -672,7 +685,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	j.Network, j.KeepLogs, j.Interruptible, j.GPUMemMB = network, keepLogs, interruptible, gpuMem
-	j.Volume, j.SSHKey = volume, sshKey
+	j.Volume, j.SSHKey, j.WebPort = volume, sshKey, webPort
 	j.Always, j.Restarts = always, 0
 	// A restarted job needs files that do not expire, so none from storage.
 	if always && (!network || j.InputURL != "" || j.OutputURL != "" || j.InputObject != "" || j.OutputObject != "" || req.Endpoint > 0 || j.Endpoint > 0) {
@@ -824,6 +837,18 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 			http.Error(w, "give one SSH public key, such as the line in id_ed25519.pub", http.StatusBadRequest)
 			return
 		}
+	}
+	if j.WebPort != 0 {
+		switch {
+		case s.Web == nil:
+			http.Error(w, "web apps are not set up on this server", http.StatusBadRequest)
+			return
+		case j.WebPort < 1024 || j.WebPort > 65535:
+			http.Error(w, "the web app's port must be from 1024 to 65535", http.StatusBadRequest)
+			return
+		}
+	}
+	if j.Pod() {
 		if j.Cluster || j.Endpoint > 0 || req.Split > 1 || req.Verify || always {
 			http.Error(w, "a pod cannot also be a cluster, an endpoint, split, checked or always on", http.StatusBadRequest)
 			return
@@ -1100,7 +1125,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.

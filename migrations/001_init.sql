@@ -503,3 +503,12 @@ ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS confidential boolean NOT NULL DEFAUL
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS confidential boolean NOT NULL DEFAULT false;
 ALTER TABLE leases ADD COLUMN IF NOT EXISTS evidence bytea;
 ALTER TABLE leases ADD COLUMN IF NOT EXISTS wrapped_key bytea;
+
+-- A web app in a pod, by the port it listens on. Browsers reach it directly at
+-- the machine's SSH address, under a name and certificate of its own.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS web_port int NOT NULL DEFAULT 0;
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS web_ready boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_cert text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_key text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_cert_at timestamptz;

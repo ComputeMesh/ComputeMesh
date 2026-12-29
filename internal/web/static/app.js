@@ -147,6 +147,8 @@ const short = name => name.replace(/\.[^ ]+/, ""); // drop long host domains
 const active = j => ["pending", "assigned", "running"].includes(j.state);
 const group = j => j.state === "assigned" ? "running" : j.state;
 const offersSSH = n => n.pods && !!n.ssh_host;
+const offersWeb = n => n.web && !!n.ssh_host;
+const offered = (ssh, web) => !ssh ? "SSH not offered" : web && me.web_apps ? "SSH and web apps offered" : "SSH offered";
 const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : n.online ? "online" : "offline";
 const badge = s => el("span", s, "badge " + s);
 
@@ -279,18 +281,20 @@ async function rerun(id) {
 function show(id, tab) { detailTab = tab; location.hash = "#/jobs/" + id; draw(); }
 
 const NOTEBOOK = "mesh.local/notebook:v1";
-async function openNotebook(id) {
+const openWeb = id => openNotebook(id, "web");
+async function openNotebook(id, what = "open") {
   // Opened at once, before the wait, or the browser blocks it as a pop-up.
   const tab = window.open("", "_blank");
   if (tab) tab.opener = null;
   try {
-    const { url } = await (await post(`/v1/jobs/${id}/open`)).json();
+    const { url } = await (await post(`/v1/jobs/${id}/${what}`)).json();
     if (tab) tab.location.replace(url); else location.assign(url);
   } catch (err) { tab?.close(); throw err; }
 }
 
 const jobMenu = j => () => [
   ...(j.image === NOTEBOOK ? [["Open notebook", () => openNotebook(j.id), { disabled: j.state !== "running", why: "The notebook is not running" }]] : []),
+  ...(j.web_port ? [["Open app", () => openWeb(j.id), { disabled: j.state !== "running" || !j.web_ready, why: "The app cannot be opened now" }]] : []),
   ["View details", () => show(j.id, "summary")],
   ["View logs", () => show(j.id, "logs")],
   null,
@@ -1095,7 +1099,7 @@ function drawHardware() {
     const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
     size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
-    size.append(el("span", offersSSH(n) ? "SSH offered" : "SSH not offered", "sub"));
+    size.append(el("span", offered(offersSSH(n), offersWeb(n)), "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
@@ -1142,6 +1146,7 @@ async function drawJob(id) {
   if (job.parts?.every(p => p.state === "succeeded")) actions.push(button("Download all parts", () => downloadBatch(job.batch_id), ""));
   if (active(job)) actions.push(job.cluster ? button("Release cluster", () => release(id), "ghost danger") : button("Cancel job", () => cancelJobs([id]), "ghost danger"));
   if (job.image === NOTEBOOK && job.state === "running") actions.unshift(button("Open notebook", () => openNotebook(id), ""));
+  if (job.web_port && job.web_ready && job.state === "running") actions.unshift(button("Open app", () => openWeb(id), ""));
   $("dActions").replaceChildren(...actions);
   if (job.cluster && detailTab === "yaml") detailTab = "summary";
   tabs($("dTabs"), [["summary", "Overview"], ["logs", "Logs"], ...(job.cluster ? [] : [["yaml", "YAML"]]),
@@ -1158,6 +1163,8 @@ async function drawJob(id) {
     ? `ssh -p ${job.ssh_port} pod@${job.ssh_host}`
     : ["pending", "assigned", "running"].includes(job.state) ? "The command appears here when the pod is running." : "The pod has ended."]);
   if (job.ssh_key && job.state === "running" && job.ssh_fingerprint) facts.push(["Host key", `${job.ssh_fingerprint}. ssh shows this the first time: accept only if it matches.`]);
+  if (job.web_port) facts.push(["Web app", !active(job) ? "The app has ended." : job.state === "running" && job.web_ready ? `Port ${job.web_port}. Choose Open app.`
+    : job.state === "running" ? "Getting its secure address. The first app on a machine can take a few minutes." : "It can be opened when the job is running."]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
@@ -2251,7 +2258,7 @@ $("asYaml").onclick = () => {
 const amount = mb => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 function readiness(f) {
   const chosen = +f.node.value, networked = f.network.checked;
-  const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
+  const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
   let list = [...own, ...(networked ? [] : offers.filter(o => takesForms(o) && (o.partner || f.public.checked)))];
   if (chosen) list = list.filter(m => m.id === chosen);
   // A ready-made type may need more memory than the size chosen.
@@ -2265,6 +2272,12 @@ function readiness(f) {
   if (f.sshkey.value.trim()) {
     const reachable = list.filter(m => m.ssh);
     if (list.length && !reachable.length) return { tone: "todo", text: chosen ? "This machine does not offer SSH." : "No machine you can use offers SSH.",
+      fix: chosen ? ["Use any machine", () => pick("node", "0")] : null };
+    list = reachable;
+  }
+  if (+f.webport.value) {
+    const reachable = list.filter(m => m.web);
+    if (list.length && !reachable.length) return { tone: "todo", text: chosen ? "This machine does not offer web apps." : "No machine you can use offers web apps.",
       fix: chosen ? ["Use any machine", () => pick("node", "0")] : null };
     list = reachable;
   }
@@ -2390,7 +2403,7 @@ $("submitForm").elements.country.addEventListener("change", checkFit);
 // A wrong value inside a closed section must not block Deploy silently.
 $("submitForm").addEventListener("invalid", e => { for (const d of [$("advanced"), $("more")]) if (d.contains(e.target)) d.open = true; }, true);
 $("submitForm").elements.network.onchange = () => checkFit();
-$("submitForm").elements.sshkey.oninput = () => checkFit();
+$("submitForm").elements.sshkey.oninput = $("submitForm").elements.webport.oninput = () => checkFit();
 $("submitForm").elements.maxlat.addEventListener("change", checkFit);
 ["cpu", "mem", "disk", "gpu"].forEach(n => $("submitForm").elements[n].oninput = () => {
   if (n === "cpu" || n === "mem") pick("size", "");
@@ -2408,7 +2421,7 @@ function pickRow(m, title, from, best) {
     return label;
   }
   label.dataset.id = m.id;
-  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", m.ssh ? "SSH offered" : "SSH not offered"].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), el("span", "", "why"));
+  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", offered(m.ssh, m.web)].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), el("span", "", "why"));
   const size = el("span", "", "size");
   size.append(el("strong", `${m.cpu} CPU · ${amount(m.mem_mb)}`), el("span", m.gpus ? `${m.gpus} GPU · ${m.arch}` : m.arch, "sub"));
   const distance = el("span", "", "distance");
@@ -2420,7 +2433,7 @@ function pickRow(m, title, from, best) {
 }
 
 const candidates = () => [
-  ...deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
+  ...deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
   ...offers.filter(o => o.partner && takesForms(o)).map(o => ({ ...o, from: o.company, title: `Machine #${o.id}` }))];
 
 function drawMachineCards() {
@@ -2489,6 +2502,7 @@ async function openDeploy(from = 0, node = 0) {
     if (chosenOffer()?.standard) $("submitForm").elements.isolation.value = "standard";
     fitSize();
   checkFit();
+  $("webBox").hidden = !me.web_apps;
   $("submit").showModal();
   document.querySelector("#submit .body").scrollTop = 0;
   run(fillBucket);
@@ -2499,7 +2513,7 @@ $("submitForm").onsubmit = async e => {
   try {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
-    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.interruptible.checked, volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.interruptible.checked, volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
@@ -2512,7 +2526,7 @@ $("submitForm").onsubmit = async e => {
     });
     await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, always: f.always.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, always: f.always.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
       from: cloneFrom, node_id: +f.node.value, name: f.name.value,
-      type: f.type.value, image: f.image.value.trim(), command: ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? "sleep 86400" : f.command.value], input,
+      type: f.type.value, image: f.image.value.trim(), command: !f.command.value.trim() && me.web_apps && +f.webport.value ? [] : ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? "sleep 86400" : f.command.value], input,
       cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: +f.timeout.value,
       arch: nodes[0]?.arch ?? "amd64" }) });
     $("submit").close();
