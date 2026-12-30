@@ -216,6 +216,19 @@
       </div>
       <p id="dWaiting" class="waiting-note" hidden></p>
       <p id="dNotes" class="muted" hidden></p>
+      <div class="card" id="groupCard" hidden>
+        <div class="cardbar"><h2 id="groupTitle"></h2><div id="groupActions" class="toolbar-actions"></div></div>
+        <progress id="groupBar" aria-labelledby="groupTitle"></progress>
+        <p class="muted" id="groupText"></p>
+        <div class="scroll"><table>
+          <thead><tr><th>Machine</th><th class="right">Files done</th><th class="right">Running</th><th class="right">Time worked</th></tr></thead>
+          <tbody id="groupMachines"></tbody>
+        </table></div>
+        <details id="groupFiles"><summary>All files</summary><div class="scroll"><table>
+          <thead><tr><th>File</th><th>State</th><th>Machine</th><th class="right">Time</th></tr></thead>
+          <tbody id="groupRows"></tbody>
+        </table></div></details>
+      </div>
       <div class="card">
         <div id="dTabs" class="tabs"></div>
         <div id="tab-summary"><div id="dAccess" hidden><h3>Who can connect</h3><p class="muted" id="accessState"></p>
@@ -745,6 +758,8 @@
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
           <label>Or pick a file from your storage<select name="object"></select></label>
+          <label>Or a whole folder, one job for each file<select name="folder"></select></label>
+          <p class="info" id="groupNote" hidden></p>
           <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
           <label class="check"><input type="checkbox" name="keepmodel"> Keep the model on the machine, so the next job starts faster. Its provider can read it. Otherwise it is deleted when the job ends.</label>
           <label><span id="outLabel">Save the result as (optional)</span><input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>

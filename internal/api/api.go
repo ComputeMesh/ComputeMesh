@@ -113,6 +113,9 @@ type SubmitRequest struct {
 	Input  []byte `json:"input"`
 	Split  int    `json:"split"`  // run the input's lines as this many jobs
 	Verify bool   `json:"verify"` // run again on another machine and compare
+	// One job for each file in this folder of the account's storage.
+	InputFolder  string `json:"input_folder"`
+	OutputFolder string `json:"output_folder"`
 }
 
 type EnrollRequest struct {
@@ -368,6 +371,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE /v1/storage", s.consumer(s.removeStorage))
 	m.HandleFunc("GET /v1/storage/files", s.consumer(s.storageFiles))
 	m.HandleFunc("GET /v1/batches/{id}/result", s.owned(s.batchResult))
+	m.HandleFunc("POST /v1/batches/{id}/cancel", s.owned(s.cancelGroup))
+	m.HandleFunc("POST /v1/batches/{id}/retry", s.consumer(s.retryGroup))
 	m.HandleFunc("GET /v1/jobs/{id}/logs", s.owned(s.logs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", s.owned(s.cancel))
 	m.HandleFunc("POST /v1/jobs/{id}/allow", s.owned(s.allow))
@@ -757,6 +762,18 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "input is larger than 100 MB", http.StatusRequestEntityTooLarge)
 		return
 	}
+	var files []string // of a job group
+	if req.InputFolder != "" {
+		if u.KeyRole != "" && u.KeyRole != "admin" && !strings.HasPrefix(req.InputFolder, keyInputs) {
+			http.Error(w, "an access key can only read files in "+keyInputs+" of your storage", http.StatusForbidden)
+			return
+		}
+		var err error
+		if files, err = s.openGroup(r.Context(), u.ID, &req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	j := req.Job
 	inURL, outURL := j.InputURL, j.OutputURL
 	j.BatchID, j.CheckOf, j.Booking = 0, 0, 0
@@ -1052,7 +1069,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "checking needs any available machine, so a second one can be used", http.StatusBadRequest)
 		return
 	}
-	more := max(req.Split, 1)
+	more := max(req.Split, len(files), 1)
 	if req.Verify {
 		more = 2
 	}
@@ -1062,6 +1079,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	j.Room = s.maxJobs() // checked again for each job as it is stored
 	j.InputKey = "in-" + Token()
+	if len(files) > 0 {
+		s.submitGroup(w, r, j, req, files)
+		return
+	}
 	if req.Split > 1 {
 		s.submitParts(w, r, j, req)
 		return
@@ -1112,32 +1133,12 @@ func (s *Server) submitParts(w http.ResponseWriter, r *http.Request, j store.Job
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	var ids []int64
-	cancel := func() {
-		for _, id := range ids {
-			_ = s.Sched.Cancel(r.Context(), id)
-		}
-	}
 	name := j.Name
-	for i, part := range parts {
+	s.submitAll(w, r, len(parts), func(i int) (store.Job, error) {
 		j.InputKey = "in-" + Token()
 		j.Name = strings.TrimSpace(fmt.Sprintf("%s (part %d of %d)", name, i+1, len(parts)))
-		err := s.Blobs.Put(j.InputKey, strings.NewReader(string(part)))
-		var id int64
-		if err == nil {
-			id, err = s.Sched.CreateJob(r.Context(), j)
-		}
-		if err == nil {
-			ids = append(ids, id)
-			err = s.Sched.SetBatch(r.Context(), id, ids[0])
-		}
-		if err != nil {
-			cancel()
-			fail(w, err)
-			return
-		}
-	}
-	reply(w, map[string]int64{"id": ids[0], "parts": int64(len(ids))})
+		return j, s.Blobs.Put(j.InputKey, strings.NewReader(string(parts[i])))
+	})
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -1325,42 +1326,53 @@ func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.Use
 	reply(w, out)
 }
 
-// rerun queues an identical copy that stays with the original owner.
 // envErased says the job had variables, removed when it ended.
 func envErased(j store.Job) bool { return len(j.Env) == 1 && j.Env[0] == store.Erased }
 
+// notAgain says why a job cannot run again as it is; "" if it can.
+func (s *Server) notAgain(j store.Job) string {
+	if j.Cluster {
+		return "rent a new cluster from the Marketplace"
+	}
+	if j.Confidential {
+		return "run a confidential job again with the mesh command, which has its key"
+	}
+	if j.Network {
+		return "a job with network access cannot be run again: its keys are not kept. Clone it and enter them, or restart a CI build from GitHub or GitLab"
+	}
+	if s.SignalOnly && j.OutputKey != "" {
+		return "this job's files passed through the server: deploy it again with your own storage"
+	}
+	if envErased(j) {
+		return "the environment variables were erased when the job ended: clone it and enter them again"
+	}
+	if j.InputURL != "" || j.OutputURL != "" {
+		return "the storage links were erased when the job ended: deploy it again with new ones"
+	}
+	return ""
+}
+
+// rerun queues an identical copy that stays with the original owner.
 func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 	j, err := s.Sched.Job(r.Context(), pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if j.Cluster {
-		http.Error(w, "rent a new cluster from the Marketplace", http.StatusBadRequest)
+	if why := s.notAgain(j); why != "" {
+		http.Error(w, why, http.StatusBadRequest)
 		return
 	}
-	if j.Confidential {
-		http.Error(w, "run a confidential job again with the mesh command, which has its key", http.StatusBadRequest)
-		return
-	}
-	if j.Network {
-		http.Error(w, "a job with network access cannot be run again: its keys are not kept. Clone it and enter them, or restart a CI build from GitHub or GitLab", http.StatusBadRequest)
-		return
-	}
-	if s.SignalOnly && j.OutputKey != "" {
-		http.Error(w, "this job's files passed through the server: deploy it again with your own storage", http.StatusBadRequest)
-		return
-	}
-	if envErased(j) {
-		http.Error(w, "the environment variables were erased when the job ended: clone it and enter them again", http.StatusBadRequest)
-		return
-	}
-	if j.InputURL != "" || j.OutputURL != "" {
-		http.Error(w, "the storage links were erased when the job ended: deploy it again with new ones", http.StatusBadRequest)
-		return
+	// A file of a group stays in it, so that the group can still become complete.
+	group := int64(0)
+	if j.InputObject != "" {
+		group = j.BatchID
 	}
 	j.BatchID, j.CheckOf, j.Room = 0, 0, s.maxJobs()
 	id, err := s.Sched.CreateJob(r.Context(), j)
+	if err == nil && group != 0 {
+		err = s.Sched.SetBatch(r.Context(), id, group)
+	}
 	if err != nil {
 		fail(w, err)
 		return

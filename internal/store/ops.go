@@ -98,12 +98,25 @@ func (s *Store) Notices(ctx context.Context) ([]Notice, error) {
 	}
 	err := errors.Join(
 		// The machine by number only: its name is its owner's business.
-		collect(`UPDATE jobs SET notified=true WHERE NOT notified AND state IN ('succeeded','failed') RETURNING account_id, id, name, state,
+		collect(`UPDATE jobs SET notified=true WHERE NOT notified AND batch_id IS NULL AND state IN ('succeeded','failed') RETURNING account_id, id, name, state,
 			COALESCE((SELECT '#' || l.node_id FROM leases l WHERE l.job_id=jobs.id ORDER BY l.id DESC LIMIT 1), ''),
 			COALESCE((SELECT sum(u.seconds) FROM usage u WHERE u.job_id=jobs.id), 0)::int`,
 			func(n *Notice, state string) {
 				n.Job, n.Status, n.Title = true, "Succeeded", fmt.Sprintf("Job #%d %s", n.ID, state)
 				if state == "failed" {
+					n.Status = "Failed"
+				}
+			}),
+		// One message for a whole group, when nothing of it is left to do.
+		collect(`WITH done AS (UPDATE jobs j SET notified=true WHERE NOT notified AND batch_id IS NOT NULL AND state IN ('succeeded','failed')
+				AND NOT EXISTS (SELECT 1 FROM jobs o WHERE o.batch_id=j.batch_id AND o.state IN ('pending','assigned','running'))
+				RETURNING j.id, j.account_id, j.batch_id, j.state)
+			SELECT account_id, batch_id, '', count(*) FILTER (WHERE state='succeeded') || ' of ' || count(*) || CASE WHEN bool_or(state='failed') THEN ' jobs succeeded' ELSE ' jobs succeeded ' END, '',
+				COALESCE((SELECT sum(u.seconds) FROM usage u JOIN jobs p ON p.id=u.job_id WHERE p.batch_id=done.batch_id), 0)::int
+			FROM done GROUP BY account_id, batch_id`,
+			func(n *Notice, state string) {
+				n.Job, n.Status, n.Title = true, "Succeeded", fmt.Sprintf("Job group #%d finished: %s", n.ID, strings.TrimSpace(state))
+				if !strings.HasSuffix(state, " ") {
 					n.Status = "Failed"
 				}
 			}),

@@ -23,6 +23,7 @@ For files up to 5 GB.
 - **An Azure access key opens the whole storage account.** Create a storage account that holds nothing else.
 - The machine's owner can read the data of jobs that run on it.
 - On virtual machine providers, input and result must fit the machine's 10 GB virtual disk.
+- To work through many files at once, [choose a folder](./run-jobs#run-a-whole-folder-on-many-machines).
 - Splitting and result checks work with uploaded files only. The file list shows up to 1,000 files.
 
 If you prefer not to give ComputeMesh a key, paste **signed links** that you make yourself instead, one to read and one to write. For Azure, make them as [service SAS links](https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas).

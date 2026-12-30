@@ -22,6 +22,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Renting a cluster
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts
+- Running a folder of files as a job group, tested with two machines on one computer
 - Notebooks (JupyterLab) in the browser
 - [Web apps in pods](./web-apps), on container machines and virtual machines, with a test certificate authority
 - Choosing machines by location and latency, and seeing where each job ran

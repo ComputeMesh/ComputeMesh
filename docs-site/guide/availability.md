@@ -29,6 +29,7 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Notebooks](./notebooks) | No | Yes |
 | [Model endpoints](./notebooks#model-endpoints) | No | Yes |
 | [Rented Kubernetes clusters](./clusters) | No | Yes |
+| [Running a whole folder on many machines](./run-jobs#run-a-whole-folder-on-many-machines) | Yes | Yes |
 | [Splitting](./run-jobs#split-a-big-job) and [checking](./run-jobs#check-a-result) a job | No | Yes |
 | Partnerships, agreements and billing | Yes | Yes |
 

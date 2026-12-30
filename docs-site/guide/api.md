@@ -43,6 +43,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `arch` | `amd64` or `arm64` |
 | `env` | Variables, each as `KEY=VALUE`. The task `sql` needs [`SQL` and takes `FORMAT`](./data-tools#run-sql-on-files) |
 | `input_object`, `output_object` | Files in your connected storage |
+| `input_folder`, `output_folder` | Folders there, instead: [one job for each file](./run-jobs#run-a-whole-folder-on-many-machines). `POST /v1/batches/ID/retry` and `/cancel` take the `id` you get back |
 | `input_url`, `output_url` | Signed links, instead of connected storage |
 | `node_id` | A particular machine. Leave it out for any that fits |
 | `max_price` | Highest hourly price |

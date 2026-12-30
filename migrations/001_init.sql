@@ -182,6 +182,7 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS input_url text NOT NULL DEFAULT '';
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS output_url text NOT NULL DEFAULT '';
 -- A job split into parts: every part names the first one.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS batch_id bigint;
+CREATE INDEX IF NOT EXISTS jobs_batch ON jobs (batch_id) WHERE batch_id IS NOT NULL;
 -- A second run of a job on another machine, to compare results.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS check_of bigint;
 -- Ready-made job images a machine holds; NULL when its agent does not say.

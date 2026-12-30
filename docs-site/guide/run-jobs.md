@@ -87,6 +87,22 @@ If nothing in the marketplace fits, choose **Tell me when it's free** at the bot
 - The machine is not kept for you. To keep one, [book it](./bookings).
 - Up to 10 at a time. Each ends after 90 days.
 
+## Run a whole folder on many machines
+
+For many documents, recordings, images or prompt files. In **Deploy job**, choose a folder of your [connected storage](./storage) instead of a file. Each file becomes one job, and together they are a **job group**.
+
+- Every machine that is free takes the next file, so faster machines do more of them. There is nothing to divide or plan.
+- Files in subfolders count too. A group has up to 100 files, unless the operator allows more unfinished jobs.
+- Results go to the folder you name, with the same file name and `.result` at the end. It must be outside the input folder.
+- The page of any of its jobs shows how many files are done, and how much each machine did. **Try again** runs only the failed or cancelled files. **Cancel the rest** keeps what is done.
+- You get one message when the group is finished, not one for each file.
+- If a machine is lost, its file goes back in the queue.
+- Once a group is running, other jobs go first when a machine becomes free, so it does not block them.
+
+Each file is one container start and one job on the bill. On another company's machine at least one minute is charged for each, so join very small files first. All files get the size that the largest one needs.
+
+The machines do not work together on one file. Training one model across many machines is not supported.
+
 ## Split a big job
 
 *Self-hosted servers only, not in signal-only mode.*

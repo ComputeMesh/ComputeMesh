@@ -22,7 +22,11 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Managing a machine is one panel: sharing and price, network and SSH, energy and location, take back or remove.
 - With your own image, a command that starts with `sh` now replaces the image's entrypoint.
 
+**Fixed**
+- A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
+
 **New**
+- [Run a whole folder](./run-jobs#run-a-whole-folder-on-many-machines) of your storage as one job group, on every machine that is free.
 - **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.
 - **Add hardware** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
 - [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants

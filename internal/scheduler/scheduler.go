@@ -142,7 +142,8 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  -- a check waits for the first run, then goes to a different machine
 			  AND (j.check_of IS NULL OR (EXISTS (SELECT 1 FROM jobs o WHERE o.id=j.check_of AND o.state='succeeded')
 				AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.job_id=j.check_of AND l.node_id=n.id)))
-			ORDER BY j.created_at, j.id
+			-- a group that runs on machines already lets others go first
+			ORDER BY CASE WHEN j.batch_id IS NULL THEN 0 ELSE (SELECT count(*) FROM jobs o JOIN leases l ON l.job_id=o.id AND l.active WHERE o.batch_id=j.batch_id) END, j.created_at, j.id
 			FOR UPDATE OF j SKIP LOCKED
 			LIMIT 1`, node, s.Share, s.Community, s.Pricing != nil).Scan(&jobID)
 		if errors.Is(err, pgx.ErrNoRows) {

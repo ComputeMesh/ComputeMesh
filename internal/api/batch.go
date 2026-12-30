@@ -73,6 +73,10 @@ func (s *Server) batchResult(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not every part has finished successfully yet", http.StatusConflict)
 		return
 	}
+	if slices.ContainsFunc(parts, func(p store.Part) bool { return p.OutputKey == "" }) {
+		http.Error(w, "the results are in your own storage", http.StatusConflict)
+		return
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="batch-`+strconv.FormatInt(pathID(r), 10)+`-result"`)
 	for _, p := range parts {

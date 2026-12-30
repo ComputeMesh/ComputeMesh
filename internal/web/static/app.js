@@ -305,7 +305,7 @@ async function downloadBatch(first) {
 function jobNotes(job) {
   const notes = [];
   if (job.external) notes.push("The result goes to your own storage.");
-  if (job.parts) notes.push(`Part of a split job: ${job.parts.filter(p => p.state === "succeeded").length} of ${job.parts.length} parts succeeded (jobs ${job.parts.map(p => "#" + p.id).join(", ")}).`);
+  if (job.parts && !job.input_object) notes.push(`Part of a split job: ${job.parts.filter(p => p.state === "succeeded").length} of ${job.parts.length} parts succeeded (jobs ${job.parts.map(p => "#" + p.id).join(", ")}).`);
   if (job.check_of) notes.push(`This is the second run that checks job #${job.check_of}.`);
   const c = job.check;
   if (c) notes.push(c.verdict === "match" ? `Checked: job #${c.id} ran on another machine and got the same result.`
@@ -1505,6 +1505,38 @@ $("accessMine").onclick = async () => {
   catch (e) { $("accessNote").textContent = e.message; }
 };
 
+// A folder of files: how far it is, and which machine did how much.
+function drawGroup(job) {
+  const parts = job.input_object ? job.parts ?? [] : [], is = (...states) => parts.filter(p => states.includes(p.state)).length;
+  $("groupCard").hidden = !parts.length;
+  if (!parts.length) return;
+  const done = is("succeeded"), lost = is("failed", "cancelled"), running = is("running", "assigned"), waiting = is("pending"), id = job.batch_id;
+  $("groupTitle").textContent = `Job group #${id}: ${done} of ${plural(parts.length, "file")} done`;
+  $("groupBar").max = parts.length;
+  $("groupBar").value = done;
+  $("groupText").textContent = [running && `${running} running`, waiting && `${waiting} waiting for a machine`, lost && `${lost} failed or cancelled`].filter(Boolean).join(" · ")
+    || `All results are in your storage, such as ${job.output_object}.`;
+  const machines = new Map();
+  for (const p of parts.filter(p => p.machine)) {
+    const m = machines.get(p.machine) ?? { name: p.machine, done: 0, running: 0, seconds: 0 };
+    m.done += p.state === "succeeded"; m.running += p.state === "running" || p.state === "assigned"; m.seconds += p.seconds ?? 0;
+    machines.set(p.machine, m);
+  }
+  rows($("groupMachines"), [...machines.values()].sort((a, b) => b.done - a.done), m => [el("td", m.name, "name"), el("td", m.done, "right"), el("td", m.running, "right"), el("td", duration(Math.round(m.seconds)), "right")], "No machine has started yet.");
+  rows($("groupRows"), parts, p => {
+    const link = el("a", p.file || "#" + p.id);
+    link.href = "#/jobs/" + p.id;
+    return [cell(link, "name"), cell(el("span", p.state, "badge " + p.state)), el("td", p.machine || "–"), el("td", p.seconds ? duration(Math.round(p.seconds)) : "–", "right")];
+  });
+  $("groupActions").replaceChildren(
+    ...(lost && !me.key_role ? [button(`Try ${plural(lost, "file")} again`, () => run(async () => { await post(`/v1/batches/${id}/retry`); await drawJob(job.id); }), "")] : []),
+    ...(running + waiting ? [button("Cancel the rest", () => run(async () => {
+      if (!await ask({ title: `Cancel ${plural(running + waiting, "job")}?`, text: "Files that are done stay in your storage. Work already done is charged.", ok: "Cancel the rest", danger: true })) return;
+      await post(`/v1/batches/${id}/cancel`);
+      await drawJob(job.id);
+    }), "ghost danger")] : []));
+}
+
 async function drawJob(id) {
   const [job, logs] = await Promise.all([
     api("/v1/jobs/" + id).then(r => r.json()), api(`/v1/jobs/${id}/logs`).then(r => r.text())]);
@@ -1521,12 +1553,13 @@ async function drawJob(id) {
   }
   $("dNotes").textContent = jobNotes(job);
   $("dNotes").hidden = !$("dNotes").textContent;
+  drawGroup(job);
   run(() => drawJobLatency(job));
   const actions = job.cluster ? [] : [button("Clone and edit", () => clone(id))];
   if (job.cluster && job.state === "running") actions.push(button("Download kubeconfig", () => kubeconfig(id), ""));
   if (!active(job) && !job.network && !job.cluster) actions.unshift(button("Run again", () => rerun(id), ""));
   if (job.state === "succeeded" && !job.cluster && !job.external) actions.push(button("Download result", () => download(id)));
-  if (job.parts?.every(p => p.state === "succeeded")) actions.push(button("Download all parts", () => downloadBatch(job.batch_id), ""));
+  if (!job.input_object && job.parts?.every(p => p.state === "succeeded")) actions.push(button("Download all parts", () => downloadBatch(job.batch_id), ""));
   if (active(job)) actions.push(job.cluster ? button("Release cluster", () => release(id), "ghost danger") : button("Cancel job", () => cancelJobs([id]), "ghost danger"));
   if (job.image === NOTEBOOK && job.state === "running") actions.unshift(button("Open notebook", () => openNotebook(id), ""));
   if ((job.ssh_key || job.web_port) && job.state === "running") actions.push(button("Finish", () => finishJob(job)));
@@ -1800,6 +1833,11 @@ async function fillBucket() {
   const files = await (await api("/v1/storage/files")).json() ?? [];
   $("submitForm").elements.object.replaceChildren(new Option("No file from storage", ""),
     ...files.map(o => new Option(`${o.key} (${fileSize(o.size)})`, o.key)));
+  // Every folder on the way to a file, with all that is below it.
+  const folders = new Map();
+  for (const o of files) for (let i = o.key.indexOf("/"); i >= 0; i = o.key.indexOf("/", i + 1)) if (i < o.key.length - 1) folders.set(o.key.slice(0, i + 1), (folders.get(o.key.slice(0, i + 1)) ?? 0) + 1);
+  $("submitForm").elements.folder.replaceChildren(new Option("No folder", ""),
+    ...[...folders].sort().map(([name, n]) => { const o = new Option(`${name} (${plural(n, "file")})`, name); o.dataset.files = n; return o; }));
   $("submitForm").elements.model.replaceChildren(new Option("No model file", ""),
     ...files.map(o => new Option(`${o.key} (${fileSize(o.size)})`, o.key)));
   $("bucketBox").hidden = false;
@@ -3479,7 +3517,6 @@ function pickType() {
   $("sqlBox").hidden = t?.id !== "sql";
   f.sql.required = t?.id === "sql";
   f.file.accept = t ? t.accept : "";
-  f.file.required = !!t && !t.port && !cloneFrom;
   $("fileLabel").textContent = cloneFrom ? `New input file (leave empty to reuse job #${cloneFrom}'s)` :
     recipe ? recipe.file : t?.port ? "A file to start with (optional)" : t ? "Input file" : "Input file (optional, read by the job as /in/input)";
 }
@@ -3492,7 +3529,7 @@ function setYaml(on) {
   $("runStep").textContent = on ? "3" : "4";
   $("nameStep").textContent = on ? "4" : "5";
   $("asYaml").textContent = on ? "Back to form" : "Edit as YAML";
-  setTimeout(summarise);
+  setTimeout(checkFit);
   // Hidden fields must not block submission.
   if (on) {
     f.image.required = f.command.required = f.file.required = f.sql.required = false;
@@ -3616,7 +3653,9 @@ function checkFit() {
   $("networkNote").hidden = $("alwaysBox").hidden = !f.network.checked;
   if (!f.network.checked) f.always.checked = false;
   $("allowBox").hidden = !f.sshkey.value.trim() && !+f.webport.value;
-  const r = yamlMode ? { tone: "", text: "" } : readiness(f);
+  const noFile = fileSource(f);
+  let r = yamlMode ? { tone: "", text: "" } : readiness(f);
+  if (!yamlMode && noFile && r.tone !== "todo") r = { tone: "todo", text: "Choose the file from your storage, or give a link to it." };
   $("fit").textContent = r.text;
   $("fit").className = r.tone ? "status is-" + r.tone : "status";
   $("fitFix").hidden = !r.fix;
@@ -3754,14 +3793,28 @@ function summarise() {
   if (me.pricing && !me.admin && !yamlMode && !own && !f.network.checked) {
     const asked = Math.round((+f.maxprice.value || 0) * 1e6), chosen = chosenOffer();
     const rate = chosen?.booking_id ? 0 : chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
-    max = rate * Math.max(+f.timeout.value, 60) / 3600;
+    max = rate * Math.max(+f.timeout.value, 60) / 3600 * (groupSize() || 1);
   }
-  $("summary").textContent = !yamlMode && !f.goal.value ? "" : `Run ${what.replace(/^Run /, "")} on ${where}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
+  $("summary").textContent = !yamlMode && !f.goal.value ? "" : `Run ${what.replace(/^Run /, "")} ${groupSize() ? `on ${plural(groupSize(), "file")}` : `on ${where}`}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
   $("billingNote").hidden = !me.pricing;
   $("billingNote").textContent = BILLING_RULES;
 }
+const groupSize = () => +($("submitForm").elements.folder.selectedOptions[0]?.dataset.files ?? 0);
+// A file can come from three places; one is enough.
+function fileSource(f) {
+  const t = types.find(t => t.id === f.type.value), n = groupSize();
+  const given = f.object.value || n || f.inputurl.value.trim();
+  f.file.required = !yamlMode && !!t && !t.port && !cloneFrom && !given && !$("dropBox").hidden;
+  $("groupNote").hidden = !n;
+  $("groupNote").textContent = `${plural(n, "job")}, one for each file, on every machine that is free. Faster machines do more of them.${me.pricing ? " On other companies' machines each job is charged for at least one minute, so put very small files together first." : ""}`;
+  f.outobject.placeholder = n ? "results/" : "results/output.txt";
+  $("outLabel").textContent = n ? "Folder for the results (optional)" : "Save the result as (optional)";
+  return t && !t.port && !cloneFrom && !given && $("dropBox").hidden;
+}
 $("submitForm").addEventListener("change", e => {
   const f = $("submitForm").elements;
+  if (e.target.name === "folder" && e.target.value) f.object.value = "";
+  if (e.target.name === "object" && e.target.value) f.folder.value = "";
   if (e.target.name === "goal") pickGoal();
   if (["goal", "type"].includes(e.target.name)) { fillRecipe(); sizeForType(); pickType(); }
   if (e.target.name === "size" && e.target.value) [f.cpu.value, f.mem.value] = e.target.value.split(",");
@@ -3782,6 +3835,7 @@ $("submitForm").addEventListener("invalid", e => { for (const d of [$("advanced"
 $("submitForm").elements.network.onchange = () => checkFit();
 $("submitForm").elements.allowips.oninput = $("submitForm").elements.sshkey.oninput = $("submitForm").elements.webport.oninput = () => checkFit();
 $("submitForm").elements.maxlat.addEventListener("change", checkFit);
+$("submitForm").elements.inputurl.oninput = () => checkFit();
 ["cpu", "mem", "disk", "gpu"].forEach(n => $("submitForm").elements[n].oninput = () => {
   if (n === "cpu" || n === "mem") pick("size", "");
   checkFit();
@@ -3907,7 +3961,9 @@ async function openDeploy(from = 0, node = 0, file = "") {
   $("machineCards").scrollTop = chosen ? chosen.offsetTop - $("machineCards").offsetTop - 60 : 0;
   run(async () => {
     await fillBucket();
+    checkFit();
     if (file) $("submitForm").elements[/\.(gguf|safetensors)$/.test(file) ? "model" : "object"].value = file;
+    checkFit();
   });
 }
 $("submitForm").onsubmit = async e => {
@@ -3920,7 +3976,7 @@ $("submitForm").onsubmit = async e => {
     const runFor = booked && f.bookedtime.checked && !yamlMode ? Math.max(60, Math.ceil((new Date(booked.ends_at) - Date.now()) / 1000)) : +f.timeout.value;
     const extra = { keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), allow_ips: $("allowBox").hidden ? [] : addresses(f.allowips.value), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
-      model_object: f.model.value, keep_model: !!f.model.value && f.keepmodel.checked, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
+      model_object: f.model.value, keep_model: !!f.model.value && f.keepmodel.checked, endpoint: +f.endpoint.value || 0, input_folder: f.folder.value, output_folder: f.folder.value ? f.outobject.value.trim() : "", input_object: f.object.value, output_object: f.folder.value ? "" : f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
     if (file && file.size > 100 * 1024 * 1024) throw new Error("Input must be 100 MB or smaller.");
     const input = !file ? "" : await new Promise((done, fail) => {

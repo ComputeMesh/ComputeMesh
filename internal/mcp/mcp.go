@@ -87,6 +87,7 @@ type params struct {
 	Terms     bool           `json:"user_accepted_terms"`
 	Version   int            `json:"terms_version"`
 	Object    string         `json:"input_object"`
+	Folder    string         `json:"input_folder"`
 	YAML      string         `json:"yaml"`
 	KeepLogs  bool           `json:"keep_logs"`
 	Interrupt bool           `json:"interruptible"`
@@ -164,7 +165,7 @@ func (c *client) submit(p params) (string, error) {
 	j.InputObject, j.KeepLogs, j.Interruptible = p.Object, p.KeepLogs, p.Interrupt
 	j.GPUs, j.GPUMemMB = p.GPUs, int(p.GPUMemGB*1024)
 	j.Volume = p.Volume
-	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, YAML: p.YAML, Input: input})
+	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, YAML: p.YAML, Input: input, InputFolder: p.Folder})
 	if err != nil {
 		return "", err
 	}
@@ -172,7 +173,9 @@ func (c *client) submit(p params) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c.submitted++
+	var made struct{ Parts int }
+	_ = json.Unmarshal(out, &made)
+	c.submitted += max(made.Parts, 1) // a folder counts with all its files
 	return "Submitted: " + strings.TrimSpace(string(out)), nil
 }
 
@@ -633,6 +636,7 @@ func tools() []any {
 				"keep_logs":     map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
 				"input_text":    str("input contents"), "input_file": str("or a local file to upload"),
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
+				"input_folder":       str("or a folder in assistant/ of that storage: one job for each file, up to 100, on every free machine. Each is charged at least one minute on other companies' machines, so tell the user how many files there are first. job_status of the returned id lists all parts"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),
 				"max_price_per_hour": map[string]any{"type": "number", "description": "highest price in euros per hour; default: any"},
 				"allow_standard":     map[string]any{"type": "boolean", "description": "also allow gVisor machines, which isolate less than a VM. Ask the user first."},
