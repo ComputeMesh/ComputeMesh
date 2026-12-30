@@ -38,7 +38,9 @@
 
 </details>
 
-Many companies own GPUs and servers that stand idle, while others need computing power for a few hours. ComputeMesh brings them together. A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
+**The computing power you need may already exist.** New servers are expensive and can take months to arrive. Meanwhile, many companies own GPUs and servers that stand idle. ComputeMesh connects the two: owners earn from their hardware, and others start work without buying any.
+
+A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
 
 <p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
 <p align="center"><sub>Watch on YouTube · 80 seconds</sub></p>
@@ -46,6 +48,7 @@ Many companies own GPUs and servers that stand idle, while others need computing
 - **Both sides agree first.** The provider sets the price and conditions and accepts each consumer.
 - **Isolated by design.** Each partner's job runs in its own virtual machine, or in a sandbox if the consumer accepts that.
 - **Files go direct.** On computemesh.io, job files move between the consumer's storage and the machine, not through ComputeMesh.
+- **Room for new ideas.** Test an idea on a real GPU before buying one, or book a machine for months at a price you agree on.
 - **Yours to run.** Open source under Apache 2.0. Use the hosted preview or host your own.
 
 ## Who takes part

@@ -555,6 +555,7 @@ nav .navgroup p{color:var(--muted)}
 #login .hero{justify-items:start;text-align:left;background:var(--banner);padding:80px max(24px,calc(50% - 540px))}
 #login .hero h1{font-weight:800;max-width:780px}
 .hero p{max-width:640px}
+.hero .eyebrow{font-size:12px}
 .hero .cta button{background:#fff;border-color:#fff;color:#0a2f6b}
 .hero .linkish{background:none;border-color:#ffffff80;color:#fff}
 .cta a{color:#fff}

@@ -5,13 +5,22 @@ pageClass: wide-page
 
 # Why ComputeMesh
 
-Many companies own GPUs and servers that are idle for much of the day. Others need more computing power for a few hours or days, and buying servers for that makes little sense.
+**The computing power you need may already exist.** New servers are expensive and can take months to arrive. Meanwhile, many companies own GPUs and servers that stand idle.
 
-ComputeMesh is a marketplace that brings the two together:
+ComputeMesh is a marketplace that connects the two:
 
 - **Providers** earn from hardware they already own. They decide on the price, the conditions and who may use it.
 - **Consumers** get capacity without buying it. They pay only for the time used, on machines of companies they chose.
 - **Both** work under terms that they accepted and that the platform checks. Neither has to build access, isolation or usage billing.
+
+## Room for new ideas
+
+- **Try it before you buy.** Test an idea on a real GPU and pay only for the time used, at least one minute.
+- **Small teams, serious hardware.** Rent for an hour, or [book](./bookings) for months at a price you agree on.
+- **Get more from what is already built.** Use idle machines before buying new ones.
+- **Open source.** Read the code, run it yourself, and build on it.
+
+What you can rent depends on what providers offer at the time.
 
 ## Run work close to where it is needed
 

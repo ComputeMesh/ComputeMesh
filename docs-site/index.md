@@ -2,8 +2,8 @@
 layout: home
 hero:
   name: ComputeMesh
-  text: "The marketplace for computing power between companies"
-  tagline: "Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay per second. ComputeMesh handles access, isolation and billing."
+  text: "The computing power you need may already exist"
+  tagline: "New servers are expensive and can take months to arrive. Meanwhile, many companies own GPUs and servers that stand idle. ComputeMesh connects the two: owners earn from their hardware, and others start work without buying any."
   image:
     light: /overview.png
     dark: /overview-dark.png
