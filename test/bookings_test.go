@@ -459,12 +459,12 @@ func bookingKeys(t *testing.T, st *store.Store, sched scheduler.Scheduler, acme,
 			t.Fatalf("broken before it began: %+v", b)
 		}
 	}
-	mails, err := st.BookingMails(ctx)
+	mails, err := st.NoticeMails(ctx)
 	must(t, err)
 	if len(mails) == 0 || mails[0].Company == "" || mails[0].Title == "" {
 		t.Fatalf("emails: %+v", mails)
 	}
-	if mails, err = st.BookingMails(ctx); err != nil || len(mails) != 0 {
+	if mails, err = st.NoticeMails(ctx); err != nil || len(mails) != 0 {
 		t.Fatalf("emailed twice: %+v %v", mails, err)
 	}
 }

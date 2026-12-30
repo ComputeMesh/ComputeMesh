@@ -149,15 +149,26 @@ func (s *Server) mayBreak(w http.ResponseWriter, r *http.Request, u store.User, 
 	return err == nil
 }
 
-// mailBookings emails what happened to bookings to both companies' admins, and
-// posts it to their chat.
-func (s *Server) mailBookings(ctx context.Context) error {
-	list, err := s.Sched.BookingMails(ctx)
+// noticePage is where a notice of this kind is dealt with.
+var noticePage = map[string][2]string{
+	"booking":     {"Open bookings", "market/bookings"},
+	"maintenance": {"Open marketplace", "market"},
+	"free":        {"Open marketplace", "market"},
+	"credit":      {"Open billing", "billing"},
+	"certificate": {"Open marketplace", "market/offer"},
+	"check":       {"Open hardware", "hardware"},
+}
+
+// mailNotices emails what needs a company's attention to its admins, and posts it
+// to their chat.
+func (s *Server) mailNotices(ctx context.Context) error {
+	list, err := s.Sched.NoticeMails(ctx)
 	for _, m := range list {
 		if m.Company == "" {
 			continue
 		}
-		s.tellAdmins(ctx, m.Company, message{subject: m.Title, text: m.Text, button: "Open bookings", page: "market/bookings"})
+		page := noticePage[m.Kind]
+		s.tellAdmins(ctx, m.Company, message{subject: m.Title, text: m.Text, button: page[0], page: page[1]})
 		sealed, werr := s.Sched.Webhook(ctx, &m.Account)
 		if werr != nil {
 			continue

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -26,5 +27,21 @@ func TestVMContainerIsLockedDown(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("missing %q in %s", want, line)
 		}
+	}
+}
+
+// A shell script must not become the arguments of an image's own start program.
+func TestShellScriptReplacesEntrypoint(t *testing.T) {
+	script, plain := Spec{Image: "img", Command: []string{"sh", "-c", "a b"}}, Spec{Image: "img", Command: []string{"serve", "x"}}
+	for _, x := range []struct {
+		args []string
+		want string
+	}{{args(script), "--entrypoint sh -- img -c a b"}, {containerArgs(script), "--entrypoint sh img -c a b"}, {args(plain), "-- img serve x"}, {containerArgs(plain), " img serve x"}} {
+		if line := strings.Join(x.args, " "); !strings.HasSuffix(line, x.want) || strings.Contains(line, "entrypoint") != strings.Contains(x.want, "entrypoint") {
+			t.Errorf("%s does not end with %s", line, x.want)
+		}
+	}
+	if s, p := fmt.Sprint(pod(script, "")), fmt.Sprint(pod(plain, "")); !strings.Contains(s, "command:[sh -c a b]") || !strings.Contains(p, "args:[serve x]") {
+		t.Error(s, p)
 	}
 }

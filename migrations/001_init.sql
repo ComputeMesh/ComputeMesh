@@ -474,12 +474,12 @@ CREATE OR REPLACE FUNCTION job_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO notices (account_id, node_id, kind, text)
   SELECT j.account_id, NEW.node_id, 'stopped', format('Job #%s stopped: machine #%s %s. Open the job to see whether it is waiting for another machine or has failed.',
-    j.id, NEW.node_id, CASE NEW.outcome WHEN 'lost' THEN 'went offline' WHEN 'reclaimed' THEN 'was taken back by its owner' WHEN 'booked' THEN 'was booked by another company' ELSE 'was taken out of service' END)
+    j.id, NEW.node_id, CASE NEW.outcome WHEN 'lost' THEN 'went offline' WHEN 'reclaimed' THEN 'was taken back by its owner' WHEN 'booked' THEN 'was booked by another company' WHEN 'maintenance' THEN 'went into maintenance' ELSE 'was taken out of service' END)
   FROM jobs j WHERE j.id = NEW.job_id AND j.account_id IS NOT NULL;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER job_stopped AFTER UPDATE OF active ON leases FOR EACH ROW
-  WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed', 'booked')) EXECUTE FUNCTION job_stopped();
+  WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed', 'booked', 'maintenance')) EXECUTE FUNCTION job_stopped();
 -- A machine being removed leaves at this time; NULL: it stays.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS remove_at timestamptz;
 -- The owner asked for the machine back, or removes it: say so while the job still
@@ -630,3 +630,53 @@ $$;
 -- A company's logo, always a PNG this server drew. logo_new waits for the operator.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS logo bytea;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS logo_new bytea;
+
+-- What a machine's agent measured on it: disk, download and a test job. The
+-- agent runs on the provider's machine, so this helps to find faults; it proves nothing.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS checked jsonb;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS checked_at timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS check_asked boolean NOT NULL DEFAULT false; -- the owner wants a new one
+
+-- Maintenance the owner announced. Jobs stop when it starts, and none run until it ends.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS maint_from timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS maint_to timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS maint_note text NOT NULL DEFAULT '';
+
+-- Tell the company when its credit falls below this; 0: never.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS low_credit bigint NOT NULL DEFAULT 5000000;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS told_low boolean NOT NULL DEFAULT false;
+
+-- A data centre certificate, as the company describes it. certificate_new waits
+-- for the operator, who checks it with whoever issued it.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS certificate jsonb;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS certificate_new jsonb;
+
+-- "Tell me when it's free": each is used up by one notice.
+CREATE TABLE IF NOT EXISTS watches (
+  id         bigserial PRIMARY KEY,
+  account_id bigint NOT NULL REFERENCES accounts,
+  gpu_model  text   NOT NULL DEFAULT '', -- part of the name; '' is any
+  gpu_mem_mb int    NOT NULL DEFAULT 0,  -- of one card
+  gpus       int    NOT NULL DEFAULT 0,
+  cpu        int    NOT NULL DEFAULT 0,
+  mem_mb     int    NOT NULL DEFAULT 0,
+  max_price  bigint NOT NULL DEFAULT 0,  -- per hour; 0 is any
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS watches_by_account ON watches (account_id);
+
+-- For the public status page: the minutes of each day this server was working,
+-- and what the operator wrote about problems.
+CREATE TABLE IF NOT EXISTS uptime (
+  day     date PRIMARY KEY, -- UTC
+  minutes int  NOT NULL DEFAULT 0,
+  last_at timestamptz NOT NULL,
+  since   timestamptz NOT NULL -- the first minute counted that day
+);
+CREATE TABLE IF NOT EXISTS incidents (
+  id          bigserial PRIMARY KEY,
+  title       text NOT NULL,
+  text        text NOT NULL,
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);

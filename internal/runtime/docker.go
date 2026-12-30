@@ -39,7 +39,7 @@ func args(s Spec) []string {
 	if s.Web {
 		a = append(a, "-v", relayVolume+":"+relayDir+":ro")
 	}
-	a = append(a, lockdown(s.Network)...)
+	a = append(a, lockdown(s.Network, s.GPUs)...)
 	// What a job prints is read as it comes; a copy kept by Docker could fill the disk.
 	a = append(a, "--log-driver", "none")
 	if s.DiskMB > 0 && !s.Network {
@@ -52,8 +52,12 @@ func args(s Spec) []string {
 	for _, e := range s.Env {
 		a = append(a, "-e", e)
 	}
+	command := s.Command
+	if shell(command) {
+		a, command = append(a, "--entrypoint", command[0]), command[1:]
+	}
 	a = append(a, "--", s.Image)
-	return append(a, s.Command...)
+	return append(a, command...)
 }
 
 // Verify checks that the sandbox is really gVisor, not just a runtime with its name.
@@ -77,7 +81,7 @@ func (Docker) Exec(ctx context.Context, name string, stdin io.Reader, stdout io.
 
 func (d Docker) Verify(ctx context.Context) error {
 	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--runtime="+d.Sandbox,
-		"--network", "none", "--cap-add", "SYSLOG", "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2", "dmesg").CombinedOutput()
+		"--network", "none", "--cap-add", "SYSLOG", CheckImage, "dmesg").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("cannot run a gVisor container: %w: %s", err, out)
 	}
@@ -90,7 +94,7 @@ func (d Docker) Verify(ctx context.Context) error {
 // VerifyGPU checks that a sandboxed container can really use a GPU.
 func (d Docker) VerifyGPU(ctx context.Context) error {
 	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--runtime="+d.Sandbox, "--gpus", "1",
-		"--network", "none", "ubuntu:24.04", "nvidia-smi", "-L").CombinedOutput()
+		"--network", "none", CheckImageGPU, "nvidia-smi", "-L").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("gVisor cannot use the GPU (is runsc set up with --nvproxy?): %w: %s", err, out)
 	}

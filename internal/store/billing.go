@@ -234,6 +234,7 @@ type Billing struct {
 	Entries    []Entry   `json:"entries"` // one page, newest first
 	Total      int       `json:"total_entries"`
 	Accounts   []Balance `json:"accounts,omitempty"` // operator only
+	LowCredit  int64     `json:"low_credit"`         // a message comes when the balance falls below this; 0: never
 }
 
 // Billing returns the user's account, or the platform's view for the operator.
@@ -252,6 +253,9 @@ func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billi
 		return b, err
 	}
 	if !u.Admin() {
+		if err := s.DB.QueryRow(ctx, `SELECT low_credit FROM accounts WHERE id=$1`, u.ID).Scan(&b.LowCredit); err != nil {
+			return b, err
+		}
 		costs, err := s.DB.Query(ctx, `SELECT COALESCE(l.job_id, 0), COALESCE(j.name, ''), -sum(l.amount)::bigint, COALESCE(l.booking_id, 0)
 			FROM ledger l LEFT JOIN jobs j ON j.id=l.job_id
 			WHERE l.kind='charge' AND (l.job_id IS NOT NULL OR l.booking_id IS NOT NULL) AND l.created_at >= date_trunc('month', now()) AND l.account_id = $1

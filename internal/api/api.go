@@ -166,7 +166,7 @@ func reply(w http.ResponseWriter, v any) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow),
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrCheckFailed), errors.Is(err, store.ErrManyWatches), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow),
 		errors.Is(err, store.ErrNotBookable), errors.Is(err, store.ErrBookHours), errors.Is(err, store.ErrBookingShort):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrNotFound):
@@ -313,6 +313,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/enroll", s.enroll)
 	m.HandleFunc("POST /v1/nodes/{id}/heartbeat", s.node(s.heartbeat))
 	m.HandleFunc("POST /v1/nodes/{id}/reached", s.node(s.reached))
+	m.HandleFunc("POST /v1/nodes/{id}/checked", s.node(s.checked))
 	m.HandleFunc("POST /v1/nodes/{id}/claim", s.node(s.claim))
 	m.HandleFunc("POST /v1/leases/{id}/renew", s.node(s.renew))
 	m.HandleFunc("POST /v1/leases/{id}/release", s.node(s.release))
@@ -400,6 +401,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/market/profile", s.companyAdmin(s.profile))
 	m.HandleFunc("POST /v1/market/logo", s.companyAdmin(s.setLogo))
 	m.HandleFunc("POST /v1/market/logo/approve", s.user(s.approveLogo))
+	m.HandleFunc("POST /v1/market/certificate", s.companyAdmin(s.setCertificate))
+	m.HandleFunc("POST /v1/market/certificate/approve", s.user(s.approveCertificate))
 	m.HandleFunc("GET /v1/logos/{hash}", s.user(s.logo))
 	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
 	m.HandleFunc("POST /v1/market/incoming", s.companyAdmin(s.answer))
@@ -411,6 +414,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
 	m.HandleFunc("POST /v1/nodes/{id}/reclaim", s.provider(s.reclaim))
 	m.HandleFunc("POST /v1/nodes/{id}/check", s.provider(s.checkReach))
+	m.HandleFunc("POST /v1/nodes/{id}/test", s.provider(s.askCheck))
+	m.HandleFunc("POST /v1/nodes/{id}/maintenance", s.provider(s.maintenance))
+	m.HandleFunc("GET /v1/watches", s.consumer(s.watches))
+	m.HandleFunc("POST /v1/watches", s.consumer(s.addWatch))
+	m.HandleFunc("DELETE /v1/watches/{id}", s.consumer(s.deleteWatch))
 	m.HandleFunc("GET /v1/bookings", s.user(s.bookings))
 	m.HandleFunc("POST /v1/bookings", s.consumer(s.askBooking))
 	m.HandleFunc("POST /v1/bookings/{id}/offer", s.user(s.offerBooking))
@@ -423,6 +431,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/stats", s.user(s.stats))
 	m.HandleFunc("GET /v1/billing", s.user(s.billing))
 	m.HandleFunc("POST /v1/billing/credit", s.user(s.credit))
+	m.HandleFunc("POST /v1/billing/warning", s.user(s.lowCredit))
+	m.HandleFunc("GET /v1/status", s.status)
+	m.HandleFunc("GET /status", statusPage)
+	m.HandleFunc("POST /v1/admin/incidents", s.user(s.saveIncident))
+	m.HandleFunc("DELETE /v1/admin/incidents/{id}", s.user(s.deleteIncident))
 	m.HandleFunc("POST /v1/accounts", s.user(s.invite))
 	m.HandleFunc("POST /v1/enroll-tokens", s.provider(s.enrollToken))
 	m.HandleFunc("GET /v1/ci", s.ciManager(s.listCI))
@@ -580,7 +593,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 	for i, t := range due {
 		ask[i] = Probe{t.ID, t.Host}
 	}
-	reply(w, map[string]any{"probe": ask, "check": check})
+	test, err := s.Sched.CheckDue(r.Context(), node)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]any{"probe": ask, "check": check, "test": test})
 }
 
 func outputKey(lease int64) string { return "out-" + strconv.FormatInt(lease, 10) }

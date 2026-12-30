@@ -33,6 +33,13 @@ In [signal-only mode](./hosting#signal-only), as on computemesh.io, job data doe
 
 The result is written to `computemesh-results/` in your storage. Through `/mcp` the assistant cannot read it.
 
+### Documentation for assistants
+
+These pages also exist as plain text, so an assistant can read them without the layout:
+
+- [docs.computemesh.io/llms.txt](https://docs.computemesh.io/llms.txt) lists all pages, with a link to each as Markdown.
+- [docs.computemesh.io/llms-full.txt](https://docs.computemesh.io/llms-full.txt) holds everything in one file.
+
 ### Negotiate bookings
 
 With a Manager or Admin key, an assistant can also [book machines](./bookings) and negotiate the price, for a consumer or a provider. For example: "Ask for machine 12 for 30 days. Start at 50 euros and do not go over 65 without asking me."

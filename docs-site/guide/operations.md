@@ -6,6 +6,20 @@ For the [operator](./participants) of a ComputeMesh server: notifications, limit
 
 Under **Settings → Notifications**, add a Slack, Teams or Mattermost webhook. You are told when a job finishes or fails, and when a machine has been offline for two minutes or comes back. For email, see [Email](./hosting#email).
 
+Companies also get messages about low credit, planned maintenance, a machine that did not pass its check and a machine they wait for. Company admins receive them by email, and in the company's chat if one is connected.
+
+## Status page
+
+Everybody can open `/status`, without signing in. It shows whether the server works, how much of each of the last 90 days it worked, and the problems you reported.
+
+- The server counts each minute in which it works. If the whole server is down, so is this page.
+- Report a problem under **Administration**, **Status page**, and mark it as solved there. Do not name customers.
+- The page says nothing about customers, machines or jobs.
+
+## Data centre certificates
+
+A provider's certificate waits under **Marketplace** until you have looked it up. Check the number with the company that issued it, and that it covers the data centre named. Do not rely on a picture or on the provider's own link alone. You can take the badge away at any time, and it disappears by itself after the certificate's last day.
+
 ## Activity log
 
 Company admins see the last 100 changes made in their account under **Settings → Activity and data**: who, what and when. No account sees another's activity, and neither does the operator. The same applies to jobs, logs and results: each company sees only its own.
@@ -21,6 +35,7 @@ Company registration accepts 5 requests an hour from one network address, and at
 | Address | Use |
 |---|---|
 | `/healthz` | Is the server working? |
+| `/status` | What everybody sees about the server |
 | `/metrics` | Job and machine counts in Prometheus format, for the operator's key |
 
 ## Agent updates

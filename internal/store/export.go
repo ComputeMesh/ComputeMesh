@@ -12,14 +12,14 @@ import (
 // account's id and name. Columns are named one by one, so that a new secret
 // column never ends up in a file by itself.
 var exported = []struct{ name, sql string }{
-	{"account", `SELECT name, profile, consumer, provider, encode(COALESCE(logo_new, logo), 'base64') AS logo_png FROM accounts WHERE id=$1 AND $2::text IS NOT NULL`},
+	{"account", `SELECT name, profile, consumer, provider, low_credit, certificate, certificate_new, encode(COALESCE(logo_new, logo), 'base64') AS logo_png FROM accounts WHERE id=$1 AND $2::text IS NOT NULL`},
 	{"offer", `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1 AND $2::text IS NOT NULL`},
 	{"providers", `SELECT a.name AS company, p.accepted, p.agreement, p.requested_by, p.requested_at, p.accepted_at
 		FROM partners p JOIN accounts a ON a.id=p.owner WHERE p.company=$2 AND p.owner<>$1 ORDER BY a.name`},
 	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at
 		FROM partners WHERE owner=$1 AND $2::text IS NOT NULL ORDER BY company`},
 	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed, spot_only, public_ip,
-		private, price, spot_price, bookable, book_day, book_min, schedule, country, green, verified, ssh_host, ssh_port
+		private, price, spot_price, bookable, book_day, book_min, schedule, country, green, verified, ssh_host, ssh_port, checked, checked_at, maint_from, maint_to, maint_note
 		FROM nodes WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"jobs", `SELECT id, name, image, command, state, attempts, created_at, cpu, mem_mb, disk_mb, gpus, gpu_mem_mb, timeout_s, arch,
 		country, max_latency, allow_standard, interruptible, network, input_object, output_object, model_object, volume,
@@ -36,6 +36,7 @@ var exported = []struct{ name, sql string }{
 	{"repositories", `SELECT provider, url, repo, cpu, mem_mb, arch, builds FROM ci_connections WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"access_keys", `SELECT name, role, created_by, created_at, used_at, expires_at FROM access_keys WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"places", `SELECT name, host FROM latency_targets WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
+	{"watches", `SELECT gpu_model, gpu_mem_mb, gpus, cpu, mem_mb, max_price, created_at FROM watches WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"notifications", `SELECT kind, text, created_at, read_at FROM notices WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"email_subscriptions", `SELECT username, email FROM email_subs WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY username`},
 	{"activity", `SELECT at, actor, action FROM audit WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},

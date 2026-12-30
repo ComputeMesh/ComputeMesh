@@ -2,9 +2,43 @@
 
 For companies that own GPUs, servers or other computers and want to earn from the time they stand idle. You set the price and the conditions, and nothing runs until you accept a company.
 
+## Check your machine first
+
+On Linux, these commands tell you what the machine can offer before you add it.
+
+```sh
+uname -m                                       # x86_64 or aarch64
+nproc; free -h; df -h ~                        # processors, memory and free disk
+ls -l /dev/kvm                                 # there: jobs can get their own virtual machine
+docker info --format '{{.ServerVersion}}'      # without KVM, Docker is needed
+nvidia-smi                                     # with an NVIDIA card: its name and driver
+curl -s -o /dev/null -w '%{http_code}\n' https://computemesh.io/healthz    # 200: the server can be reached
+```
+
+| You see | What it means |
+|---|---|
+| No `/dev/kvm` | Partners' jobs run under gVisor. Many cloud servers are like this |
+| `/dev/kvm` is there, but belongs to a group you are not in | Add your user to the `kvm` group |
+| `nvidia-smi` is not found | Install the card's driver first, then the NVIDIA Container Toolkit |
+| Something else than `200` | A firewall may block outgoing HTTPS |
+
+No incoming port is needed, except to [offer SSH](#offer-ssh).
+
 ## Add a machine
 
 Choose **Add hardware**, then run the command shown on the machine. It reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+
+## The machine check
+
+Once connected, the agent tests the machine the way a consumer would find it. It does so by itself about once a month, and when you choose **Check again** in **Manage**, **Check and maintenance**.
+
+- It runs a small test job in the same isolation as real jobs, on the graphics card if there is one.
+- It writes 256 MB to the disk and deletes it again, and downloads up to 64 MB from the server.
+- It waits until no job runs, and takes a few minutes at most.
+
+Partners see **Checked on** with the date and the results. If the test job does not work, you get a message, and the agent tries again the next day. The machine still takes jobs.
+
+The numbers come from the agent on your machine. They help to find faults. They are not a promise of speed, and ComputeMesh does not prove them.
 
 ## You stay in control
 
@@ -30,6 +64,12 @@ Partners can ask to [book a machine](./bookings) for days or months, at a price 
 ## Show your logo
 
 In **Marketplace**, **Your offer**, a company admin can upload a logo as PNG or JPEG. Once the operator has approved it, partners and companies that look for capacity see it on your card and on each of your machines. Use only a logo that belongs to your company.
+
+## Show a data centre certificate
+
+If your machines stand in a certified data centre, open **Marketplace**, **Your offer**, **Data centre certificate**. Enter the certificate, who issued it, its number, the data centre and the last day it is valid. The operator looks it up. Then your card shows **Checked data centre** with these details, until that day.
+
+The badge says that the operator found this certificate. It does not certify your company, ComputeMesh or a single machine.
 
 ## Changing a price
 
@@ -58,6 +98,18 @@ Nothing disappears without warning. You and the companies that use the machine s
 - A [booked](./bookings) machine is different: taking it back or removing it breaks the booking. ComputeMesh asks you first.
 - During the countdown you can change your mind with **Keep sharing** or **Keep machine**. A machine you took back can be shared again at any time. A removed one has to be added again.
 - Please take back, rather than remove, a machine that is running an On demand job for a partner.
+
+## Plan maintenance
+
+For new disks, updates or a move, open **Manage**, **Check and maintenance**, and announce when the work starts and ends.
+
+- Announce it at least 24 hours and at most 90 days before. It can last from 10 minutes to 72 hours.
+- Partners who can use the machine, and a company that booked it, get a message, and see it on the machine.
+- [Spot](./run-jobs#on-demand-and-spot) jobs still start until 10 minutes before. On demand jobs start only if their time limit fits.
+- Every job that still runs stops when the maintenance begins, On demand jobs too. It goes back in the queue, and you are not paid for that run.
+- Afterwards the machine takes jobs again by itself. A booking goes on, but you are not paid for the time the machine was away.
+
+To have the machine sooner, [take it back](#take-a-machine-back).
 
 ## See what is running
 

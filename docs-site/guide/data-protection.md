@@ -14,7 +14,9 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Data | Purpose | Encrypted by the application |
 |---|---|---|
 | Name, email address, company, role | Accounts and sign-in | No |
-| Company profile, logo and agreements | Partnerships | No |
+| Company profile, logo, data centre certificate and agreements | Partnerships | No |
+| Machines you wait for | One message when such a machine is free. Then deleted | No |
+| Results of the machine check | Shown to the owner and partners | No |
 | Booking offers, their messages and who made them | Agreeing on a booking | No |
 | Job name, image, command, size, times | Running and showing jobs | No |
 | Job environment variables | Given to the job | Yes, and erased when the job ends |

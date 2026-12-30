@@ -43,7 +43,7 @@ At €0.60 per hour:
 | 3 minutes | €0.03 |
 | 30 minutes | €0.30 |
 
-With a time limit of one hour, €0.60 of your credit is held while the job runs. What is not used is released when it ends. If the machine fails, you pay nothing. See [Pricing and billing](./pricing).
+With a time limit of one hour, €0.60 of your credit is held while the job runs. What is not used is released when it ends. If the machine fails, you pay nothing. See [Pricing and billing](./pricing) and [Job, pod or booking](./compare).
 
 ## The other side
 

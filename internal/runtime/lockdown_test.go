@@ -6,7 +6,7 @@ import (
 )
 
 func TestLockdown(t *testing.T) {
-	closed, open := strings.Join(lockdown(false), " "), strings.Join(lockdown(true), " ")
+	closed, open := strings.Join(lockdown(false, 0), " "), strings.Join(lockdown(true, 0), " ")
 	if !strings.Contains(closed, "--network none") || !strings.Contains(closed, "--read-only") {
 		t.Fatal(closed)
 	}

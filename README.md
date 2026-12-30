@@ -108,7 +108,9 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 | | |
 |---|---|
 | **Run jobs** | Ready-made tasks for documents, text, AI, media and SQL on files, or your own container |
-| **Use GPUs** | Speech to text, prompts and video conversion, or your own image. Tested on one card, an NVIDIA Tesla T4 |
+| **Use GPUs** | Speech to text, prompts and video conversion, tested on one card, an NVIDIA Tesla T4. Templates for PyTorch, vLLM and fine-tuning, not tested on a card yet |
+| **See what you get** | Each machine shows when it was last checked and the results, planned maintenance, and a data centre certificate if the operator looked one up |
+| **Wait for a machine** | Get one message when a machine you need is free |
 | **Work interactively** | Pods with your own `ssh`, and web apps opened in the browser. Both connect straight to the machine |
 | **Choose where it runs** | By country, EU only, latency and highest price |
 | **Book for longer** | Keep a partner's machine for days or months, at a price you negotiate |
@@ -154,7 +156,8 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [Get started](docs-site/guide/getting-started.md)
 - [Why ComputeMesh](docs-site/guide/why.md)
 - [How it works](docs-site/guide/how-it-works.md) and [a complete example](docs-site/guide/example.md)
-- [Run a job](docs-site/guide/run-jobs.md)
+- [Run a job](docs-site/guide/run-jobs.md), or [compare job, pod and booking](docs-site/guide/compare.md)
+- Guides: [speech to text on a GPU](docs-site/guide/guide-speech.md), [your Python script](docs-site/guide/guide-script.md), [long work that survives a stop](docs-site/guide/guide-resume.md)
 - [Book a machine](docs-site/guide/bookings.md)
 - [Share your hardware](docs-site/guide/providers.md)
 - [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)

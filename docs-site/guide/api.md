@@ -84,6 +84,14 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
 | `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only | Manager |
 | `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, and its `book_day` and `book_min` prices | Manager |
+| `POST /v1/nodes/{id}/test` | Asks a machine to [check itself](./providers#the-machine-check) when it is next free | Manager |
+| `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./providers#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
+| `GET /v1/watches` | The machines you [wait for](./run-jobs#wait-for-a-machine) | Viewer |
+| `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
+| `DELETE /v1/watches/{id}` | Stops waiting | Jobs |
+| `POST /v1/billing/warning` | Sets the balance below which you get a message, as `amount`. 0 is never | Admin |
+| `POST /v1/market/certificate` | Sends a [data centre certificate](./providers#show-a-data-centre-certificate): `kind`, `issuer`, `number`, `site`, `until` such as `2028-06-30`, and `link`. `{"remove": true}` removes it | Admin |
+| `GET /v1/status` | Whether the server works, and past problems. Needs no key | None |
 | `POST /v1/storage/check` | [Tests a storage connection](./storage#test-the-connection): `list`, `write`, `read`, `delete` and `folder`, with `"saved": true` for the connected one or the fields of a new one. Answers with `ok` and `text` for each test | Admin |
 | `POST /v1/market/logo` | Sets the company's logo: `image` as base64 PNG or JPEG. Empty removes it | Admin |
 | `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |

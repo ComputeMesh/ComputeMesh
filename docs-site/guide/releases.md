@@ -20,9 +20,19 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A [volume](./storage#volumes-keep-files-between-runs) is now also saved at the time limit, and before a provider takes the machine back.
 - An agent that starts again after a crash first removes what the interrupted job left behind.
 - Managing a machine is one panel: sharing and price, network and SSH, energy and location, take back or remove.
+- With your own image, a command that starts with `sh` now replaces the image's entrypoint.
 
 **New**
 - [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
+- [Machine check](./providers#the-machine-check): each machine shows when it was last tested, and the results
+- [Planned maintenance](./providers#plan-maintenance), announced to partners at least 24 hours before
+- [Tell me when it's free](./run-jobs#wait-for-a-machine): one message when a machine you need is available
+- [Low credit message](./pricing#what-happens-when-my-credit-reaches-zero), by email and chat
+- [Data centre certificates](./providers#show-a-data-centre-certificate) that the operator has looked up
+- A public [status page](./operations#status-page) with past problems
+- [Templates](./run-jobs#templates-for-ai-frameworks) for PyTorch, vLLM and fine-tuning. Not tested on a graphics card yet
+- Guides for [speech to text](./guide-speech), [your own script](./guide-script) and [long work](./guide-resume), and [job, pod or booking](./compare)
+- The documentation as [plain text for AI assistants](./integrations#documentation-for-assistants)
 - Connect [Google Cloud Storage and Azure Blob Storage](./storage#connect-your-storage), as well as S3
 - [Test a storage connection](./storage#test-the-connection): list, write, read and delete
 - [Run SQL on files](./data-tools), and how to work with Snowflake, Databricks, BigQuery and Airflow

@@ -691,12 +691,13 @@ func (s *Store) Bookings(ctx context.Context, u User) ([]Booking, error) {
 type Mail struct {
 	Account              int64
 	Company, Title, Text string
+	Kind                 string
 }
 
-// BookingMails returns the notices that were not emailed yet, each once.
-func (s *Store) BookingMails(ctx context.Context) ([]Mail, error) {
+// NoticeMails returns the notices that were not emailed yet, each once.
+func (s *Store) NoticeMails(ctx context.Context) ([]Mail, error) {
 	rows, err := s.DB.Query(ctx, `UPDATE notices n SET mailed=true FROM accounts a WHERE NOT n.mailed AND a.id=n.account_id
-		RETURNING a.id, CASE WHEN a.suspended THEN '' ELSE COALESCE(substr(a.external_id, 9), '') END, n.title, n.text`)
+		RETURNING a.id, CASE WHEN a.suspended THEN '' ELSE COALESCE(substr(a.external_id, 9), '') END, n.title, n.text, n.kind`)
 	if err != nil {
 		return nil, err
 	}
@@ -713,8 +714,8 @@ func (s *Store) RunBookings(ctx context.Context) error {
 			format('Nobody accepted in time, so the request for machine #%s has ended. It costs nothing. You can ask again.', node_id), false FROM late`); err != nil {
 		return err
 	}
-	// Its agent paused, blocked, or its owner suspended: the consumer cannot use it either.
-	const down = `(n.paused OR n.blocked<>'' OR n.last_heartbeat IS NULL OR n.last_heartbeat < now() - $1::interval
+	// Its agent paused, blocked, in maintenance, or its owner suspended: the consumer cannot use it either.
+	const down = `(n.paused OR n.blocked<>'' OR ` + InMaintenance + ` OR n.last_heartbeat IS NULL OR n.last_heartbeat < now() - $1::interval
 		OR EXISTS (SELECT 1 FROM accounts a WHERE a.id=b.provider AND a.suspended))`
 	if _, err := s.DB.Exec(ctx, `UPDATE bookings b SET
 			down_s = down_s + CASE WHEN NOT `+down+` THEN GREATEST(0, extract(epoch FROM now() - down_since)) ELSE 0 END,

@@ -363,12 +363,15 @@ func (f Firecracker) Run(ctx context.Context, s Spec) (string, error) {
 	}
 	defer os.RemoveAll(work)
 
-	// As with containers: a command replaces the image's arguments, not its entrypoint.
+	// As with containers: a command replaces the image's arguments, not its entrypoint,
+	// unless it is a shell script.
 	command := s.Command
 	if len(command) == 0 {
 		command = image.Config.Cmd
 	}
-	command = append(append([]string{}, image.Config.Entrypoint...), command...)
+	if !shell(command) {
+		command = append(append([]string{}, image.Config.Entrypoint...), command...)
+	}
 	most := int64(maxResult)
 	if s.MaxResult > 0 {
 		most = s.MaxResult

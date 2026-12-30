@@ -31,16 +31,17 @@ type Company struct {
 	Jobs      int    `json:"jobs"`   // completed successfully on its machines
 	Status    string `json:"status"` // "", "requested" or "partner", as seen by the caller
 
-	Terms      Terms      `json:"terms"` // what it asks today
-	Version    int        `json:"terms_version"`
-	Agreement  *Terms     `json:"agreement"` // what the caller agreed to
-	AcceptedAt *time.Time `json:"accepted_at"`
-	Profile    Profile    `json:"profile"`
-	Cards      []Card     `json:"cards"`           // graphics cards in those machines
-	Countries  []string   `json:"countries"`       // where those machines are
-	Bookings   int        `json:"bookings"`        // of its machines that ran to their agreed end
-	Broken     int        `json:"bookings_broken"` // that it ended without the notice
-	Logo       string     `json:"logo"`            // its hash; "" is none
+	Terms       Terms        `json:"terms"` // what it asks today
+	Version     int          `json:"terms_version"`
+	Agreement   *Terms       `json:"agreement"` // what the caller agreed to
+	AcceptedAt  *time.Time   `json:"accepted_at"`
+	Profile     Profile      `json:"profile"`
+	Cards       []Card       `json:"cards"`           // graphics cards in those machines
+	Countries   []string     `json:"countries"`       // where those machines are
+	Bookings    int          `json:"bookings"`        // of its machines that ran to their agreed end
+	Broken      int          `json:"bookings_broken"` // that it ended without the notice
+	Logo        string       `json:"logo"`            // its hash; "" is none
+	Certificate *Certificate `json:"certificate"`     // of its data centre, checked by the operator; nil: none
 }
 
 // Card counts one kind of graphics card. The model is empty when unknown.
@@ -103,9 +104,13 @@ type Market struct {
 	LogoNew   string    `json:"logo_new"`          // waits for the operator
 
 	Logos []LogoReview `json:"logos,omitempty"` // operator only
+
+	Certificate    *Certificate        `json:"certificate"`            // the caller's own, once checked
+	CertificateNew *Certificate        `json:"certificate_new"`        // waits for the operator
+	Certificates   []CertificateReview `json:"certificates,omitempty"` // operator only
 }
 
-const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.reclaim_at IS NULL AND n.remove_at IS NULL AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() AND b.consumer IS DISTINCT FROM $1) AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
+const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.reclaim_at IS NULL AND n.remove_at IS NULL AND NOT ` + InMaintenance + ` AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() AND b.consumer IS DISTINCT FROM $1) AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
 
 func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	// The caller sees listed companies, and any it already has a partnership or request with.
@@ -124,7 +129,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 			FROM (SELECT gpu_model, gpu_mem_mb, sum(gpus) AS cards FROM nodes n WHERE `+usable+` AND gpus > 0 GROUP BY 1, 2) c), '[]'),
 		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1),
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.state='ended' AND NOT b.broken)::int,
-		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`
+		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -137,6 +142,9 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	}
 	err = s.DB.QueryRow(ctx, `SELECT profile, `+logoHash("logo")+`, `+logoHash("logo_new")+` FROM accounts WHERE id=$1`, u.ID).Scan(&m.Profile, &m.Logo, &m.LogoNew)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return m, err
+	}
+	if m.Certificate, m.CertificateNew, err = s.ownCertificate(ctx, u.ID); err != nil {
 		return m, err
 	}
 	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1`, u.ID).
@@ -166,7 +174,10 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if err != nil {
 		return m, err
 	}
-	m.Logos, err = pgx.CollectRows(rows, pgx.RowToStructByPos[LogoReview])
+	if m.Logos, err = pgx.CollectRows(rows, pgx.RowToStructByPos[LogoReview]); err != nil {
+		return m, err
+	}
+	m.Certificates, err = s.certificates(ctx)
 	return m, err
 }
 

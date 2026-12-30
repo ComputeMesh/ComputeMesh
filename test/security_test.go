@@ -256,7 +256,7 @@ func TestAttacks(t *testing.T) {
 			"approve": true, "suspended": true, "reason": "x", "verified": true, "enabled": false, "from": mine, "account_id": victim, "success": true, "seconds": 5,
 			"key": "eA==", "lease": lease.ID, "evidence": "eA==", "kubeconfig": "x"})
 	}
-	public := map[string]bool{"POST /v1/nodes/enroll": true, "POST /v1/signup": true, "GET /healthz": true, "GET /v1/auth-config": true, "GET /import/{file}": true,
+	public := map[string]bool{"POST /v1/nodes/enroll": true, "POST /v1/signup": true, "GET /healthz": true, "GET /v1/auth-config": true, "GET /v1/status": true, "GET /status": true, "GET /import/{file}": true,
 		"GET /downloads/{name}": true, "GET /": true, "GET /blobs/{key}": true, "PUT /blobs/{key}": true}
 
 	t.Run("no route answers without a sign-in", func(t *testing.T) {

@@ -59,24 +59,28 @@ type NodeSummary struct {
 	LastPrice int64 `json:"last_price"`
 	LastSpot  int64 `json:"last_spot_price"`
 	// How the internet sees it. Reach is about the last check its owner asked for.
-	PublicIP     string     `json:"public_ip"`     // "": none found
-	PublicDirect bool       `json:"public_direct"` // its own, not a router's
-	HostSSH      bool       `json:"host_ssh"`      // an SSH server runs on it
-	ReachAsked   bool       `json:"reach_asked"`   // a check is under way
-	ReachPort    int        `json:"reach_port"`
-	Reach        string     `json:"reach"` // open, closed, busy, private; "" is not checked
-	ReachSSH     bool       `json:"reach_ssh"`
-	ReachOpen    []int      `json:"reach_open"` // well-known services that answered from outside
-	ReachAt      *time.Time `json:"reach_at"`
-	RequireAllow bool       `json:"require_allow"` // SSH and web jobs must say who may connect
-	Firewall     bool       `json:"firewall"`      // its agent can enforce that
-	Run          *Run       `json:"run"`           // the job on it now, if any
-	EarnedDay    int64      `json:"earned_day"`    // in the last 24 hours
-	Bookable     bool       `json:"bookable"`      // the owner takes bookings
-	BookDay      int64      `json:"book_day"`      // a day at this price is booked at once; 0: never
-	BookMin      int64      `json:"book_min"`      // a day for less is refused; 0: no limit
-	Booked       []Period   `json:"booked"`        // from now on
-	BookedBy     string     `json:"booked_by"`     // who has it now; "" if nobody
+	PublicIP     string       `json:"public_ip"`     // "": none found
+	PublicDirect bool         `json:"public_direct"` // its own, not a router's
+	HostSSH      bool         `json:"host_ssh"`      // an SSH server runs on it
+	ReachAsked   bool         `json:"reach_asked"`   // a check is under way
+	ReachPort    int          `json:"reach_port"`
+	Reach        string       `json:"reach"` // open, closed, busy, private; "" is not checked
+	ReachSSH     bool         `json:"reach_ssh"`
+	ReachOpen    []int        `json:"reach_open"` // well-known services that answered from outside
+	ReachAt      *time.Time   `json:"reach_at"`
+	RequireAllow bool         `json:"require_allow"` // SSH and web jobs must say who may connect
+	Firewall     bool         `json:"firewall"`      // its agent can enforce that
+	Run          *Run         `json:"run"`           // the job on it now, if any
+	EarnedDay    int64        `json:"earned_day"`    // in the last 24 hours
+	Bookable     bool         `json:"bookable"`      // the owner takes bookings
+	BookDay      int64        `json:"book_day"`      // a day at this price is booked at once; 0: never
+	BookMin      int64        `json:"book_min"`      // a day for less is refused; 0: no limit
+	Booked       []Period     `json:"booked"`        // from now on
+	BookedBy     string       `json:"booked_by"`     // who has it now; "" if nobody
+	Check        *Check       `json:"check"`         // the last one; nil: none yet
+	CheckedAt    *time.Time   `json:"checked_at"`
+	CheckAsked   bool         `json:"check_asked"` // the owner waits for a new one
+	Maintenance  *Maintenance `json:"maintenance"` // planned or going on
 }
 
 // Run is what a machine's owner may know about the job on it: who and how big,
@@ -154,7 +158,8 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 			WHERE b.node_id = n.id AND e.created_at > now() - interval '1 day'), 0)::bigint,
 		bookable, book_day, CASE WHEN account_id=$1 THEN book_min ELSE 0 END, `+BookedPeriods+`,
 		COALESCE((SELECT CASE WHEN n.account_id=$1 THEN c.name ELSE 'another company' END FROM bookings b JOIN accounts c ON c.id=b.consumer
-			WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), '')
+			WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), ''),
+		checked, checked_at, check_asked, `+planned+`
 		FROM nodes n
 		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now()) AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
@@ -162,7 +167,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookDay, &n.BookMin, &n.Booked, &n.BookedBy)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookDay, &n.BookMin, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance)
 		return n, err
 	})
 }
@@ -207,6 +212,10 @@ type Offer struct {
 	BookDay      int64    `json:"book_day"`   // a day at this price is booked at once; 0: never
 	Booked       []Period `json:"booked"`     // partners only: when it is taken, not by whom
 	Mine         int64    `json:"booking_id"` // the caller's own booking of it now; 0: none
+	// Check is what the machine's agent measured on it, without what went wrong.
+	Check       *Check       `json:"check"`
+	CheckedAt   *time.Time   `json:"checked_at"`
+	Maintenance *Maintenance `json:"maintenance"` // the note for partners only
 }
 
 // partnered says whether a machine's owner (n) shares with the company $1.
@@ -229,7 +238,8 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
 		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall,
 		bookable AND schedule='' AND `+partnered+`, CASE WHEN `+partnered+` THEN book_day ELSE 0 END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
-		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0)
+		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0),
+		checked - 'error', checked_at, CASE WHEN `+partnered+` THEN `+planned+` ELSE `+planned+` - 'note' END
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
@@ -313,17 +323,20 @@ func (s *Store) SetPrivate(ctx context.Context, u User, node int64, private bool
 	if !manages(u) {
 		return ErrNotFound
 	}
-	if !private && s.Pricing != nil && u.ID != nil {
-		var unpriced bool
-		err := s.DB.QueryRow(ctx, `SELECT price = 0 FROM nodes WHERE id=$1 AND account_id=$2`, node, u.ID).Scan(&unpriced)
+	if !private && u.ID != nil {
+		var unpriced, failed, shared bool
+		err := s.DB.QueryRow(ctx, `SELECT price = 0, COALESCE(NOT (checked->>'ok')::boolean, false), NOT private FROM nodes WHERE id=$1 AND account_id=$2`, node, u.ID).Scan(&unpriced, &failed, &shared)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if unpriced {
+		if unpriced && s.Pricing != nil {
 			return ErrSetPrice
+		}
+		if failed && !shared {
+			return ErrCheckFailed
 		}
 	}
 	tag, err := s.DB.Exec(ctx, `UPDATE nodes SET private=$3 WHERE id=$1 AND account_id IS NOT DISTINCT FROM $2::bigint`,
@@ -336,6 +349,9 @@ func (s *Store) SetPrivate(ctx context.Context, u User, node int64, private bool
 
 // ErrSetPrice stops a machine being shared before it has a price.
 var ErrSetPrice = errors.New("set a price before sharing this machine")
+
+// ErrCheckFailed stops a machine being shared while jobs do not work on it.
+var ErrCheckFailed = errors.New("this machine did not pass its last check: fix the problem and check it again, then share it")
 
 // RemovePartner stops sharing with a company. It applies to all of the owner's
 // machines. Partnerships start only when the owner accepts a request, so nobody
@@ -383,8 +399,8 @@ func manages(u User) bool { return u.Admin() || !u.Company || u.CompanyAdmin }
 // EndsAt is when a job (j) loses the machine (n) it runs on, or NULL. Removing a
 // machine stops every job; taking it back, only other companies' interruptible ones.
 // A job of a booking ends with it, and any other gives way when a booking starts;
-// both are known two minutes before.
-const EndsAt = `LEAST(n.remove_at, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END,
+// both are known two minutes before. So is maintenance, which stops every job.
+const EndsAt = `LEAST(n.remove_at, CASE WHEN n.maint_to > now() AND n.maint_from <= now() + interval '2 minutes' THEN n.maint_from END, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END,
 	CASE WHEN j.booking_id IS NOT NULL THEN (SELECT b.ends_at FROM bookings b WHERE b.id=j.booking_id AND b.ends_at <= now() + interval '2 minutes'
 		-- unless the consumer has booked the days that follow
 		AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.node_id=b.node_id AND x.consumer=b.consumer AND x.state='booked' AND x.starts_at=b.ends_at AND x.id<>b.id))

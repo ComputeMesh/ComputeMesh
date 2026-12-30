@@ -138,6 +138,10 @@ func pod(s Spec, sandbox string) obj {
 		env = append(env, obj{"name": name, "value": literal(value)})
 	}
 	args := []string{}
+	start := "args" // for the image's own start program, unless the job brings a shell script
+	if shell(s.Command) {
+		start = "command"
+	}
 	for _, a := range s.Command {
 		args = append(args, literal(a))
 	}
@@ -154,7 +158,7 @@ func pod(s Spec, sandbox string) obj {
 				"command":      []string{"sh", "-c", "until test -f /in/.ready; do sleep 0.2; done; rm /in/.ready"},
 				"volumeMounts": []obj{mount("in", false)}}},
 			"containers": []obj{
-				{"name": "job", "image": s.Image, "args": args, "env": env, "securityContext": locked,
+				{"name": "job", "image": s.Image, start: args, "env": env, "securityContext": locked,
 					"resources":    limits(strconv.Itoa(s.CPU), fmt.Sprintf("%dMi", s.MemMB)),
 					"volumeMounts": []obj{mount("in", true), mount("out", false)}},
 				{"name": "collect", "image": helper, "securityContext": locked, "resources": small,

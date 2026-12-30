@@ -414,6 +414,9 @@ func TestEndToEnd(t *testing.T) {
 			{"POST", price, manager, 200}, {"GET", "/v1/billing", manager, 200},
 			{"POST", "/v1/enroll-tokens", manager, 403}, {"POST", "/v1/keys", manager, 403},
 			{"POST", fmt.Sprintf("/v1/nodes/%d/remove", m), manager, 403}, {"POST", "/v1/market/incoming", manager, 403},
+			{"POST", fmt.Sprintf("/v1/nodes/%d/test", m), viewer, 403}, {"POST", fmt.Sprintf("/v1/nodes/%d/test", m), manager, 200},
+			{"POST", fmt.Sprintf("/v1/nodes/%d/maintenance", m), viewer, 403}, {"POST", fmt.Sprintf("/v1/nodes/%d/maintenance", m), manager, 400},
+			{"POST", "/v1/watches", viewer, 403}, {"POST", "/v1/billing/warning", manager, 403},
 		} {
 			if got, _ := call(c.method, c.path, c.key, `{"price":1000}`); got != c.want {
 				t.Fatalf("%s %s: %d, want %d", c.method, c.path, got, c.want)

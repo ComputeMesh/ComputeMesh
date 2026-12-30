@@ -350,7 +350,11 @@ Team: GET /v1/team. POST /v1/team {first_name,last_name,email,consumer,provider,
 Keys: GET /v1/keys. POST /v1/keys {name,role: viewer|jobs|manager|admin,days: 0 for no end}. DELETE /v1/keys/{id}.
 Storage: GET /v1/storage. POST /v1/storage {endpoint,region,bucket,access_key,secret_key}. DELETE /v1/storage. POST /v1/storage/check {saved:true,folder,list,write,read,delete} tests it: write leaves one small file unless delete is also true. GET /v1/storage/files?prefix=.
 Marketplace: POST /v1/market/listing {about,listed}. POST /v1/market/profile {legal_name,website,location,contact,about}: send every field.
-Machines: POST /v1/nodes/{id}/place {country,green}.
+Marketplace, data centre certificate, which the operator looks up: POST /v1/market/certificate {kind,issuer,number,site,until: YYYY-MM-DD,link} or {remove:true}.
+Machines: POST /v1/nodes/{id}/place {country,green}. POST /v1/nodes/{id}/test {} asks the machine to check itself. POST /v1/nodes/{id}/maintenance {from,to,note} announces work on it to partners, times in RFC 3339, at least 24 hours ahead, and stops every job at its start; {cancel:true} cancels it.
+Wait for a free machine: GET /v1/watches. POST /v1/watches {gpu_model,gpu_mem_mb,gpus,cpu,mem_mb,max_price in millionths of a euro per hour} gives one message. DELETE /v1/watches/{id}.
+Low credit message: POST /v1/billing/warning {amount in millionths of a euro, 0 for never}.
+Server status: GET /v1/status.
 Other: GET /v1/activity. GET or POST /v1/webhook {url}. GET /v1/ci. DELETE /v1/ci/{id}. POST /v1/jobs/{id}/rerun.`
 
 func (c *client) post(path string, body map[string]any, done string) (string, error) {

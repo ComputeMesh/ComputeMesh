@@ -33,13 +33,28 @@ func blame(err error, own ...int) error {
 }
 
 // lockdown returns the isolation flags of a job container.
-func lockdown(network bool) []string {
+func lockdown(network bool, gpus int) []string {
 	a := []string{"--cap-drop", "ALL", "--security-opt", "no-new-privileges"}
 	if network {
 		return append(a, "--pids-limit", "2048")
 	}
-	return append(a, "--network", "none", "--read-only", "--pids-limit", "256", "--user", "65534:65534")
+	pids := "256"
+	if gpus > 0 { // the libraries of a graphics card start many threads
+		pids = "1024"
+	}
+	return append(a, "--network", "none", "--read-only", "--pids-limit", pids, "--user", "65534:65534")
 }
+
+// shell says whether a job's command is a shell script. It then replaces the
+// image's own start program, which would take it for its arguments.
+func shell(command []string) bool { return len(command) > 1 && command[0] == "sh" }
+
+// Images of the machine's check of itself. The second is for graphics cards, whose
+// tools need the usual C library.
+const (
+	CheckImage    = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+	CheckImageGPU = "ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
+)
 
 type Spec struct {
 	Name    string

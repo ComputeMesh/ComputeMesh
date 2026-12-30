@@ -851,3 +851,33 @@ td .sub.price{color:var(--text)}
 .said:empty{display:none}
 .said.works{color:var(--ok)}
 .said.fails{color:var(--bad)}
+
+/* checks, maintenance, waiting list, certificates and the public status page */
+.maintenance{color:var(--warn)}
+.stackForm{display:grid;gap:14px}
+form.stackForm>.stackForm{border:0}
+.stackForm p{margin:0}
+#incidentForm{padding:18px;border-top:1px solid var(--line)}
+.certified{margin:0;font-size:13px}
+#recipeHelp{margin:4px 0 0;padding-left:18px}
+#watchCard .head{flex-wrap:wrap;gap:12px}
+#watchCard .head p{margin:4px 0 0}
+#watchList{list-style:none;margin:12px 0 0;padding:0}
+#watchList li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#watchList .sub{display:block}
+.statusPage{max-width:860px;margin:0 auto;padding:32px 20px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.statusPage h1{font-size:26px}
+.statusPage h2{font-size:17px}
+.statusPage p{margin:0}
+.statusPage .brand{color:var(--text);text-decoration:none}
+.statusNow{display:flex;gap:12px;align-items:center;border-left:4px solid var(--muted)}
+.statusNow.works{border-color:var(--ok)}
+.statusNow.fails{border-color:var(--bad)}
+.statusNow strong{font-size:18px}
+.statusDays{display:flex;gap:2px;height:44px;margin:12px 0 6px}
+.statusDays i{flex:1;min-width:1px;border-radius:2px;background:var(--ok)}
+.statusDays i.some{background:var(--warn)}
+.statusDays i.down{background:var(--bad)}
+.statusDays i.none{background:var(--line)}
+.statusPage article{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:4px}
+.statusPage article p{white-space:pre-wrap;overflow-wrap:anywhere}

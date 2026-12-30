@@ -105,7 +105,7 @@
   </section>
 
   <footer>
-    <nav aria-label="More information"><a href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a><a href="https://docs.computemesh.io/guide/security" target="_blank" rel="noopener">Security</a><a href="https://docs.computemesh.io/guide/pricing" target="_blank" rel="noopener">Pricing</a><a href="https://docs.computemesh.io/guide/status" target="_blank" rel="noopener">Product status</a><a href="https://github.com/ComputeMesh/ComputeMesh" target="_blank" rel="noopener">Source code</a></nav>
+    <nav aria-label="More information"><a href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a><a href="https://docs.computemesh.io/guide/security" target="_blank" rel="noopener">Security</a><a href="https://docs.computemesh.io/guide/pricing" target="_blank" rel="noopener">Pricing</a><a href="https://docs.computemesh.io/guide/status" target="_blank" rel="noopener">Product status</a><a href="/status">Service status</a><a href="https://github.com/ComputeMesh/ComputeMesh" target="_blank" rel="noopener">Source code</a></nav>
     <details id="keyBox" hidden><summary>Sign in with an API key</summary>
       <form id="keyForm">
         <input id="key" type="password" autocomplete="current-password" required aria-label="API key">
@@ -244,6 +244,10 @@
         <div class="cardbar"><div><h2>New logos</h2><small class="muted">Approve a logo only if it belongs to that company.</small></div></div>
         <div class="scroll"><table class="people"><tbody id="mLogos"></tbody></table></div>
       </div>
+      <div class="card flush" id="certReview" hidden>
+        <div class="cardbar"><div><h2>Data centre certificates</h2><small class="muted">Approve one only after you have confirmed it with the issuer: name, number, site and last day.</small></div></div>
+        <div class="scroll"><table class="people"><tbody id="mCerts"></tbody></table></div>
+      </div>
       <nav class="tabs" id="mTabs"></nav>
       <p class="done" id="mNote" role="status" hidden></p>
       <ol class="path" id="mPath" hidden>
@@ -292,6 +296,10 @@
         <div class="machineList" id="mAvailable"></div>
         <div class="pager" id="machinePager" hidden></div>
       </div>
+      <div class="card" id="watchCard" hidden>
+        <div class="head"><div><h2>Not what you need?</h2><p class="muted">Say what you look for, and we tell you once such a machine is free.</p></div><button type="button" class="ghost" id="watchOpen">Tell me when it's free</button></div>
+        <ul class="tasks" id="watchList" hidden></ul>
+      </div>
       <div id="offerBox" hidden>
         <div class="offer">
           <form class="card" id="offerForm" hidden>
@@ -332,6 +340,20 @@
             <div id="previewBox"><p class="label">How companies see you</p><div id="offerPreview"></div></div>
           </div>
         </div>
+        <form class="card stackForm" id="certForm"><div class="stackForm">
+          <div><h2>Data centre certificate (optional)</h2><p class="muted">If your machines stand in a certified data centre, companies can see that. The operator looks the certificate up before the badge appears, and it ends on the certificate's last day.</p></div>
+          <div id="certState" class="info" role="status" hidden></div>
+          <div class="two">
+            <label>Certificate<input name="kind" maxlength="100" placeholder="ISO/IEC 27001" required></label>
+            <label>Issued by<input name="issuer" maxlength="100" placeholder="Name of the certification body" required></label>
+            <label>Certificate number<input name="number" maxlength="100" required></label>
+            <label>Data centre it covers<input name="site" maxlength="100" placeholder="Name and city" required></label>
+            <label>Valid until<input name="until" type="date" required></label>
+            <label>Link to look it up (optional)<input name="link" type="url" maxlength="300" placeholder="https://…"></label>
+          </div>
+          <p class="error" id="certError" role="alert"></p>
+          <div class="actions"><span class="muted" id="certSaved" role="status"></span><button type="button" class="ghost danger" id="certRemove" hidden>Remove</button><button>Send for checking</button></div>
+        </div></form>
         <div class="card" id="offeredCard">
           <div class="head"><h2>Your machines</h2><a href="#/hardware">Open Hardware</a></div>
           <div class="scroll"><table>
@@ -362,6 +384,15 @@
       <div class="card flush"><div class="cardbar"><h2>Waiting for approval <span class="chip amber" id="signupCount" hidden></span></h2></div>
         <p class="allDone muted" id="signupNone">Nothing to review. New registrations appear here.</p>
         <div class="scroll" id="signupTable" hidden><table class="people"><thead><tr><th>Company</th><th>Contact</th><th>Wants to</th><th>Asked</th><th></th></tr></thead><tbody id="signups"></tbody></table></div></div>
+      <div class="card flush" id="incidentCard"><div class="cardbar"><div><h2>Status page</h2><small class="muted">Everybody can read this at <a href="/status" target="_blank" rel="noopener">/status</a>. Do not name customers.</small></div></div>
+        <div class="scroll"><table class="people"><thead><tr><th>Problem</th><th>State</th><th>Started</th><th></th></tr></thead><tbody id="incidents"></tbody></table></div>
+        <form id="incidentForm" class="stackForm inCard"><input type="hidden" name="id">
+          <label>What is wrong?<input name="title" maxlength="100" required placeholder="Jobs start late"></label>
+          <label>What should people know?<textarea name="text" rows="2" maxlength="1000" required></textarea></label>
+          <label class="check"><input type="checkbox" name="solved"> It is solved</label>
+          <p class="error" id="incidentError" role="alert"></p>
+          <div class="actions"><button type="reset" class="ghost">Clear</button><button>Publish</button></div>
+        </form></div>
       <div class="card flush"><div class="cardbar"><h2>Companies</h2><input id="companySearch" type="search" placeholder="Search companies" aria-label="Search companies"></div>
         <nav class="tabs inCard" id="companyTabs"></nav>
         <div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th class="right">Machines</th><th class="right">Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
@@ -512,6 +543,10 @@
           <div class="pager" id="billPager" hidden></div>
         </div>
         <div class="stack">
+          <form class="card stackForm" id="lowForm"><div class="stackForm"><h2>Low credit message</h2>
+            <label>Tell us when the balance falls below<span class="unit"><input name="amount" type="number" min="0" max="1000000" step="0.01" placeholder="Never"><em>€</em></span></label>
+            <p class="muted">Company admins get an email, and your chat a message if it is connected. Leave it empty for none.</p>
+            <div class="actions"><span class="muted" id="lowSaved" role="status"></span><button>Save</button></div></div></form>
           <div class="card" id="costCard" hidden><h2>Biggest costs this month</h2><ul class="costs" id="bCosts"></ul></div>
           <div class="card"><h2>How billing works</h2><ul class="can" id="bRules"></ul></div>
         </div>
@@ -665,6 +700,7 @@
           <div id="custom">
             <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
             <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
+            <div id="recipeBox" class="info" hidden><strong>Not tested on a GPU yet. Check it with a small file first.</strong><ul id="recipeHelp"></ul></div>
             <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>. It has no network.</p>
           </div>
         </section>
@@ -922,12 +958,45 @@
         </section>
       </div>
 
+      <div class="panel" data-panel="care">
+        <section><h3>Machine check</h3>
+          <p class="muted">The agent runs a small test job, writes to the disk and downloads from this server. It does so by itself about once a month, when no job runs. Partners see the date and the results.</p>
+          <dl class="found" id="checkFacts"></dl>
+          <div class="toolbar-actions"><button type="button" class="ghost" id="checkNow">Check again</button></div>
+          <p class="muted" id="checkState" role="status"></p>
+        </section>
+        <section><h3>Planned maintenance</h3>
+          <p class="muted">Tell your partners at least 24 hours before. New jobs stop starting shortly before, and any that still run stop when the maintenance begins. You are not paid for that time.</p>
+          <p class="summary" id="maintNow" hidden></p>
+          <div class="pair"><label>Starts<input type="datetime-local" name="maintfrom"></label><label>Ends<input type="datetime-local" name="maintto"></label></div>
+          <label>Note for partners (optional)<input name="maintnote" maxlength="200" placeholder="New disks" autocomplete="off"></label>
+          <div class="toolbar-actions"><button type="button" id="maintSave">Announce</button><button type="button" class="ghost danger" id="maintCancel" hidden>Cancel maintenance</button></div>
+        </section>
+      </div>
+
       <div class="panel" data-panel="control">
         <section class="act"><div><h3>Take it back</h3><p class="muted" id="takeText"></p></div><div id="takeAct"></div></section>
         <section class="act"><div><h3>Remove it</h3><p class="muted" id="removeText"></p></div><div id="removeAct"></div></section>
       </div>
     </div>
     <footer><div><p id="shareError" class="error" role="alert"></p><p id="shareSaved" class="muted" role="status"></p></div><div class="actions"><button type="button" class="ghost" data-close>Close</button><button id="shareSave">Save changes</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="watchDialog" class="modal" aria-labelledby="watchTitle">
+  <form id="watchForm">
+    <h2 id="watchTitle">Tell me when it's free</h2>
+    <p class="muted">You get one message when a machine of a partner, or of a company in the marketplace, fits. The machine is not kept for you.</p>
+    <div class="two">
+      <label>GPU model<input name="model" maxlength="60" placeholder="Any, or H100" autocomplete="off"></label>
+      <label>GPU memory, at least<span class="unit"><input name="gpumem" type="number" min="0" step="1" placeholder="Any"><em>GB</em></span></label>
+      <label>GPUs, at least<input name="gpus" type="number" min="0" max="64" value="1"></label>
+      <label>CPUs, at least<input name="cpu" type="number" min="0" placeholder="Any"></label>
+      <label>Memory, at least<span class="unit"><input name="mem" type="number" min="0" step="1" placeholder="Any"><em>GB</em></span></label>
+      <label>Price, at most<span class="unit"><input name="price" type="number" min="0" max="1000" step="any" placeholder="Any"><em>€/hour</em></span></label>
+    </div>
+    <p class="error" id="watchError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Tell me</button></div>
   </form>
 </dialog>
 

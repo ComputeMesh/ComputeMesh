@@ -1,6 +1,27 @@
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig } from "vitepress";
 
+// The pages as plain text for AI assistants: llms.txt lists them, llms-full.txt
+// holds them all, and each is also there as Markdown.
+function plainText({ srcDir, outDir, site }) {
+  const address = "https://docs.computemesh.io";
+  let list = `# ${site.title}\n\n> ${site.description}\n`, all = list;
+  for (const group of site.themeConfig.sidebar) {
+    list += `\n## ${group.text}\n\n`;
+    for (const { text, link } of group.items) {
+      const page = readFileSync(join(srcDir, link + ".md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+      copyFileSync(join(srcDir, link + ".md"), join(outDir, link + ".md"));
+      list += `- [${text}](${address}${link}.md)\n`;
+      all += `\n---\n\nSource: ${address}${link}.html\n\n${page}\n`;
+    }
+  }
+  writeFileSync(join(outDir, "llms.txt"), `${list}\n## Everything in one file\n\n- [All pages](${address}/llms-full.txt)\n`);
+  writeFileSync(join(outDir, "llms-full.txt"), all);
+}
+
 export default defineConfig({
+  buildEnd: plainText,
   title: "ComputeMesh",
   description: "The open-source marketplace for computing power between companies.",
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
@@ -20,11 +41,17 @@ export default defineConfig({
         { text: "Get started", link: "/guide/getting-started" },
         { text: "Provider, consumer and operator", link: "/guide/participants" },
         { text: "How it works", link: "/guide/how-it-works" },
-        { text: "A complete example", link: "/guide/example" },
         { text: "Why ComputeMesh", link: "/guide/why" },
         { text: "Use cases", link: "/guide/use-cases" },
         { text: "Feature availability", link: "/guide/availability" },
         { text: "Try it on your computer", link: "/guide/try-it" },
+      ] },
+      { text: "Guides", items: [
+        { text: "Job, pod or booking", link: "/guide/compare" },
+        { text: "Text from a PDF", link: "/guide/example" },
+        { text: "Speech to text on a GPU", link: "/guide/guide-speech" },
+        { text: "Your Python script", link: "/guide/guide-script" },
+        { text: "Long work that survives a stop", link: "/guide/guide-resume" },
       ] },
       { text: "For consumers", items: [
         { text: "Run a job", link: "/guide/run-jobs" },

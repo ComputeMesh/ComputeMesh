@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service status · ComputeMesh</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="statusPage">
+  <a class="brand" href="/"><span class="logo"></span>ComputeMesh</a>
+  <h1>Service status</h1>
+  <div class="card statusNow" id="now" role="status"><div><strong id="nowText">Checking…</strong><p class="muted" id="nowSub"></p></div></div>
+  <section class="card" id="history" hidden>
+    <h2>The last 90 days</h2>
+    <div class="statusDays" id="days" aria-hidden="true"></div>
+    <p class="muted" id="daysText"></p>
+    <details><summary>As a table</summary><table><thead><tr><th>Day (UTC)</th><th>Working</th></tr></thead><tbody id="daysTable"></tbody></table></details>
+  </section>
+  <section class="card"><h2>Problems</h2><div id="problems"><p class="muted">None reported.</p></div></section>
+  <p class="muted">This server counts each minute in which it works. If the whole server is down, this page is too. It is information about the past, not a promise. A single provider's machine is not part of it: you see that machine's state after you sign in.</p>
+</main>
+<script src="/status.js"></script>
+</body>
+</html>

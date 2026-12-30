@@ -26,6 +26,20 @@ The fee is a fixed share of each charge. The app shows providers what they recei
 
 A [booking](./bookings#pay-for-a-booking) is paid each week in advance, also for days without a job, and its jobs cost nothing more. The provider is paid after each week, for the time the machine was online.
 
+## What happens when my credit reaches zero?
+
+Nothing that runs is cut off. The most a job can cost is held from your credit when you deploy it, so it is paid for before it starts.
+
+| | What happens |
+|---|---|
+| Jobs that run or wait | They go on to the end |
+| New jobs on partners' machines | Refused, unless your free credit covers their whole time limit. A shorter limit needs less |
+| Jobs on your own machines | They are free and always run |
+| A booking | It ends when the next week cannot be paid. You are warned 3 days before |
+| Files in your storage | They are yours. ComputeMesh does not touch them |
+
+**Get a message before that.** Company admins are told once when the balance falls below €5. Change the amount under **Billing**, **Low credit message**, or leave it empty for no message. It comes by email where the server sends email, and to your chat if you connected one.
+
 ## Credit and payouts
 
 During the preview, ComputeMesh records money but does not move it:

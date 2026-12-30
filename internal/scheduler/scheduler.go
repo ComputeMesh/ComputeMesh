@@ -49,11 +49,12 @@ func (s Scheduler) Expire(ctx context.Context) error {
 // interruptible jobs on a reclaimed machine, and every job on one being removed.
 // It ends all of them, or the lease $1. Nothing is charged, no attempt is used
 // up, and the job may go to another machine.
-// A job whose booking is over ends with it.
+// A job whose booking is over ends with it. After maintenance it goes on.
 const (
-	goesOn = `state = CASE WHEN booking_id IS NULL THEN 'pending' ELSE 'cancelled' END, attempts=attempts-1,
+	goesOn = `state = CASE WHEN booking_id IS NULL OR EXISTS (SELECT 1 FROM bookings b WHERE b.id=booking_id AND b.state='booked'
+		AND b.ends_at > now() + interval '2 minutes') THEN 'pending' ELSE 'cancelled' END, attempts=attempts-1,
 		target_node = CASE WHEN booking_id IS NULL THEN NULL ELSE target_node END`
-	takenBy = `CASE WHEN j.booking_id IS NOT NULL THEN 'ended' WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked'
+	takenBy = `CASE WHEN n.maint_to > now() AND n.maint_from <= now() + interval '2 minutes' THEN 'maintenance' WHEN j.booking_id IS NOT NULL THEN 'ended' WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked'
 		AND b.starts_at <= now() + interval '2 minutes' AND b.ends_at > now()) THEN 'booked' ELSE 'reclaimed' END`
 	// inBooking: the job belongs to the booking the machine is in now.
 	inBooking = `EXISTS (SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())`
@@ -61,6 +62,9 @@ const (
 	// job that may be stopped needs ten minutes only.
 	bookedOut = `(j.booking_id IS NULL AND EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.ends_at > now()
 		AND b.starts_at <= now() + CASE WHEN j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id THEN interval '10 minutes' ELSE j.timeout_s * interval '1 second' END))`
+	// underWork: maintenance goes on, or starts before the job could be done.
+	underWork = `COALESCE(n.maint_to > now() AND n.maint_from <= now() + CASE WHEN j.interruptible OR j.booking_id IS NOT NULL OR j.account_id IS NOT DISTINCT FROM n.account_id
+		THEN interval '10 minutes' ELSE j.timeout_s * interval '1 second' END, false)`
 	// unpaid: a job for its company's own machines, which nobody else is paid for.
 	unpaid = `(j.rate IS NULL AND j.booking_id IS NULL AND j.account_id IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id)`
 )
@@ -103,7 +107,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  -- sealed jobs go to confidential machines, and those take nothing else
 			  AND j.confidential = n.confidential
 			  AND (NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1'))
-			  AND NOT `+bookedOut+` AND (j.booking_id IS NULL OR `+inBooking+`) AND NOT ($4 AND `+unpaid+`)
+			  AND NOT `+bookedOut+` AND NOT `+underWork+` AND (j.booking_id IS NULL OR `+inBooking+`) AND NOT ($4 AND `+unpaid+`)
 			  AND ((j.booking_id IS NOT NULL AND (n.isolated OR (n.sandboxed AND j.allow_standard))) OR ($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
 				AND terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- with billing on, a machine without a price takes its owner's jobs only

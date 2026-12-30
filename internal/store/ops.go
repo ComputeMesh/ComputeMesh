@@ -108,7 +108,7 @@ func (s *Store) Notices(ctx context.Context) ([]Notice, error) {
 				}
 			}),
 		// Two minutes, so a restart or a short network fault says nothing.
-		collect(`UPDATE nodes SET told_offline=true WHERE NOT removed AND NOT told_offline AND last_heartbeat < now() - interval '2 minutes' RETURNING account_id, id, owner, '', '', 0`,
+		collect(`UPDATE nodes n SET told_offline=true WHERE NOT `+InMaintenance+` AND NOT removed AND NOT told_offline AND last_heartbeat < now() - interval '2 minutes' RETURNING account_id, id, owner, '', '', 0`,
 			machine("Offline", "offline")),
 		collect(`UPDATE nodes SET told_offline=false WHERE NOT removed AND told_offline AND last_heartbeat > now() - interval '30 seconds' RETURNING account_id, id, owner, '', '', 0`,
 			machine("Online", "back online")),

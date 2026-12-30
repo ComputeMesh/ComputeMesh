@@ -293,13 +293,13 @@ func main() {
 		agent.Secure(conf)
 	}
 	a := &agent.Agent{Server: cfg.Server, ID: cfg.ID, Token: cfg.Token, Home: home,
-		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule}
+		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule, CheckImage: runtime.CheckImage}
 	if cfg.Images != nil {
 		a.Images = *cfg.Images
 	}
 	// Only a machine that offers its cards says what they are.
 	if gpuCount() > 0 {
-		a.GPU = agent.DetectGPU(ctx)
+		a.GPU, a.CheckImage = agent.DetectGPU(ctx), runtime.CheckImageGPU
 	}
 	// Private addresses the owner lets customers' storage links reach.
 	if hosts := os.Getenv("MESH_STORAGE_ALLOW_HOSTS"); hosts != "" {

@@ -49,6 +49,10 @@ type Agent struct {
 	Interval     time.Duration
 	Schedule     string // "22-7" means 22:00 to 07:00; empty means always
 
+	// CheckImage runs the machine's check of itself; "" is no check.
+	CheckImage string
+	testDue    atomic.Bool // the server wants that check
+
 	offline atomic.Bool
 	network network
 	ping    atomic.Int64 // last heartbeat's round trip, ms
@@ -154,6 +158,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	start := time.Now()
 	var out struct {
 		Probe []api.Probe `json:"probe"`
+		Test  bool        `json:"test"`  // the machine is to check itself when it is free
 		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
 	}
 	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
@@ -169,6 +174,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	// Reported with the next one.
 	a.ping.Store(a.recent.add(max(1, time.Since(start).Milliseconds())))
 	a.probes.measure(ctx, out.Probe)
+	a.testDue.Store(out.Test)
 	if out.Check > 0 {
 		a.answer(ctx, out.Check)
 	}
@@ -185,6 +191,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		err := a.heartbeat(ctx)
 		if err == nil && !a.Paused() && InSchedule(a.Schedule, time.Now().Hour()) {
 			err = a.Once(ctx)
+			if err == nil && a.testDue.Swap(false) && ctx.Err() == nil && !a.Paused() {
+				err = a.test(ctx)
+			}
 		}
 		if err == nil && a.Idle != nil {
 			a.Idle()

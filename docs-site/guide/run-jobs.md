@@ -16,6 +16,7 @@ The input appears in the job as `/in/input`. Write the output to `/out/result`. 
 - **Disk space is limited.** A job that writes more than it asked for, in `/out` and its volume, is stopped and marked failed.
 - Jobs have **no network access** unless you turn it on for [AI agents](./agents).
 - A pending job says why it is waiting, for example that the chosen machine is offline.
+- With your own image, a shell command replaces the image's entrypoint. A command given in YAML or through the API does so if it starts with `sh`; any other is passed to the entrypoint.
 - You can cancel, run again, or copy a job and change it.
 - Jobs can also be described as a Kubernetes `Job` file, using a supported subset of fields.
 - Ready-made task types must first be installed on the provider's machine.
@@ -44,6 +45,28 @@ An [operator](./hosting#on-demand-jobs) can also switch on **On demand** jobs. Y
 - After a failure, ComputeMesh notices within about a minute. The job is tried again, up to three times in all. An On demand job for which you chose one machine waits for that machine: clone it to choose another.
 
 The program always starts again from its first command. To go on from where it was, give the job a [volume](./storage#volumes-keep-files-between-runs), write its progress to `/data`, and look there first when it starts. A machine that fails gives no warning, so a job that must not lose anything also saves to your own storage as it goes. On demand is not a promise that a machine stays available: it belongs to another company, and it can fail.
+
+## Templates for AI frameworks
+
+Under **AI frameworks on a GPU**, three templates fill in an image, a command and a size for you. You can change all of them.
+
+| Template | You bring | You get |
+|---|---|---|
+| **PyTorch script** | A `.py` file | What the script prints |
+| **Prompts with vLLM** | A model and a file with one request per line | One answer per line |
+| **Fine-tune a model** | A model and training examples, one per line | A trained LoRA adapter as `.tar.gz` |
+
+- Jobs have no network, so a model comes from your storage: pack its folder with `tar -cf my-model.tar -C my-model .`, up to 5 GB, and choose it under **Model file**.
+- The images are large, 4 to 10 GB. The first run on a machine downloads the image, and that counts towards the time limit.
+- **They have not been tested on a graphics card yet.** Start with a small file and a short time limit.
+
+## Wait for a machine
+
+If nothing in the marketplace fits, choose **Tell me when it's free** at the bottom of **Find capacity**. Say what you need: graphics card, processors, memory and highest price. You get one message when such a machine is free, and then the wait is over.
+
+- It can be a partner's machine, or one of another company in the marketplace. For that one you request access first.
+- The machine is not kept for you. To keep one, [book it](./bookings).
+- Up to 10 at a time. Each ends after 90 days.
 
 ## Split a big job
 

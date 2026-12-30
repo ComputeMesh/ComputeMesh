@@ -45,6 +45,21 @@ features:
     linkText: Host your own server
 ---
 
+## What do you want to do?
+
+| I want to | Start here |
+|---|---|
+| Get the text out of PDFs | [A complete example](/guide/example) |
+| Turn recordings into text on a GPU | [Speech to text](/guide/guide-speech) |
+| Run my own Python script | [Run your script on a file](/guide/guide-script) |
+| Query a large CSV or Parquet file | [Run SQL on files](/guide/data-tools#run-sql-on-files) |
+| Run something for hours without losing work | [Long work that survives a stop](/guide/guide-resume) |
+| Work on a machine by hand | [Pods with SSH](/guide/pods) |
+| Keep a machine for weeks | [Book a machine](/guide/bookings) |
+| Know which of these costs less | [Job, pod or booking](/guide/compare) |
+| Earn from idle servers | [Share your hardware](/guide/providers) |
+| Run ComputeMesh myself | [Host your own server](/guide/hosting) |
+
 ## One marketplace, three roles
 
 ![The operator runs ComputeMesh and connects consumers, who run jobs, with providers, who share hardware. Job files go directly between consumer and provider.](/arch-roles.svg)

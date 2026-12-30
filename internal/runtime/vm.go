@@ -107,7 +107,7 @@ func containerArgs(s Spec) []string {
 	if s.Web {
 		a = append(a, "-v", guestDir+"/relay:"+relayDir+":ro")
 	}
-	a = append(a, lockdown(s.Network)...)
+	a = append(a, lockdown(s.Network, 0)...)
 	modelDir := ""
 	if s.ModelDir != "" {
 		modelDir = guestDir + "/model"
@@ -116,8 +116,12 @@ func containerArgs(s Spec) []string {
 	for _, e := range s.Env {
 		a = append(a, "-e", e)
 	}
+	command := s.Command
+	if shell(command) {
+		a, command = append(a, "--entrypoint", command[0]), command[1:]
+	}
 	a = append(a, s.Image)
-	return append(a, s.Command...)
+	return append(a, command...)
 }
 
 // limited fails once more than left bytes are written, protecting the host disk.

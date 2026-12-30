@@ -13,6 +13,8 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
 - [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
+- The [machine check](./providers#the-machine-check), on a computer with Docker. Its test on a graphics card has not run on a real card yet
+- [Planned maintenance](./providers#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
 - S3 storage, tested with two S3 servers. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
 - [SQL on files](./data-tools#run-sql-on-files)
 - Renting a cluster
@@ -30,6 +32,8 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - On virtual machine hosts, a job's time limit includes starting the virtual machine, so a very short limit can fail a job before it runs.
 - On a Linux machine with KVM, the installer can only install QEMU when it has a terminal. In automated setups, install it first.
 - On gVisor machines, a job's log can include messages from downloading its image.
+
+- The [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks) have not run on a graphics card yet.
 
 ## Not built yet
 

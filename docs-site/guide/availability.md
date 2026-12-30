@@ -20,6 +20,9 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Spot jobs](./run-jobs#on-demand-and-spot) | Yes | Yes |
 | [On demand jobs](./run-jobs#on-demand-and-spot) | No | Yes, off by default |
 | [Bookings](./bookings) and price negotiation | Yes | Yes, with billing on |
+| [Machine check](./providers#the-machine-check) and [planned maintenance](./providers#plan-maintenance) | Yes | Yes |
+| [Tell me when it's free](./run-jobs#wait-for-a-machine) | Yes | Yes |
+| [Templates for AI frameworks](./run-jobs#templates-for-ai-frameworks) | Yes, not tested on a GPU yet | Yes, not tested on a GPU yet |
 | [CI/CD builds](./integrations#ci-cd) on your own machines | Yes | Yes |
 | [AI assistants](./integrations#ai-assistants) | Jobs on files in your storage | Yes |
 | [Notebooks](./notebooks) | No | Yes |
