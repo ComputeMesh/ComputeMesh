@@ -1,11 +1,16 @@
 package test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"strconv"
@@ -121,5 +126,95 @@ func pods(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Sche
 	must(t, err)
 	if j.State != "succeeded" {
 		t.Fatal("a pod that ran its time: ", j.State)
+	}
+
+	// The job's list of addresses. Only an agent that enforces it gets the job, and
+	// a machine may refuse jobs without one.
+	call := func(method, path string, in any) (int, string) {
+		t.Helper()
+		body, err := json.Marshal(in)
+		must(t, err)
+		req, err := http.NewRequest(method, web.URL+path, bytes.NewReader(body))
+		must(t, err)
+		req.Header.Set("Authorization", "Bearer k")
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(out)
+	}
+	must(t, st.SetFirewall(ctx, id, false))
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET require_allow=true WHERE id=$1`, id)
+	must(t, err)
+	job, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 14, Arch: "amd64", InputKey: "in-pod", SSHKey: public, Target: id})
+	must(t, err)
+	path := fmt.Sprintf("/v1/jobs/%d", job)
+	waits := func(what string) {
+		t.Helper()
+		if _, err := sched.Claim(ctx, id); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("claimed: ", what, " ", err)
+		}
+		if why, err := sched.Waiting(ctx, []int64{job}); err != nil || !strings.Contains(why[job], what) {
+			t.Fatal(why, err)
+		}
+	}
+	waits("only takes jobs that say")
+	for in, want := range map[string]int{`{"allow_ips":[]}`: 400, `{}`: 400, `{"allow_ips":["0.0.0.0/0"]}`: 400, `{"allow_ips":["evil"]}`: 400, `{"allow_ips":["203.0.113.7"]}`: 200} {
+		if code, out := call("POST", path+"/allow", json.RawMessage(in)); code != want {
+			t.Fatal(in, code, out)
+		}
+	}
+	waits("too old")
+	must(t, st.SetFirewall(ctx, id, true))
+	go func() { done <- a.Once(ctx) }()
+	state := func() (j struct {
+		store.Job
+		Blocked []struct{ IP string }
+	}) {
+		t.Helper()
+		code, out := call("GET", path, nil)
+		if code != 200 || json.Unmarshal([]byte(out), &j) != nil {
+			t.Fatal(code, out)
+		}
+		return j
+	}
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for i := 0; !ok(); i++ {
+			if i > 40 {
+				t.Fatal("not in time: ", what)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	until("running", func() bool { j := state(); return j.State == "running" && j.SSHHost != "" })
+	if _, err := dial(mine); err == nil {
+		t.Fatal("the right key from an address that is not allowed got in")
+	}
+	until("the blocked address on the job's page", func() bool { b := state().Blocked; return len(b) == 1 && b[0].IP == "127.0.0.1" })
+	// A running job follows a change. This computer's own address cannot be typed, so it is stored directly.
+	must(t, st.SetAllow(ctx, job, []string{"127.0.0.1"}))
+	until("let in", func() bool { client, err = dial(mine); return err == nil })
+	defer client.Close()
+	if b := state().Blocked; len(b) > 0 {
+		t.Fatal("still shown as blocked: ", b)
+	}
+	if code, out := call("POST", path+"/allow", json.RawMessage(`{"allow_ips":["203.0.113.7"]}`)); code != 200 {
+		t.Fatal(code, out)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- client.Wait() }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an address taken off the list stays connected")
+	}
+	must(t, st.SetFirewall(ctx, id, false))
+	if code, _ := call("POST", path+"/allow", json.RawMessage(`{"allow_ips":["203.0.113.8"]}`)); code != http.StatusConflict {
+		t.Fatal("promised a list that the agent cannot enforce: ", code)
+	}
+	must(t, <-done)
+	if code, _ := call("POST", path+"/allow", json.RawMessage(`{"allow_ips":["203.0.113.8"]}`)); code != http.StatusNotFound {
+		t.Fatal("changed an ended job: ", code)
 	}
 }

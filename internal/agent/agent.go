@@ -23,6 +23,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"computemesh/internal/api"
+	"computemesh/internal/firewall"
 	"computemesh/internal/runtime"
 	"computemesh/internal/scheduler"
 )
@@ -154,7 +155,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		Probe []api.Probe `json:"probe"`
 		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -178,6 +179,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 
 // Run loops until ctx is cancelled, or returns ErrRemoved.
 func (a *Agent) Run(ctx context.Context) error {
+	a.sweep(ctx)
 	for ctx.Err() == nil {
 		err := a.heartbeat(ctx)
 		if err == nil && !a.Paused() && InSchedule(a.Schedule, time.Now().Hour()) {
@@ -187,6 +189,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.Idle()
 		}
 		if errors.Is(err, ErrRemoved) {
+			a.erase()
 			return err
 		}
 		if err != nil && !errors.Is(err, errOffline) {
@@ -223,7 +226,7 @@ func (a *Agent) webs() bool {
 
 // openPod opens the machine's port for a pod: SSH if the job has a key, and its
 // web app. stop closes it.
-func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string) (stop func(), err error) {
+func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string, gate *firewall.Gate) (stop func(), err error) {
 	key, err := hostKey(filepath.Join(a.Home, "ssh_host_key"))
 	if err != nil {
 		return nil, err
@@ -253,6 +256,7 @@ func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string) (
 	if err != nil {
 		return nil, fmt.Errorf("the machine's SSH port could not be opened: %w", err)
 	}
+	l = gate.Listen(l) // before SSH and web, which only see who may connect
 	serving, cancel := context.WithCancel(ctx)
 	stop = func() { cancel(); l.Close() }
 	shells := l
@@ -293,6 +297,10 @@ func (a *Agent) Once(ctx context.Context) error {
 		return err
 	}
 	lease := fmt.Sprintf("/v1/leases/%d", c.ID)
+	gate, err := firewall.New(c.Job.AllowIPs)
+	if err != nil { // never open a port without knowing for whom
+		return errors.Join(err, retry(ctx, func() (int, error) { return a.post(ctx, lease+"/release", struct{}{}, nil) }))
+	}
 
 	runCtx, stop := context.WithTimeout(ctx, time.Duration(c.Job.TimeoutS)*time.Second)
 	defer stop()
@@ -318,11 +326,18 @@ func (a *Agent) Once(ctx context.Context) error {
 			var status int
 			var notice struct {
 				At *time.Time `json:"reclaim_at"`
+				// Who may connect; nil from an older server.
+				Allow *[]string `json:"allow_ips"`
 			}
 			if err == nil {
-				status, err = a.post(ctx, lease+"/renew", struct{}{}, &notice)
+				status, err = a.post(ctx, lease+"/renew", map[string]any{"blocked": gate.Blocked()}, &notice)
 				if errors.Is(err, io.EOF) { // nothing to say
 					err = nil
+				}
+			}
+			if err == nil && notice.Allow != nil {
+				if gerr := gate.Set(*notice.Allow); gerr != nil {
+					log.Print(gerr)
 				}
 			}
 			if w, ok := a.Runtime.(warner); ok && notice.At != nil && !warned {
@@ -354,7 +369,7 @@ func (a *Agent) Once(ctx context.Context) error {
 	}()
 
 	start := time.Now()
-	logs, runErr := a.execute(runCtx, c)
+	logs, runErr := a.execute(runCtx, c, gate)
 	seconds := time.Since(start).Seconds()
 	close(done)
 	<-finished
@@ -388,7 +403,7 @@ func (a *Agent) Once(ctx context.Context) error {
 // execute downloads the input, runs the job, uploads the output and deletes scratch.
 var clusterAddress = regexp.MustCompile(`server: https://(127\.0\.0\.1:\d+)`)
 
-func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error) {
+func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall.Gate) (string, error) {
 	scratch := filepath.Join(a.Home, "scratch", fmt.Sprintf("lease-%d", c.ID))
 	in, out := filepath.Join(scratch, "in"), filepath.Join(scratch, "out")
 	defer a.clean(scratch)
@@ -432,14 +447,14 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse) (string, error
 		spec.Unlock = func(ctx context.Context, evidence []byte) ([]byte, error) { return a.jobKey(ctx, c.ID, evidence) }
 	}
 	if c.Job.ModelObject != "" {
-		dir, file, err := a.model(ctx, c.ModelURL, c.Job.ModelID, c.Job.ModelObject)
+		dir, file, err := a.model(ctx, c, scratch)
 		if err != nil {
 			return "", fmt.Errorf("model: %w", err)
 		}
 		spec.ModelDir, spec.ModelFile = dir, file
 	}
 	if c.Job.Pod() {
-		stop, err := a.openPod(ctx, c, spec.Name)
+		stop, err := a.openPod(ctx, c, spec.Name, gate)
 		if err != nil {
 			return "", err
 		}

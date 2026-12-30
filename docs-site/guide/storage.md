@@ -34,6 +34,7 @@ Give a job a **Volume** name. Its files are at `/data`, saved to your connected 
 
 Put the model file in your connected storage, then choose it under **Model file** when deploying. The job finds it at `/model/` and its full path in the `MODEL` variable.
 
-- A machine downloads each version of a file once and keeps it, up to 30 GB of models.
-- Cached models are separate for each account. The machine's owner can read them.
+- The machine deletes the file when the job ends.
+- Tick **Keep the model on the machine** to start the next job there faster. The machine then keeps up to 30 GB of models and deletes those used longest ago first. Run a job with the box unticked to have the kept copy deleted with it.
+- Models are separate for each account. The machine's owner can read them while they are there.
 - One file, up to 5 GB. Virtual machine providers also need it to fit their 10 GB virtual disk, so use smaller models there.

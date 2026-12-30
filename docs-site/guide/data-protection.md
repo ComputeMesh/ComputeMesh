@@ -20,6 +20,8 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Job logs | Shown to the consumer | Yes. In signal-only mode, kept only if you ask |
 | Input and result files | Default mode only | No |
 | A machine's public address, and whether it can be reached | Shown to its owner, to offer SSH. The address is deleted when the machine is removed | No |
+| Addresses you allow to connect to a job | Given to the machine that runs it | No |
+| Addresses a job's machine turned away | Shown to the job's company for 15 minutes, in memory only | Not stored |
 | Storage keys, CI tokens, webhook addresses | Features you connect | Yes |
 | Machine size, country and latency | Matching jobs | No |
 | Charges and credit | Billing records | No |
@@ -33,12 +35,13 @@ All connections from browsers and machines to a hosted server use HTTPS. See [Wh
 |---|---|
 | Your company | Its own jobs, machines, spending and activity |
 | A partner whose machine runs your job | The job, its files and variables, because it runs there |
+| The owner of that machine, in the app | Your company's name, the job's size, its start and time limit, and whether it is Spot. Not its name, command or files |
 | Partner companies | Your company profile |
 | The server's operator | Companies, machines and balances in the app. Whoever controls the server can technically reach what it stores |
 
 ## How long it is kept
 
-- **On the machine:** a job's files are deleted when it ends. Container images and [model files](./storage#bring-your-own-model) can stay cached.
+- **On the machine:** a job's files are deleted when it ends, its [model file](./storage#bring-your-own-model) too unless you chose to keep it. If the machine stopped in the middle of a job, its agent deletes what is left when it starts again, before it takes another job. When a machine is removed, its agent also deletes the models kept on it. Container images can stay cached.
 - **On the server:** the operator can set a number of days after which job details, logs and activity are [deleted automatically](./hosting#deleting-old-data). Billing records stay. Without that setting, they are kept.
 - **In your storage:** you decide.
 - **In backups:** as long as the operator keeps them.

@@ -68,6 +68,23 @@ type NodeSummary struct {
 	ReachSSH     bool       `json:"reach_ssh"`
 	ReachOpen    []int      `json:"reach_open"` // well-known services that answered from outside
 	ReachAt      *time.Time `json:"reach_at"`
+	RequireAllow bool       `json:"require_allow"` // SSH and web jobs must say who may connect
+	Firewall     bool       `json:"firewall"`      // its agent can enforce that
+	Run          *Run       `json:"run"`           // the job on it now, if any
+	EarnedDay    int64      `json:"earned_day"`    // in the last 24 hours
+}
+
+// Run is what a machine's owner may know about the job on it: who and how big,
+// never its name, command or files.
+type Run struct {
+	Own     bool      `json:"own"`     // of the machine's own company
+	Company string    `json:"company"` // a partner; "" is somebody else
+	Spot    bool      `json:"spot"`
+	Started time.Time `json:"started_at"`
+	EndsBy  time.Time `json:"ends_by"` // its time limit
+	CPU     int       `json:"cpu"`
+	MemMB   int       `json:"mem_mb"`
+	GPUs    int       `json:"gpus"`
 }
 
 // JobFilter narrows and pages the job list.
@@ -118,7 +135,16 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
 		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
 		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
-		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_open, reach_at
+		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_open, reach_at, require_allow, firewall,
+		(SELECT json_build_object('own', j.account_id IS NOT DISTINCT FROM n.account_id,
+			-- the operator sees every machine, but not who uses other companies' machines
+			'company', CASE WHEN n.account_id IS NOT DISTINCT FROM $1::bigint AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p
+				WHERE p.accepted AND p.owner = n.account_id AND c.external_id = 'company:' || p.company)) THEN COALESCE(c.name, '') ELSE '' END,
+			'spot', j.interruptible, 'started_at', l.started_at, 'ends_by', l.started_at + j.timeout_s * interval '1 second',
+			'cpu', j.cpu, 'mem_mb', j.mem_mb, 'gpus', j.gpus)
+			FROM leases l JOIN jobs j ON j.id = l.job_id LEFT JOIN accounts c ON c.id = j.account_id WHERE l.node_id = n.id AND l.active LIMIT 1),
+		COALESCE((SELECT sum(e.amount) FROM leases l JOIN ledger e ON e.lease_id = l.id AND e.kind = 'earning'
+			WHERE l.node_id = n.id AND e.account_id = n.account_id AND e.created_at > now() - interval '1 day'), 0)::bigint
 		FROM nodes n
 		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now()) AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
@@ -126,7 +152,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay)
 		return n, err
 	})
 }
@@ -164,6 +190,9 @@ type Offer struct {
 	SpotOnly       bool   `json:"spot_only"`    // interruptible jobs only
 	// EndsAt is when its owner takes it back or removes it. It takes no new jobs.
 	EndsAt *time.Time `json:"ends_at"`
+	// RequireAllow: SSH and web jobs must say which addresses may connect.
+	RequireAllow bool `json:"require_allow"`
+	Firewall     bool `json:"firewall"` // it can enforce that
 }
 
 // Offers lists online shareable machines that belong to someone else. With
@@ -181,7 +210,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
-		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at)
+		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
@@ -218,12 +247,12 @@ func (s *Store) SetPods(ctx context.Context, node int64, can, web bool) error {
 
 // SetSSH records where the owner says a pod on a machine is reached, and
 // whether partners may open shells in their jobs there.
-func (s *Store) SetSSH(ctx context.Context, u User, node int64, host string, port int, partners bool) error {
+func (s *Store) SetSSH(ctx context.Context, u User, node int64, host string, port int, partners bool, requireAllow *bool) error {
 	if !manages(u) {
 		return ErrNotFound
 	}
-	return s.changed(ctx, `UPDATE nodes SET ssh_host=$3, ssh_port=$4, partner_pods=$5 WHERE id=$1 AND NOT removed
-		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, host, port, partners)
+	return s.changed(ctx, `UPDATE nodes SET ssh_host=$3, ssh_port=$4, partner_pods=$5, require_allow=COALESCE($6, require_allow) WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, host, port, partners, requireAllow)
 }
 
 // SSHPort is where a machine is to listen for a pod; 0 if it offers no SSH.

@@ -52,6 +52,8 @@ The answer holds the job's number: `{"id": 42}`.
 | `volume` | Name of a [volume](./storage#volumes-keep-files-between-runs) |
 | `ssh_key` | Your public key, to make the job a [pod](./pods) |
 | `web_port` | The port of a [web app](./web-apps) in the job, from 1024 to 65535 |
+| `allow_ips` | The only [addresses that may connect](./pods#who-can-connect) to it, such as `["203.0.113.7"]`. Empty is any |
+| `model_object`, `keep_model` | A [model file](./storage#bring-your-own-model) in your storage; `true` keeps it on the machine for the next job |
 | `keep_logs` | `true` stores the logs on a signal-only server |
 
 ## Main requests
@@ -64,12 +66,15 @@ The answer holds the job's number: `{"id": 42}`.
 | `GET /v1/jobs/{id}/logs` | Its logs | Viewer |
 | `POST /v1/jobs` | Runs a job | Jobs |
 | `POST /v1/jobs/{id}/cancel` | Cancels it | Jobs |
-| `GET /v1/nodes` | Your machines | Viewer |
+| `POST /v1/jobs/{id}/allow` | Replaces `allow_ips`, also while it runs. An empty list is any address | Jobs |
+| `GET /v1/address` | The address this server sees you at | Viewer |
+| `GET /v1/nodes` | Your machines, with the job on each as `run` | Viewer |
 | `GET /v1/market` | Companies, offers and requests | Viewer |
 | `GET /v1/billing` | Balance and records | Viewer |
 | `POST /v1/nodes/{id}/price` | Sets a machine's `price` and `spot_price`, and with `spot_only` whether it takes Spot jobs only | Manager |
 | `POST /v1/nodes/{id}/reclaim` | Takes a machine back after 2 minutes; `{"cancel": true}` shares it again | Manager |
 | `POST /v1/nodes/{id}/remove` | Removes a machine after 2 minutes; `{"cancel": true}` keeps it | Admin |
+| `POST /v1/nodes/{id}/pods` | Sets the `host` and `port` for SSH, whether partners may use it (`on`), and `require_allow`: every job must list its addresses. An empty `host` turns SSH off | Manager |
 | `POST /v1/nodes/{id}/check` | Checks whether a `port` on it can be reached from the internet | Manager |
 | `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |
 

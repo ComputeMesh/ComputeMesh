@@ -537,3 +537,12 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_ssh boolean NOT NULL DEFAULT fa
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_at timestamptz;
 -- Well-known services on it that answered from outside in that check.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_open int[] NOT NULL DEFAULT '{}';
+
+-- Who may connect to a job over SSH or the web: addresses and ranges. Empty is anyone.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS allow_ips text[] NOT NULL DEFAULT '{}';
+-- The machine's agent enforces that list, and its owner may ask every job for one.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS firewall boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS require_allow boolean NOT NULL DEFAULT false;
+-- A job's model file stays on the machine for the next run. Otherwise it is deleted with the job.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS keep_model boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS leases_by_node ON leases (node_id);

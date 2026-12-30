@@ -201,7 +201,12 @@ function words(className, ...parts) {
 // When a machine is taken away: by removing it, or by taking it back.
 const leaving = n => n.remove_at ? { at: n.remove_at, removing: true } : n.reclaim_at ? { at: n.reclaim_at, removing: false } : null;
 
-const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : n.online ? "online" : "offline";
+const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : !n.online ? "offline" : n.run ? "busy" : "online";
+// Who uses a machine now, as far as its owner may know.
+const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "another company";
+const runKind = r => r.own ? "" : r.spot ? "Spot" : "On demand";
+const runNow = r => `In use by ${runBy(r)}${runKind(r) ? ` · ${runKind(r)}` : ""}`;
+const runTime = r => `Since ${when(r.started_at)}, until ${when(r.ends_by)} at the latest`;
 const badge = s => el("span", s, "badge " + s);
 
 // ---- actions menu ----
@@ -872,9 +877,11 @@ async function setPartner(node, company, add) {
 const canCI = () => me.consumer && (!me.company || me.company_admin);
 const canManage = () => me.admin || !me.company || me.company_admin;
 
+// What an owner should know before ending a job.
+const endsRun = r => r.own ? "Your company's job is running on it." : `${r.spot ? "A Spot" : "An On demand"} job of ${runBy(r)} is running on it, until ${when(r.ends_by)} at the latest.`;
 async function removeNode(n) {
   if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It leaves ComputeMesh in 2 minutes.", ok: "Remove machine", danger: true,
-    points: ["Everyone using it sees the countdown.", "Jobs still running then stop, On demand ones too. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
+    points: [...n.run ? [`${endsRun(n.run)} It stops in 2 minutes${n.run.own ? "" : ", and you are not paid for this run"}.`] : ["Nobody is using it now."], "Everyone using it sees the countdown.", "Jobs still running then stop, On demand ones too. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
   await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: "{}" });
   await refresh();
 }
@@ -966,7 +973,7 @@ function sharingState(n) {
   if (n.operator) return is("Shared", "shared", "Platform machine: it takes everyone's jobs.");
   if (me.community && n.shared) return is("Public", "shared", "Anyone with public data can use it.");
   if (!me.company && !me.admin) return is("Private", "", "Only companies can offer machines in the marketplace.");
-  if (n.partners.length) return is("Shared", "shared", "Used by " + n.partners.map(org).join(", ") + (n.online ? "." : " when it is online."));
+  if (n.partners.length) return is("Shared", "shared", "Shared with " + n.partners.map(org).join(", ") + (n.online ? "." : " when it is online."));
   if (me.admin) return is("No partners", "waiting", "The owner has no partner company yet.");
   if (!market.mine.listed) return is("Not published", "waiting", "Publish your company so others can find it.");
   if (!market.mine.approved) return is("In review", "waiting", "Waiting for the operator to approve your profile.");
@@ -1011,6 +1018,8 @@ function drawShare() {
   $("shareSub").textContent = [`${n.cpu} CPU`, amount(n.mem_mb), cardText(n), n.arch, level(n)].filter(Boolean).join(" · ");
   const l = leaving(n);
   $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
+  $("shareRun").hidden = !n.run;
+  if (n.run) $("shareRun").replaceChildren(el("strong", runNow(n.run)), el("span", `${runTime(n.run)} · ${n.run.cpu} CPU · ${amount(n.run.mem_mb)}${n.run.gpus ? ` · ${n.run.gpus} GPU` : ""}`));
   tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network and SSH"], ["place", "Energy and location"], ...mine ? [["control", "Take back or remove"]] : []],
     shareTab, t => { shareTab = t; drawShare(); });
   for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
@@ -1024,7 +1033,8 @@ function drawShare() {
     f.spot.value = spot ? (spot / 1e6).toFixed(4) : "";
     f.sshhost.value = n.ssh_host;
     f.sshport.value = n.ssh_port || "";
-    f.partnerpods.checked = n.partner_pods;
+    f.netmode.value = !n.ssh_host ? "private" : n.require_allow ? "restricted" : "open";
+    f.partnerpods.checked = n.ssh_host ? n.partner_pods : true;
     f.clusters.checked = n.clusters;
     countryOptions(f.country, COUNTRIES, "Not stated");
     f.country.value = n.country;
@@ -1033,7 +1043,7 @@ function drawShare() {
   }
   $("priceNote").hidden = !(!n.price && n.last_price);
   $("priceNote").textContent = "Filled in from the last time this machine was shared. You can change it.";
-  for (const i of [...f.plan, ...f.who, f.green, f.probes, f.country]) i.disabled = !mine;
+  for (const i of [...f.plan, ...f.who, ...f.netmode, f.green, f.probes, f.country]) i.disabled = !mine;
   f.who[1].disabled = !capable || !mine;
   f.country.disabled = !mine || !!n.cloud;
   $("placeCloud").hidden = !n.cloud;
@@ -1065,7 +1075,7 @@ function drawNetwork(n) {
   const f = $("shareForm").elements, facts = [
     ["Public address", n.public_ip ? `${n.public_ip}, ${n.public_direct ? "the machine's own" : "behind a router or cloud firewall"}` : n.online ? "None found" : "Not known while offline"],
     ["SSH server on the machine", !n.host_ssh ? "Not found on port 22" : n.reach_at ? n.reach_ssh ? "Running, and open to the internet" : "Running, not reachable from the internet" : "Running on port 22"],
-    ["SSH into jobs", offersSSH(n) ? `Offered at ${n.ssh_host}, port ${n.ssh_port}` : n.pods ? "Not offered" : "Not possible on this kind of machine"]];
+    ["SSH into jobs", offersSSH(n) ? `Offered at ${n.ssh_host}, port ${n.ssh_port}, to ${n.require_allow ? "addresses each job allows" : "any address"}` : n.pods ? "Not offered" : "Not possible on this kind of machine"]];
   $("netFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
   // What answers from outside, and whether it should.
   const checked = n.reach && n.reach !== "private", line = (tone, port, what, text) => {
@@ -1096,7 +1106,7 @@ $("useAddress").onclick = () => {
   if (!n) return;
   f.sshhost.value = n.public_ip;
   f.sshport.value ||= n.reach === "open" ? n.reach_port : 22001;
-  f.partnerpods.checked = true;
+  if (f.netmode.value === "private") f.netmode.value = "restricted";
   $("shareForm").dataset.edited = "1";
   drawShare();
 };
@@ -1131,6 +1141,8 @@ function drawShareFields(n) {
   $("spotField").hidden = spot;
   $("podsBox").hidden = n.batch_only || !canManage() || (n.online && !n.pods && !n.ssh_host);
   $("partnerShell").hidden = !market;
+  $("netFields").hidden = f.netmode.value === "private";
+  $("oldAgent").hidden = f.netmode.value !== "restricted" || n.firewall;
   $("clusterBox").hidden = !market || spot || !n.isolated || n.batch_only || !canManage() || me.signal_only;
   $("shareSave").hidden = !canManage() || shareTab === "control";
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
@@ -1163,6 +1175,8 @@ $("shareForm").onsubmit = e => {
   const price = micros(f.price.value), spot = spotOnly ? 0 : micros(f.spot.value);
   if (market && me.pricing && !me.admin && !price) return stop("sharing", "Enter a price per hour first.", f.price);
   if (market && me.pricing && spot > price) return stop("sharing", "The Spot price cannot be higher than the On demand price.", f.spot);
+  const reachable = f.netmode.value !== "private";
+  if (!$("podsBox").hidden && reachable && !f.sshhost.value.trim()) return stop("network", n.public_ip ? `Enter the public address first, or choose Use ${n.public_ip}.` : "Enter the public address first.", f.sshhost);
   $("shareSave").disabled = true;
   (async () => {
     if (!market) await post("access", { private: true });
@@ -1170,8 +1184,8 @@ $("shareForm").onsubmit = e => {
       await post("place", { country: f.country.value, green: f.green.checked, probes: f.probes.checked });
     if (market) await post("price", { price: me.pricing ? price : n.price, spot_price: me.pricing ? spot : n.spot_price, spot_only: spotOnly });
     if (!$("podsBox").hidden) {
-      const host = f.sshhost.value.trim();
-      await post("pods", { host, port: +f.sshport.value || (host ? 22001 : 0), on: market && f.partnerpods.checked });
+      const host = reachable ? f.sshhost.value.trim() : "";
+      await post("pods", { host, port: +f.sshport.value || (host ? 22001 : 0), on: market && f.partnerpods.checked, require_allow: f.netmode.value === "restricted" });
     }
     if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
     if (market) await post("access", { private: false });
@@ -1195,7 +1209,8 @@ const reclaim = (n, body) => run(async () => {
 });
 async function askReclaim(n) {
   if (await ask({ title: `Take back ${short(n.owner)} #${n.id}?`, text: "Partners see a 2 minute countdown.", ok: "Take back",
-    points: ["Their Spot jobs stop then and move to another machine. You are not paid for those runs.", "Their On demand jobs finish first.", "Only your company's jobs start here until you share it again."] }))
+    points: [...!n.run ? ["Nobody is using it now."] : [endsRun(n.run) + (n.run.own ? " It goes on." : n.run.spot ? " It stops in 2 minutes, and you are not paid for this run." : " It finishes first, and you are paid for it.")],
+      "Only your company's jobs start here until you share it again."] }))
     return reclaim(n, { minutes: 2 });
 }
 
@@ -1269,17 +1284,18 @@ function drawPartnerNodes() {
 
 function drawHardware() {
   drawPartnerNodes();
-  const online = nodes.filter(n => n.online && !n.paused && !n.blocked);
+  const online = nodes.filter(n => n.online && !n.paused && !n.blocked), busy = online.filter(n => n.run);
   $("hwKpis").replaceChildren(
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
-    kpi("CPUs online", String(sum(online, "cpu")), `${amount(sum(online, "mem_mb"))} memory`),
-    kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs"),
+    kpi("In use now", `${busy.length} / ${online.length}`, `${sum(online, "cpu")} CPUs, ${amount(sum(online, "mem_mb"))}${sum(online, "gpus") ? `, ${plural(sum(online, "gpus"), "GPU")}` : ""} online`),
+    ...(me.pricing && !me.admin ? [kpi("Earned in 24 hours", price2(sum(nodes, "earned_day")), "From finished jobs, after the fee")] : [kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs")]),
     kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
     const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), l = leaving(n), manage = ownMachine(n) && canManage();
     name.append(el("span", level(n), "sub"), el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
     const state = cell(badge(nodeState(n)));
     if (l) state.append(!left(l.at) ? el("span", "Taken back", "sub") : words("sub ending-text", l.removing ? "Removed in " : "Yours in ", countdown(l.at)));
+    if (n.run) state.append(el("span", runNow(n.run), "sub"), el("span", `Until ${when(n.run.ends_by)} at the latest`, "sub"));
     if (n.blocked) state.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
@@ -1316,6 +1332,45 @@ function drawHardware() {
     return [name, state, size, sharing, where, menu];
   }, "No machines yet. Choose Add hardware.");
 }
+
+// Who may connect to a running job, and who tried and was not let in.
+function drawAccess(job) {
+  const box = $("dAccess"), f = $("accessForm").elements;
+  box.hidden = !active(job) || !(job.ssh_key || job.web_port);
+  if (box.hidden) return;
+  if (box.dataset.job !== String(job.id)) {
+    box.dataset.job = job.id;
+    delete box.dataset.edited;
+    $("accessNote").textContent = "";
+  }
+  const list = job.allow_ips ?? [];
+  // Typed values are kept: the page redraws itself every few seconds.
+  if (!box.dataset.edited) f.ips.value = list.join(", ");
+  $("accessState").textContent = list.length ? `Only ${list.length === 1 ? "this address" : `these ${list.length} addresses`} can connect. The machine turns all others away.`
+    : "Any address can connect. Your SSH key or your sign-in is still needed.";
+  $("accessBlocked").replaceChildren(...(job.blocked ?? []).map(b => {
+    const li = el("li"), text = el("span");
+    text.append(el("strong", b.ip), " was turned away ", since(b.at));
+    li.append(text, button("Allow", () => { addTo(f.ips, b.ip); return saveAccess(); }));
+    return li;
+  }));
+  $("accessBlocked").hidden = !job.blocked?.length;
+}
+async function saveAccess() {
+  const box = $("dAccess"), note = (text, bad) => { $("accessNote").textContent = text; $("accessNote").className = bad ? "error" : "done"; };
+  try {
+    await api(`/v1/jobs/${box.dataset.job}/allow`, { method: "POST", body: JSON.stringify({ allow_ips: addresses($("accessForm").elements.ips.value) }) });
+    delete box.dataset.edited;
+    note("Saved. A running job follows it within seconds.");
+    await drawJob(+box.dataset.job);
+  } catch (e) { note(e.message, true); }
+}
+$("accessForm").oninput = () => { $("dAccess").dataset.edited = "1"; $("accessNote").textContent = ""; };
+$("accessForm").onsubmit = e => { e.preventDefault(); return saveAccess(); };
+$("accessMine").onclick = async () => {
+  try { addTo($("accessForm").elements.ips, await myAddress()); $("dAccess").dataset.edited = "1"; }
+  catch (e) { $("accessNote").textContent = e.message; }
+};
 
 async function drawJob(id) {
   const [job, logs] = await Promise.all([
@@ -1361,11 +1416,13 @@ async function drawJob(id) {
   if (job.ssh_key && job.state === "running" && job.ssh_fingerprint) facts.push(["Host key", `${job.ssh_fingerprint}. ssh shows this the first time: accept only if it matches.`]);
   if (job.web_port) facts.push(["Web app", !active(job) ? "The app has ended." : job.state === "running" && job.web_ready ? `Port ${job.web_port}. Choose Open app.`
     : job.state === "running" ? "Getting its secure address. The first app on a machine can take a few minutes." : "It can be opened when the job is running."]);
+  if (job.model_object) facts.push(["Model file", `${job.model_object}. ${job.keep_model ? "Stays on the machine for the next run." : "Deleted from the machine when the job ends."}`]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
   if (job.env_erased) facts.push(["Environment", "Erased when the job ended. Enter it again to run the job once more."]);
   $("dFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  drawAccess(job);
   drawRanOn(job);
   $("dCommand").textContent = (job.command ?? []).join(" ") || "(image default)";
   $("dCommand").hidden = $("dCommand").previousElementSibling.hidden = !!job.cluster;
@@ -1392,6 +1449,7 @@ let settingsShown = false, settingsTab = "profile";
 const ACTIONS = [
   [/^POST \/v1\/admin\/signups\//, "Decided a company request"], [/^POST \/v1\/admin\/companies\/(.+)/, "Changed company "],
   [/^POST \/v1\/team$/, "Added a person"], [/^POST \/v1\/team\//, "Changed a person’s access"],
+  [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
   [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed or kept machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
@@ -2684,6 +2742,14 @@ function readiness(f) {
       fix: chosen ? ["Use any machine", () => pick("node", "0")] : null };
     list = reachable;
   }
+  // Who may connect: some machines ask for it, and it needs an up-to-date agent.
+  const podded = !!f.sshkey.value.trim() || +f.webport.value > 0, limited = !!addresses(f.allowips.value).length;
+  if (podded && list.length) {
+    const willing = list.filter(m => limited ? m.firewall : !m.require_allow);
+    if (!willing.length) return limited ? { tone: "todo", text: "The agent on this machine is too old to limit who connects. It updates itself between jobs." }
+      : { tone: "todo", text: "Say which addresses may connect: the machine's provider requires it.", fix: ["Only my address", useMyAddress] };
+    list = willing;
+  }
   if (!list.length) return { tone: "todo", text: networked ? "Network access needs a machine of your own." : "You have no machine to run this on yet.",
     fix: networked ? null : market };
   const sized = list.filter(fits);
@@ -2708,10 +2774,23 @@ function readiness(f) {
   if (!online.some(m => !m.busy)) return { tone: "wait", text: "It will start when a machine is free." };
   return { tone: "", text: "" };
 }
+// Addresses as people type them: separated by commas, spaces or new lines.
+const addresses = text => text.split(/[\s,;]+/).filter(Boolean);
+const myAddress = async () => (await (await api("/v1/address")).json()).ip;
+const addTo = (field, ip) => { if (!addresses(field.value).includes(ip)) field.value = [...addresses(field.value), ip].join(", "); };
+async function useMyAddress() {
+  try {
+    addTo($("submitForm").elements.allowips, await myAddress());
+    $("submitError").textContent = "";
+    checkFit();
+  } catch (e) { $("submitError").textContent = e.message; }
+}
+$("myAddress").onclick = useMyAddress;
 function checkFit() {
   const f = $("submitForm").elements;
   $("networkNote").hidden = $("alwaysBox").hidden = !f.network.checked;
   if (!f.network.checked) f.always.checked = false;
+  $("allowBox").hidden = !f.sshkey.value.trim() && !+f.webport.value;
   const r = yamlMode ? { tone: "", text: "" } : readiness(f);
   $("fit").textContent = r.text;
   $("fit").className = r.tone ? "status is-" + r.tone : "status";
@@ -2809,7 +2888,7 @@ $("submitForm").elements.country.addEventListener("change", checkFit);
 // A wrong value inside a closed section must not block Deploy silently.
 $("submitForm").addEventListener("invalid", e => { for (const d of [$("advanced"), $("more")]) if (d.contains(e.target)) d.open = true; }, true);
 $("submitForm").elements.network.onchange = () => checkFit();
-$("submitForm").elements.sshkey.oninput = $("submitForm").elements.webport.oninput = () => checkFit();
+$("submitForm").elements.allowips.oninput = $("submitForm").elements.sshkey.oninput = $("submitForm").elements.webport.oninput = () => checkFit();
 $("submitForm").elements.maxlat.addEventListener("change", checkFit);
 ["cpu", "mem", "disk", "gpu"].forEach(n => $("submitForm").elements[n].oninput = () => {
   if (n === "cpu" || n === "mem") pick("size", "");
@@ -2925,9 +3004,9 @@ $("submitForm").onsubmit = async e => {
   try {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
-    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), allow_ips: $("allowBox").hidden ? [] : addresses(f.allowips.value), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
-      model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
+      model_object: f.model.value, keep_model: !!f.model.value && f.keepmodel.checked, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
     if (file && file.size > 100 * 1024 * 1024) throw new Error("Input must be 100 MB or smaller.");
     const input = !file ? "" : await new Promise((done, fail) => {

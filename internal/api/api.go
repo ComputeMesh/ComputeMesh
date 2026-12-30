@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"computemesh/internal/blob"
+	"computemesh/internal/firewall"
 	"computemesh/internal/jobtypes"
 	"computemesh/internal/names"
 	"computemesh/internal/pki"
@@ -76,6 +77,7 @@ type Server struct {
 	StorageClient *http.Client
 	relay         relay
 	apps          apps
+	doors         doorbell
 	// AppsDomain is the host and port notebooks are served on, each under its
 	// own name. Empty: notebooks are off.
 	AppsDomain string
@@ -164,7 +166,7 @@ func reply(w http.ResponseWriter, v any) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine):
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -172,7 +174,7 @@ func fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrStorageInUse):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrInUse):
+	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrFunds):
 		http.Error(w, err.Error(), http.StatusPaymentRequired)
@@ -360,6 +362,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/batches/{id}/result", s.owned(s.batchResult))
 	m.HandleFunc("GET /v1/jobs/{id}/logs", s.owned(s.logs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", s.owned(s.cancel))
+	m.HandleFunc("POST /v1/jobs/{id}/allow", s.owned(s.allow))
+	m.HandleFunc("GET /v1/address", s.consumer(s.address))
 	m.HandleFunc("GET /v1/jobs", s.consumer(s.listJobs))
 	m.HandleFunc("GET /v1/nodes", s.user(s.listNodes))
 	m.HandleFunc("GET /v1/auth-config", func(w http.ResponseWriter, _ *http.Request) {
@@ -476,8 +480,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		// Absent from older agents.
 		Hardware *string `json:"confidential_hw"`
 		Volumes  bool    `json:"volumes"`
-		SSH      bool    `json:"ssh"` // its agent can listen for a pod
-		Web      bool    `json:"web"` // and for a web app
+		SSH      bool    `json:"ssh"`      // its agent can listen for a pod
+		Web      bool    `json:"web"`      // and for a web app
+		Firewall bool    `json:"firewall"` // and keep out addresses a job does not allow
 		GPU      *struct {
 			Model string `json:"model"`
 			MemMB int    `json:"mem_mb"`
@@ -520,6 +525,10 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		return
 	}
 	if err := s.Sched.SetPods(r.Context(), node, req.SSH, req.Web); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.Sched.SetFirewall(r.Context(), node, req.Firewall); err != nil {
 		fail(w, err)
 		return
 	}
@@ -619,17 +628,32 @@ var volumeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 func volumeKey(name string) string { return "computemesh-volumes/" + name + ".tar.gz" }
 
 func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
+	// Older agents send nothing.
+	var req struct {
+		Blocked []string `json:"blocked"` // addresses it did not let in
+	}
+	if !decode(w, r, &req) {
+		return
+	}
 	if err := s.Sched.Renew(r.Context(), pathID(r), node); err != nil {
 		fail(w, err)
 		return
+	}
+	job, allowed, err := s.Sched.Allowed(r.Context(), pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if len(req.Blocked) > 0 {
+		s.doors.ring(job, req.Blocked)
 	}
 	// The agent warns a job whose machine is being reclaimed.
 	at, err := s.Sched.ReclaimAt(r.Context(), pathID(r))
 	if err != nil {
 		fail(w, err)
-	} else if at != nil {
-		reply(w, map[string]any{"reclaim_at": at})
+		return
 	}
+	reply(w, map[string]any{"reclaim_at": at, "allow_ips": allowed})
 }
 
 func (s *Server) release(w http.ResponseWriter, r *http.Request, node int64) {
@@ -675,6 +699,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible, j.GPUMemMB
 	volume, sshKey := strings.TrimSpace(j.Volume), strings.TrimSpace(j.SSHKey)
 	always, webPort := j.Always, j.WebPort
+	allowIPs, keepModel := j.AllowIPs, j.KeepModel
 	country, green := j.Country, j.Green
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
 	if req.YAML != "" {
@@ -711,6 +736,16 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	j.Network, j.KeepLogs, j.Interruptible, j.GPUMemMB = network, keepLogs, interruptible, gpuMem
 	j.Volume, j.SSHKey, j.WebPort = volume, sshKey, webPort
+	allowIPs, err := firewall.Clean(allowIPs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if len(allowIPs) > 0 && !j.Pod() {
+		http.Error(w, "allowed addresses are for jobs with SSH or a web app", http.StatusBadRequest)
+		return
+	}
+	j.AllowIPs = allowIPs
 	j.Always, j.Restarts = always, 0
 	// A restarted job needs files that do not expire, so none from storage.
 	if always && (!network || j.InputURL != "" || j.OutputURL != "" || j.InputObject != "" || j.OutputObject != "" || req.Endpoint > 0 || j.Endpoint > 0) {
@@ -756,8 +791,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool {
 			return n.ID == target && n.Blocked == "" && n.RemoveAt == nil && (!u.Admin() || n.Operator)
 		})
+		needsAllow := false
 		if i >= 0 {
-			j.Arch, fits = nodes[i].Arch, nodes[i].Node
+			j.Arch, fits, needsAllow = nodes[i].Arch, nodes[i].Node, nodes[i].RequireAllow
 		} else {
 			var offers []store.Offer
 			if s.Sched.Share {
@@ -784,7 +820,11 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 				return
 			}
 			o := offers[i]
-			j.Arch, fits = o.Arch, store.Node{CPU: o.CPU, MemMB: o.MemMB, DiskMB: o.DiskMB, GPUs: o.GPUs}
+			j.Arch, fits, needsAllow = o.Arch, store.Node{CPU: o.CPU, MemMB: o.MemMB, DiskMB: o.DiskMB, GPUs: o.GPUs}, o.RequireAllow
+		}
+		if needsAllow && j.Pod() && len(j.AllowIPs) == 0 {
+			fail(w, store.ErrNeedsAllow)
+			return
 		}
 	}
 	approved, app := false, 0 // app is the port of a job type that is a web app
@@ -827,6 +867,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.InputURL, j.OutputURL = inURL, outURL
 	j.InputObject, j.OutputObject = strings.TrimSpace(req.InputObject), strings.TrimSpace(req.OutputObject)
 	j.ModelObject, j.ModelID = strings.TrimSpace(req.ModelObject), ""
+	j.KeepModel = keepModel && j.ModelObject != ""
 	j.Endpoint = req.Endpoint
 	if u.KeyRole != "" {
 		if u.KeyRole != "admin" && (!inFolder(j.InputObject, keyInputs) || !inFolder(j.OutputObject, keyResults) || j.ModelObject != "") {
@@ -1068,7 +1109,8 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, u store.User) {
 		Parts     []store.Part    `json:"parts,omitempty"`
 		Check     *Check          `json:"check,omitempty"`
 		EnvErased bool            `json:"env_erased,omitempty"`
-	}{EnvErased: erased, Job: j, History: attempts, External: j.OutputURL != "", Check: s.check(r, j)}
+		Blocked   []turnedAway    `json:"blocked,omitempty"` // addresses not let in lately
+	}{Blocked: s.doors.rung(j.ID, j.AllowIPs), EnvErased: erased, Job: j, History: attempts, External: j.OutputURL != "", Check: s.check(r, j)}
 	// A result in connected storage can be fetched with a fresh link.
 	if j.OutputObject != "" && j.State == "succeeded" {
 		if b, err := s.bucket(r.Context(), j.AccountID); err == nil {
@@ -1393,6 +1435,8 @@ func (s *Server) pods(w http.ResponseWriter, r *http.Request, u store.User) {
 		On   bool   `json:"on"`
 		Host string `json:"host"`
 		Port int    `json:"port"`
+		// Every job must say which addresses may connect. Absent: unchanged.
+		RequireAllow *bool `json:"require_allow"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -1408,7 +1452,7 @@ func (s *Server) pods(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "the port must be from 1024 to 65535", http.StatusBadRequest)
 		return
 	}
-	if err := s.Sched.SetSSH(r.Context(), u, pathID(r), host, req.Port, req.On); err != nil {
+	if err := s.Sched.SetSSH(r.Context(), u, pathID(r), host, req.Port, req.On, req.RequireAllow); err != nil {
 		fail(w, err)
 	}
 }

@@ -71,7 +71,7 @@ func TestWhoIsToBlame(t *testing.T) {
 		c := api.ClaimResponse{InputURL: "/in", OutputURL: "/out"}
 		c.Job.DiskMB = 500
 		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		_, err := a.execute(ctx, c)
+		_, err := a.execute(ctx, c, nil)
 		stop()
 		var theirs runtime.Failed
 		if err == nil || errors.As(err, &theirs) != x.ran {

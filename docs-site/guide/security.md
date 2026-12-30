@@ -35,6 +35,7 @@ SSH is off unless a machine's owner offers it. It then opens one port on that ma
 
 - It accepts only the public key given with the job. There are no passwords.
 - It reaches the job's sandbox, never the machine itself.
+- The consumer can [list the addresses](./pods#who-can-connect) that may connect, and a provider can require it. The agent closes all other connections before they can sign in.
 - The number of connections and of failed attempts is limited.
 
 ## Web apps

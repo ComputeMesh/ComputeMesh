@@ -48,12 +48,24 @@ Nothing disappears without warning. You and the companies that use the machine s
 - During the countdown you can change your mind with **Keep sharing** or **Keep machine**. A machine you took back can be shared again at any time. A removed one has to be added again.
 - Please take back, rather than remove, a machine that is running an On demand job for a partner.
 
+## See what is running
+
+**Hardware** shows which machines are in use, by which partner, whether the job is On demand or Spot, and when it ends at the latest. **Take back** and **Remove machine** tell you first what happens to that job and whether you are paid for it. You do not see a job's name, command or files in the app.
+
 ## Offer SSH
 
-Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it.
+Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it. Under **Manage**, **Network and SSH**, a machine is one of three kinds:
+
+| Kind | Who can connect | Needs |
+|---|---|---|
+| **Private** | Nobody. All other jobs run normally | Nothing |
+| **Public, restricted** | Only the [addresses each consumer lists](./pods#who-can-connect) for their job. A job without a list does not start here | A public address and one open port |
+| **Public, open** | Any address may try, unless the consumer lists some. The job's SSH key or a sign-in is still needed | A public address and one open port |
+
+The agent checks the address of every connection before anything else, and closes the others at once. It does this for its own port only: it does not change the machine's firewall, and does not protect other services on the machine.
 
 1. Open **Manage**, then **Network and SSH**. It shows what the agent found: the machine's public address, whether that address is its own or a router's, and whether an SSH server runs on port 22.
-2. Choose **Use** next to the address, or enter a host name, and a **port** from 1024 to 65535.
+2. Choose **Public, restricted** or **Public, open**. Then choose **Use** next to the address, or enter a host name, and a **port** from 1024 to 65535.
 3. Allow that port in your firewall, then choose **Check from the internet**.
 4. To let partners use it, tick **Offer it to partners**, then save.
 
@@ -63,7 +75,7 @@ ComputeMesh needs only the one port you chose: SSH and web apps in jobs share it
 
 - Apart from a check, the port is open only while a pod runs. It accepts only that pod's key, or people allowed to open its web app. Both use the same port.
 - People who connect see the address you entered.
-- Without a public address, or behind a home or office router, leave the field empty. The machine still runs other jobs.
+- Without a public address, or behind a home or office router, choose **Private**. The machine still runs other jobs.
 
 ## Location and renewable power
 

@@ -208,7 +208,10 @@
       <p id="dNotes" class="muted" hidden></p>
       <div class="card">
         <div id="dTabs" class="tabs"></div>
-        <div id="tab-summary"><div id="dRanOn" hidden><h3>Ran on</h3><dl id="dNodeFacts"></dl></div><h3>Settings</h3><dl id="dFacts"></dl><h3>Command</h3><pre id="dCommand"></pre><div id="dLatency" hidden></div></div>
+        <div id="tab-summary"><div id="dAccess" hidden><h3>Who can connect</h3><p class="muted" id="accessState"></p>
+          <form id="accessForm"><label>Allowed addresses<input name="ips" class="mono" maxlength="1000" placeholder="Anyone, or addresses such as 203.0.113.7, 198.51.100.0/24" autocomplete="off"></label>
+            <div class="toolbar-actions"><button>Save</button><button type="button" class="ghost" id="accessMine">Add my address</button></div></form>
+          <p id="accessNote" class="done" role="status"></p><ul class="turned" id="accessBlocked" hidden></ul></div><div id="dRanOn" hidden><h3>Ran on</h3><dl id="dNodeFacts"></dl></div><h3>Settings</h3><dl id="dFacts"></dl><h3>Command</h3><pre id="dCommand"></pre><div id="dLatency" hidden></div></div>
         <div id="tab-logs" hidden><pre id="dLogs" class="console"></pre></div>
         <div id="tab-yaml" hidden><button id="copyYaml" class="ghost">Copy</button><pre id="dYaml"></pre></div>
         <div id="tab-attempts" hidden><div class="scroll"><table>
@@ -633,6 +636,11 @@
           <label>Web app port, to open it in your browser<input name="webport" type="number" min="1024" max="65535" placeholder="None, or a port such as 8080"></label>
           <p class="muted">When it runs, <b>Open app</b> on the job's page opens it over HTTPS, straight on the machine. Only you and people in your company who run jobs can open it. The machine's owner can read its data.</p>
         </div>
+        <div id="allowBox" class="field" hidden>
+          <label>Who can connect<input name="allowips" class="mono" maxlength="1000" placeholder="Anyone, or addresses such as 203.0.113.7, 198.51.100.0/24" autocomplete="off"></label>
+          <div class="toolbar-actions"><button type="button" class="ghost" id="myAddress">Only my address</button></div>
+          <p class="muted">The machine turns every other address away. You can change this while the job runs. Leave it empty to allow any address: your SSH key or sign-in is still needed.</p>
+        </div>
         <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
         <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends. Container machines only.</p>
         <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
@@ -640,6 +648,7 @@
         <div id="bucketBox" hidden>
           <label>Or pick a file from your storage<select name="object"></select></label>
           <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
+          <label class="check"><input type="checkbox" name="keepmodel"> Keep the model on the machine, so the next job starts faster. Its provider can read it. Otherwise it is deleted when the job ends.</label>
           <label><span id="outLabel">Save the result as (optional)</span><input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
         </div>
         <p class="muted" id="bucketHint" hidden>Large files? <a href="#/storage" id="toStorage">Connect your S3 storage</a> once, then just pick a file here.</p>
@@ -776,6 +785,7 @@
       <div id="shareState" class="chips"></div>
     </header>
     <div class="body">
+      <p class="runNow" id="shareRun" hidden></p>
       <div class="tabs" id="shareTabs"></div>
 
       <div class="panel" data-panel="sharing">
@@ -821,7 +831,15 @@
           <dl class="found" id="netFacts"></dl>
         </section>
         <section id="podsBox"><h3>SSH and web apps in jobs</h3>
-          <p class="muted">Consumers can connect straight to their own job, never to the machine itself. For that, the machine needs a public address and one open port.</p>
+          <p class="muted">Consumers connect straight to their own job, never to the machine itself. All other jobs run without this.</p>
+          <div class="cards three" role="radiogroup" aria-label="Who can connect">
+            <label class="choice"><input type="radio" name="netmode" value="private"><strong>Private</strong><span>Nobody connects from outside. No public address needed.</span></label>
+            <label class="choice"><input type="radio" name="netmode" value="restricted"><strong>Public, restricted</strong><span>Each consumer lists the addresses that may connect. The agent turns all others away.</span></label>
+            <label class="choice"><input type="radio" name="netmode" value="open"><strong>Public, open</strong><span>Any address may try. An SSH key or sign-in is still needed.</span></label>
+          </div>
+          <p class="reach bad" id="oldAgent" hidden>This machine's agent cannot do this yet. It updates itself between jobs. Until then no SSH or web app job starts here.</p>
+          <div id="netFields" class="field">
+          <p class="muted">The machine needs a public address and one open port.</p>
           <div class="pair">
             <label>Public address<input name="sshhost" maxlength="253" placeholder="Empty: not offered"></label>
             <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
@@ -831,7 +849,8 @@
           <p class="reach" id="reachNote" role="status" hidden></p>
           <ul class="ports" id="reachPorts" hidden></ul>
           <label class="toggle" id="partnerShell"><input type="checkbox" name="partnerpods"><span><strong>Offer it to partners</strong><small>They open a shell and web apps in their own jobs, inside the sandbox.</small></span></label>
-          <p class="muted">The port is open only while such a job runs, and for a few seconds during a check.</p>
+          <p class="muted">The port is open only while such a job runs, and for a few seconds during a check. The agent does not change the machine's own firewall.</p>
+          </div>
         </section>
       </div>
 

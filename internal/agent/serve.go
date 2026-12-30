@@ -157,13 +157,23 @@ var plainName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // model returns the folder holding a model file, downloading it only the first
 // time. id names the file's exact content within one account.
-func (a *Agent) model(ctx context.Context, link, id, object string) (dir, file string, err error) {
+func (a *Agent) model(ctx context.Context, c api.ClaimResponse, scratch string) (dir, file string, err error) {
+	id := c.Job.ModelID
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(id) {
 		return "", "", errors.New("bad model identifier")
 	}
-	cache := filepath.Join(a.Home, "models")
+	cache := filepath.Join(a.Home, keptModels)
 	dir = filepath.Join(cache, id)
-	file = plainName.ReplaceAllString(filepath.Base(object), "_")
+	if !c.Job.KeepModel {
+		// Among the job's own files, so it is deleted with them. So is the copy an
+		// earlier job kept: this one asks not to.
+		kept := dir
+		dir = filepath.Join(scratch, "model")
+		if err := os.Rename(kept, dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", "", err
+		}
+	}
+	file = plainName.ReplaceAllString(filepath.Base(c.Job.ModelObject), "_")
 	path := filepath.Join(dir, file)
 	if _, err := os.Stat(path); err == nil {
 		now := time.Now()
@@ -173,14 +183,16 @@ func (a *Agent) model(ctx context.Context, link, id, object string) (dir, file s
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
 	}
-	if err := retry(ctx, func() (int, error) { return a.download(ctx, link, path+".part", maxExternal) }); err != nil {
+	if err := retry(ctx, func() (int, error) { return a.download(ctx, c.ModelURL, path+".part", maxExternal) }); err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
 	}
 	if err := os.Rename(path+".part", path); err != nil {
 		return "", "", err
 	}
-	trim(cache, id, a.ModelCache)
+	if c.Job.KeepModel {
+		trim(cache, id, a.ModelCache)
+	}
 	return dir, file, nil
 }
 

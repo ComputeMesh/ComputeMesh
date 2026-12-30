@@ -15,7 +15,7 @@ func (s *Store) Forget(ctx context.Context, days int) (files []string, err error
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `WITH old AS (
 			UPDATE jobs j SET forgotten=true, name='', command='{}', env='{}', logs='', input_url='', output_url='',
-				input_object='', output_object='', model_object='', volume='', ssh_key='', ssh_host='', output_key=''
+				input_object='', output_object='', model_object='', volume='', ssh_key='', ssh_host='', allow_ips='{}', output_key=''
 			FROM (SELECT id, output_key FROM jobs) o
 			WHERE o.id=j.id AND NOT j.forgotten AND j.state IN ('succeeded','failed','cancelled')
 			  AND j.created_at < now() - $1 * interval '1 day'

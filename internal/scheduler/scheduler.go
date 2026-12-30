@@ -96,6 +96,8 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 				WHERE l.active AND o.volume=j.volume AND o.account_id IS NOT DISTINCT FROM j.account_id)))
 			  -- a pod needs a machine that can serve one, and its owner's yes for others
 			  AND ((j.ssh_key = '' AND j.web_port = 0) OR (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)))
+			  -- a list of allowed addresses needs an agent that enforces it, and the owner may ask for one
+			  AND (j.allow_ips = '{}' OR n.firewall) AND (NOT n.require_allow OR j.allow_ips <> '{}' OR (j.ssh_key = '' AND j.web_port = 0))
 			  -- a reclaimed machine runs only its owner's jobs, and one being removed runs none
 			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id) AND n.remove_at IS NULL
 			  AND (NOT n.spot_only OR j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id)
@@ -136,9 +138,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 }
 
 func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential, web_port
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential, web_port, allow_ips, keep_model
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
-		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential, &j.WebPort)
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential, &j.WebPort, &j.AllowIPs, &j.KeepModel)
 	if err != nil {
 		return j, err
 	}

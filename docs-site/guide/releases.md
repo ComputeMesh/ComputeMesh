@@ -15,6 +15,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - The limit on unfinished jobs also counts jobs that are run again, and a job run again keeps its highest price.
 - A job that writes more disk than it asked for is stopped.
 - Taking a machine back now has a notice of 2 minutes instead of 10. Removing a machine has the same notice and can be undone during it. Providers and consumers see the countdown.
+- A model file is deleted from the machine when its job ends. Choose to keep it if the next job should start faster.
+- An agent that starts again after a crash first removes what the interrupted job left behind.
 - Managing a machine is one panel: sharing and price, network and SSH, energy and location, take back or remove.
 
 **New**
@@ -24,6 +26,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
 - [On demand and Spot](./run-jobs#on-demand-and-spot) jobs, and machines lent for Spot only. Interruptible jobs are now called Spot
 - A [check from the internet](./providers#offer-ssh) that shows whether a machine can offer SSH
+- [Choose which addresses can connect](./pods#who-can-connect) to a job. Providers can require it
+- Providers see [which machines are in use](./providers#see-what-is-running), by whom, and until when
 - [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs
 - [Signal-only mode](./hosting#signal-only)
 - Agreements that ComputeMesh enforces, and partner approval of price increases

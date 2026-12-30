@@ -20,6 +20,16 @@ ssh -p 22001 pod@203.0.113.10
 
 3. The first time, `ssh` shows a fingerprint. Accept it only if it matches the one on the job's page.
 
+## Who can connect
+
+List the addresses that may connect under **Who can connect** when you deploy, such as `203.0.113.7` or `198.51.100.0/24`. **Only my address** fills in the one you are using now. Some machines require a list.
+
+- The machine closes connections from every other address before they can sign in. This covers SSH and [web apps](./web-apps).
+- You can change the list on the job's page while the job runs. It takes effect within seconds, and ends connections that are no longer allowed.
+- If your own address was turned away, for example after changing networks, the job's page shows it with an **Allow** button.
+- Up to 20 entries, no wider than `/16` for IPv4 and `/32` for IPv6. An empty list allows any address: your key is still needed.
+- An address is not a person. Everyone in one office often shares the same one, so the list adds to the SSH key and does not replace it.
+
 ## Good to know
 
 - **Straight to the machine.** The session does not pass through ComputeMesh, and there is nothing extra to install.

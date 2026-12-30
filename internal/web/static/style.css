@@ -782,3 +782,14 @@ td .sub.price{color:var(--text)}
   .found{grid-template-columns:1fr;gap:2px}
   .found dd{margin-bottom:8px}
 }
+
+/* a machine in use, and who may connect to a job */
+.runNow{display:grid;gap:2px;margin:0;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px}
+.runNow span{color:var(--muted);font-size:13px}
+.cards.three{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+#netFields{gap:14px}
+#dAccess{margin-bottom:20px}
+#accessForm{display:grid;gap:10px;max-width:640px}
+.turned{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;max-width:640px}
+.turned li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.turned li:last-child{border-bottom:0}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,19 @@ func TestReclaim(t *testing.T) {
 	l, err = sched.Claim(ctx, first)
 	must(t, err)
 	must(t, sched.Renew(ctx, l.ID, first))
+	// Meanwhile the owner sees that it is used, by whom and until when. The
+	// operator, who sees every machine, does not learn who.
+	for who, u := range map[string]store.User{"acme": owner, "": {}} {
+		list, err := st.Nodes(ctx, u)
+		must(t, err)
+		i := slices.IndexFunc(list, func(n store.NodeSummary) bool { return n.ID == first })
+		if r := list[i].Run; r == nil || r.Company != who || r.Own || r.Spot || r.CPU != 1 || r.EndsBy.Sub(r.Started) != 100*time.Second {
+			t.Fatalf("the job on it, for %q: %+v", who, r)
+		}
+		if i := slices.IndexFunc(list, func(n store.NodeSummary) bool { return n.ID == second }); list[i].Run != nil || list[i].EarnedDay != 24_000 {
+			t.Fatalf("an idle machine that earned: %+v %d", list[i].Run, list[i].EarnedDay)
+		}
+	}
 	must(t, st.RemoveNode(ctx, owner, first, store.TakeBackNotice))
 	must(t, sched.Expire(ctx))
 	must(t, sched.Renew(ctx, l.ID, first))

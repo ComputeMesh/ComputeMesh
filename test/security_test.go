@@ -358,6 +358,7 @@ func TestAttacks(t *testing.T) {
 				{fmt.Sprintf("/v1/nodes/%d/place", node), map[string]any{"country": "FR", "green": true}},
 				{fmt.Sprintf("/v1/nodes/%d/clusters", node), map[string]any{"on": true}},
 				{fmt.Sprintf("/v1/nodes/%d/pods", node), map[string]any{"on": true, "host": "evil.example.com", "port": 2222}},
+				{fmt.Sprintf("/v1/nodes/%d/pods", node), map[string]any{"require_allow": false}},
 				{fmt.Sprintf("/v1/nodes/%d/reclaim", node), map[string]any{"minutes": 5}},
 				{fmt.Sprintf("/v1/nodes/%d/remove", node), map[string]any{"cancel": true}},
 				{fmt.Sprintf("/v1/nodes/%d/check", node), map[string]any{"port": 22001}},

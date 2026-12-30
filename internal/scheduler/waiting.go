@@ -18,6 +18,7 @@ type candidate struct {
 	first, same, missing                       bool // see reason
 	elsewhere, holding, far                    bool
 	noSSH                                      bool
+	oldAgent, needsList                        bool   // about the addresses that may connect
 	spotOnly, taken, leaving                   bool   // the owner's choice for the machine
 	breach                                     string // of the agreement with the machine's owner
 }
@@ -58,7 +59,9 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE((j.ssh_key <> '' OR j.web_port > 0) AND NOT (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false),
 		COALESCE(n.spot_only AND NOT j.interruptible AND j.account_id IS DISTINCT FROM n.account_id, false),
 		COALESCE(n.reclaim_at IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id, false),
-		COALESCE(n.remove_at IS NOT NULL, false)
+		COALESCE(n.remove_at IS NOT NULL, false),
+		COALESCE(j.allow_ips <> '{}' AND NOT n.firewall, false),
+		COALESCE(n.require_allow AND j.allow_ips = '{}' AND (j.ssh_key <> '' OR j.web_port > 0), false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -67,7 +70,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving, &c.oldAgent, &c.needsList},
 		func() error { found[c.job] = append(found[c.job], c); return nil })
 	if err != nil {
 		return nil, err
@@ -110,6 +113,10 @@ func reason(list []candidate) string {
 			return m + "does not offer the isolation level this job requires." + again
 		case c.noSSH:
 			return m + "does not offer SSH and web apps." + again
+		case c.oldAgent:
+			return m + "cannot limit who connects yet: its agent is too old. The job starts when the agent has updated itself."
+		case c.needsList:
+			return m + "only takes jobs that say which addresses may connect. Add them on this page."
 		case !c.priced:
 			return m + "has no price yet. The job starts when its owner sets one."
 		case !c.fits:
@@ -140,6 +147,8 @@ func reason(list []candidate) string {
 		{func(c candidate) bool { return !c.spotOnly }, "The machines available to you take Spot jobs only. Clone the job and choose Spot."},
 		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
 		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH and web apps."},
+		{func(c candidate) bool { return !c.needsList }, "The machines available to you only take jobs that say which addresses may connect. Add them on this page."},
+		{func(c candidate) bool { return !c.oldAgent }, "No machine available to you can limit who connects yet: their agents are too old."},
 		{func(c candidate) bool { return c.fits }, "No machine you can use is large enough (" + need + ")."},
 		{func(c candidate) bool { return !c.elsewhere }, "No machine you can use is in the country this job requires."},
 		{func(c candidate) bool { return !c.far }, "No machine you can use is within this job's latency limit."},
