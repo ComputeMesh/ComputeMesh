@@ -143,10 +143,10 @@ func pods(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Sche
 		out, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(out)
 	}
-	must(t, st.SetFirewall(ctx, id, false))
+	must(t, st.SetFirewall(ctx, id, false, true))
 	_, err = st.DB.Exec(ctx, `UPDATE nodes SET require_allow=true WHERE id=$1`, id)
 	must(t, err)
-	job, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 14, Arch: "amd64", InputKey: "in-pod", SSHKey: public, Target: id})
+	job, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 60, Arch: "amd64", InputKey: "in-pod", SSHKey: public, Target: id})
 	must(t, err)
 	path := fmt.Sprintf("/v1/jobs/%d", job)
 	waits := func(what string) {
@@ -165,7 +165,7 @@ func pods(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Sche
 		}
 	}
 	waits("too old")
-	must(t, st.SetFirewall(ctx, id, true))
+	must(t, st.SetFirewall(ctx, id, true, true))
 	go func() { done <- a.Once(ctx) }()
 	state := func() (j struct {
 		store.Job
@@ -209,11 +209,25 @@ func pods(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.Sche
 	case <-time.After(5 * time.Second):
 		t.Fatal("an address taken off the list stays connected")
 	}
-	must(t, st.SetFirewall(ctx, id, false))
+	must(t, st.SetFirewall(ctx, id, false, true))
 	if code, _ := call("POST", path+"/allow", json.RawMessage(`{"allow_ips":["203.0.113.8"]}`)); code != http.StatusConflict {
 		t.Fatal("promised a list that the agent cannot enforce: ", code)
 	}
-	must(t, <-done)
+	if code, out := call("POST", path+"/finish", nil); code != 200 {
+		t.Fatal(code, out)
+	}
+	select {
+	case err := <-done: // long before its time limit
+		must(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("told to finish, it goes on")
+	}
+	if j := state(); j.State != "succeeded" {
+		t.Fatal("finished early: ", j.State)
+	}
+	if code, _ := call("POST", path+"/finish", nil); code != http.StatusNotFound {
+		t.Fatal("finished an ended job: ", code)
+	}
 	if code, _ := call("POST", path+"/allow", json.RawMessage(`{"allow_ips":["203.0.113.8"]}`)); code != http.StatusNotFound {
 		t.Fatal("changed an ended job: ", code)
 	}

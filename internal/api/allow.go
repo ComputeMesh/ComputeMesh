@@ -103,3 +103,10 @@ func (s *Server) address(w http.ResponseWriter, r *http.Request, _ store.User) {
 	}
 	reply(w, map[string]string{"ip": ip.Unmap().WithZone("").String()})
 }
+
+// finish ends a running pod early. Its machine saves its volume first.
+func (s *Server) finish(w http.ResponseWriter, r *http.Request) {
+	if err := s.Sched.Finish(r.Context(), pathID(r)); err != nil {
+		fail(w, err)
+	}
+}

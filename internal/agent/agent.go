@@ -155,7 +155,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		Probe []api.Probe `json:"probe"`
 		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -302,7 +302,8 @@ func (a *Agent) Once(ctx context.Context) error {
 		return errors.Join(err, retry(ctx, func() (int, error) { return a.post(ctx, lease+"/release", struct{}{}, nil) }))
 	}
 
-	runCtx, stop := context.WithTimeout(ctx, time.Duration(c.Job.TimeoutS)*time.Second)
+	say := &orders{gate: gate}
+	runCtx, stop := context.WithCancel(ctx) // execute keeps the time limit
 	defer stop()
 	ownerStop, lost, removed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	warned := false
@@ -328,12 +329,19 @@ func (a *Agent) Once(ctx context.Context) error {
 				At *time.Time `json:"reclaim_at"`
 				// Who may connect; nil from an older server.
 				Allow *[]string `json:"allow_ips"`
+				// Seconds until At, so this machine's clock need not be right.
+				EndsIn *float64 `json:"ends_in"`
+				Finish bool     `json:"finish"` // the consumer ends the job, and keeps its files
 			}
 			if err == nil {
 				status, err = a.post(ctx, lease+"/renew", map[string]any{"blocked": gate.Blocked()}, &notice)
 				if errors.Is(err, io.EOF) { // nothing to say
 					err = nil
 				}
+			}
+			if err == nil && status < 300 {
+				say.hear(notice.EndsIn, notice.Finish)
+				warned = warned && notice.At != nil
 			}
 			if err == nil && notice.Allow != nil {
 				if gerr := gate.Set(*notice.Allow); gerr != nil {
@@ -369,7 +377,7 @@ func (a *Agent) Once(ctx context.Context) error {
 	}()
 
 	start := time.Now()
-	logs, runErr := a.execute(runCtx, c, gate)
+	logs, runErr := a.execute(runCtx, c, say)
 	seconds := time.Since(start).Seconds()
 	close(done)
 	<-finished
@@ -403,7 +411,10 @@ func (a *Agent) Once(ctx context.Context) error {
 // execute downloads the input, runs the job, uploads the output and deletes scratch.
 var clusterAddress = regexp.MustCompile(`server: https://(127\.0\.0\.1:\d+)`)
 
-func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall.Gate) (string, error) {
+func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, say *orders) (string, error) {
+	whole := ctx // goes on past the job's time limit, to save its files
+	ctx, expire := context.WithTimeout(ctx, time.Duration(c.Job.TimeoutS)*time.Second)
+	defer expire()
 	scratch := filepath.Join(a.Home, "scratch", fmt.Sprintf("lease-%d", c.ID))
 	in, out := filepath.Join(scratch, "in"), filepath.Join(scratch, "out")
 	defer a.clean(scratch)
@@ -454,7 +465,7 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall
 		spec.ModelDir, spec.ModelFile = dir, file
 	}
 	if c.Job.Pod() {
-		stop, err := a.openPod(ctx, c, spec.Name, gate)
+		stop, err := a.openPod(ctx, c, spec.Name, say.gate)
 		if err != nil {
 			return "", err
 		}
@@ -500,9 +511,20 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall
 		}
 	}
 	running, stopDisk := a.limitDisk(ctx, int64(c.Job.DiskMB)<<20, out, spec.VolumeDir)
+	go say.follow(running, spec.VolumeDir, stopDisk)
 	logs, err := a.Runtime.Run(running, spec)
+	why := context.Cause(running)
 	stopDisk(nil)
-	if why := context.Cause(running); errors.Is(why, errDiskFull) || errors.Is(why, errHostDisk) {
+	saving, saved := context.WithDeadline(whole, later(ctx, saveAtMost))
+	defer saved()
+	if errors.Is(why, errTakenBack) {
+		// The job goes on elsewhere, so its files must be there first.
+		return logs, errors.Join(why, a.saveVolume(saving, c, spec.VolumeDir, archive, most5))
+	}
+	if errors.Is(why, errFinished) {
+		err = nil
+	}
+	if errors.Is(why, errDiskFull) || errors.Is(why, errHostDisk) {
 		if errors.Is(why, errDiskFull) {
 			why = runtime.Failed{Err: why}
 		}
@@ -512,7 +534,9 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall
 	if err != nil && !errors.As(err, &theirs) && !(errors.Is(ctx.Err(), context.DeadlineExceeded) && (c.Job.Endpoint > 0 || c.Job.Pod())) {
 		return logs, err // the machine's trouble: the job never ran, or not to its end
 	}
-	if err = a.finish(ctx, c, spec.VolumeDir, archive, out, most, most5, err); err != nil && !errors.As(err, &theirs) && !errors.Is(err, errNotDelivered) {
+	// An endpoint or a pod is meant to run until its time is up, or until it is told to end.
+	served := (c.Job.Endpoint > 0 || c.Job.Pod()) && (errors.Is(why, errFinished) || errors.Is(ctx.Err(), context.DeadlineExceeded))
+	if err = a.finish(saving, c, spec.VolumeDir, archive, out, most, most5, served, err); err != nil && !errors.As(err, &theirs) && !errors.Is(err, errNotDelivered) {
 		// The program has run, so what goes wrong now does not make it free: the
 		// customer controls their own storage and what the program writes.
 		err = runtime.Failed{Err: err}
@@ -525,22 +549,11 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, gate *firewall
 var errNotDelivered = errors.New("the result could not be sent to the server")
 
 // finish saves a job's volume and result. err is how its program ended.
-func (a *Agent) finish(ctx context.Context, c api.ClaimResponse, volume, archive, out string, most, most5 int64, err error) error {
-	// Saved when the job ends by itself, also after an error. A job cut off
-	// (cancelled, reclaimed or out of time) keeps the last saved copy: another
-	// machine may already be using it.
-	if archive != "" && ctx.Err() == nil {
-		a.open(volume)
-		serr := packVolume(volume, archive, most5)
-		if serr == nil {
-			serr = retry(ctx, func() (int, error) { return a.upload(ctx, c.VolumePut, archive, most5) })
-		}
-		if serr != nil {
-			return fmt.Errorf("the volume was not saved: %w", serr)
-		}
+func (a *Agent) finish(ctx context.Context, c api.ClaimResponse, volume, archive, out string, most, most5 int64, served bool, err error) error {
+	if serr := a.saveVolume(ctx, c, volume, archive, most5); serr != nil {
+		return serr
 	}
-	// An endpoint is meant to run until its time is up.
-	if (c.Job.Endpoint > 0 || c.Job.Pod()) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if served {
 		return nil
 	}
 	if err != nil {

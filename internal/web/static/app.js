@@ -1333,6 +1333,13 @@ function drawHardware() {
   }, "No machines yet. Choose Add hardware.");
 }
 
+// Ends a pod before its time limit. Cancelling would lose what it changed in its volume.
+async function finishJob(job) {
+  if (!await ask({ title: `Finish ${title(job)}?`, ok: "Finish",
+    points: ["It stops within seconds and the machine is free again. You pay for the time it ran.", job.volume ? `The files in /data are saved to the volume ${job.volume} first.` : "It has no volume, so its files are deleted."] })) return;
+  return run(async () => { await api(`/v1/jobs/${job.id}/finish`, { method: "POST", body: "{}" }); await refresh(); });
+}
+
 // Who may connect to a running job, and who tried and was not let in.
 function drawAccess(job) {
   const box = $("dAccess"), f = $("accessForm").elements;
@@ -1396,6 +1403,7 @@ async function drawJob(id) {
   if (job.parts?.every(p => p.state === "succeeded")) actions.push(button("Download all parts", () => downloadBatch(job.batch_id), ""));
   if (active(job)) actions.push(job.cluster ? button("Release cluster", () => release(id), "ghost danger") : button("Cancel job", () => cancelJobs([id]), "ghost danger"));
   if (job.image === NOTEBOOK && job.state === "running") actions.unshift(button("Open notebook", () => openNotebook(id), ""));
+  if ((job.ssh_key || job.web_port) && job.state === "running") actions.push(button("Finish", () => finishJob(job)));
   if (job.web_port && job.web_ready && job.state === "running") actions.unshift(button("Open app", () => openWeb(id), ""));
   $("dActions").replaceChildren(...actions);
   if (job.cluster && detailTab === "yaml") detailTab = "summary";
@@ -1417,6 +1425,7 @@ async function drawJob(id) {
   if (job.web_port) facts.push(["Web app", !active(job) ? "The app has ended." : job.state === "running" && job.web_ready ? `Port ${job.web_port}. Choose Open app.`
     : job.state === "running" ? "Getting its secure address. The first app on a machine can take a few minutes." : "It can be opened when the job is running."]);
   if (job.model_object) facts.push(["Model file", `${job.model_object}. ${job.keep_model ? "Stays on the machine for the next run." : "Deleted from the machine when the job ends."}`]);
+  if (job.volume) facts.push(["Volume", `${job.volume}, at /data. Saved to your storage when the job ends or loses its machine.`]);
   if (job.network) facts.push(["Network access", "Yes, on your own machines"]);
   if (job.always) facts.push(["Always on", job.restarts ? `Yes, restarted ${job.restarts} times. Cancel the job to stop it.` : "Yes. Cancel the job to stop it."]);
   if (job.env?.length) facts.push(["Environment", job.env.join(", ")]);
@@ -1449,7 +1458,7 @@ let settingsShown = false, settingsTab = "profile";
 const ACTIONS = [
   [/^POST \/v1\/admin\/signups\//, "Decided a company request"], [/^POST \/v1\/admin\/companies\/(.+)/, "Changed company "],
   [/^POST \/v1\/team$/, "Added a person"], [/^POST \/v1\/team\//, "Changed a person’s access"],
-  [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
+  [/^POST \/v1\/jobs\/(\d+)\/finish/, "Finished job #"], [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
   [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed or kept machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],

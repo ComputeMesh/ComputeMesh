@@ -20,6 +20,10 @@ ssh -p 22001 pod@203.0.113.10
 
 3. The first time, `ssh` shows a fingerprint. Accept it only if it matches the one on the job's page.
 
+## Finish early
+
+Choose **Finish** on the job's page when you are done. The files in `/data` are saved to your [volume](./storage#volumes-keep-files-between-runs), the machine is free again, and you pay for the time used. Later, start a new pod with the same volume name to go on. **Cancel job** stops it without saving.
+
 ## Who can connect
 
 List the addresses that may connect under **Who can connect** when you deploy, such as `203.0.113.7` or `198.51.100.0/24`. **Only my address** fills in the one you are using now. Some machines require a list.

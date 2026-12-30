@@ -21,10 +21,12 @@ If you prefer not to give ComputeMesh a key, paste **signed links** that you mak
 
 ## Volumes: keep files between runs
 
-Give a job a **Volume** name. Its files are at `/data`, saved to your connected storage when the job ends, and restored for the next job with the same name, on any machine.
+Give a job a **Volume** name. Its files are at `/data`, saved to your connected storage when the job ends or loses its machine, and restored for the next job with the same name, on any machine.
 
-- Saved when the job ends by itself, also with an error. A cancelled, cut-off or out-of-time job keeps the last saved copy.
-- A job whose machine is taken back keeps its changes only if it stops during the countdown.
+- Saved when the job ends by itself, also with an error, when it reaches its time limit, and when you choose **Finish** on a pod.
+- Saved when a provider takes back or removes the machine. The job is stopped 20 to 75 seconds before the countdown ends, depending on how much there is to save. It then starts again on another machine with these files.
+- If the upload is not done when the countdown ends, the last saved copy stays. This can happen with several GB on a slow connection.
+- **Not** saved when you cancel the job, when the provider stops the agent on the machine, or when the machine fails. The last saved copy stays.
 - Container and gVisor machines only, not virtual machines.
 - One job uses a volume at a time. It can hold up to the job's disk limit, 5 GB at most.
 - Links between files are not kept.

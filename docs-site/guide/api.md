@@ -67,6 +67,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/jobs` | Runs a job | Jobs |
 | `POST /v1/jobs/{id}/cancel` | Cancels it | Jobs |
 | `POST /v1/jobs/{id}/allow` | Replaces `allow_ips`, also while it runs. An empty list is any address | Jobs |
+| `POST /v1/jobs/{id}/finish` | Ends a running pod early and saves its volume | Jobs |
 | `GET /v1/address` | The address this server sees you at | Viewer |
 | `GET /v1/nodes` | Your machines, with the job on each as `run` | Viewer |
 | `GET /v1/market` | Companies, offers and requests | Viewer |

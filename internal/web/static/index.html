@@ -642,7 +642,7 @@
           <p class="muted">The machine turns every other address away. You can change this while the job runs. Leave it empty to allow any address: your SSH key or sign-in is still needed.</p>
         </div>
         <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
-        <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends. Container machines only.</p>
+        <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends, and before a provider takes the machine back. Container machines only.</p>
         <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>

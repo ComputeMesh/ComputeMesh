@@ -174,7 +174,7 @@ func fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrStorageInUse):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent):
+	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrFunds):
 		http.Error(w, err.Error(), http.StatusPaymentRequired)
@@ -363,6 +363,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/logs", s.owned(s.logs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", s.owned(s.cancel))
 	m.HandleFunc("POST /v1/jobs/{id}/allow", s.owned(s.allow))
+	m.HandleFunc("POST /v1/jobs/{id}/finish", s.owned(s.finish))
 	m.HandleFunc("GET /v1/address", s.consumer(s.address))
 	m.HandleFunc("GET /v1/jobs", s.consumer(s.listJobs))
 	m.HandleFunc("GET /v1/nodes", s.user(s.listNodes))
@@ -483,6 +484,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		SSH      bool    `json:"ssh"`      // its agent can listen for a pod
 		Web      bool    `json:"web"`      // and for a web app
 		Firewall bool    `json:"firewall"` // and keep out addresses a job does not allow
+		Finishes bool    `json:"finishes"` // and end a pod early, saving its files
 		GPU      *struct {
 			Model string `json:"model"`
 			MemMB int    `json:"mem_mb"`
@@ -528,7 +530,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	if err := s.Sched.SetFirewall(r.Context(), node, req.Firewall); err != nil {
+	if err := s.Sched.SetFirewall(r.Context(), node, req.Firewall, req.Finishes); err != nil {
 		fail(w, err)
 		return
 	}
@@ -639,7 +641,7 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	job, allowed, err := s.Sched.Allowed(r.Context(), pathID(r))
+	job, allowed, finish, err := s.Sched.Told(r.Context(), pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -653,7 +655,11 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	reply(w, map[string]any{"reclaim_at": at, "allow_ips": allowed})
+	res := map[string]any{"reclaim_at": at, "allow_ips": allowed, "finish": finish}
+	if at != nil {
+		res["ends_in"] = time.Until(*at).Seconds()
+	}
+	reply(w, res)
 }
 
 func (s *Server) release(w http.ResponseWriter, r *http.Request, node int64) {

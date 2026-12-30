@@ -69,9 +69,9 @@ func TestWhoIsToBlame(t *testing.T) {
 	}{"server refuses": {"x", false}, "too large": {strings.Repeat("x", 101<<20), true}} {
 		a := &Agent{Home: t.TempDir(), Server: srv.URL, Runtime: container{result: x.result}}
 		c := api.ClaimResponse{InputURL: "/in", OutputURL: "/out"}
-		c.Job.DiskMB = 500
+		c.Job.DiskMB, c.Job.TimeoutS = 500, 60
 		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		_, err := a.execute(ctx, c, nil)
+		_, err := a.execute(ctx, c, &orders{})
 		stop()
 		var theirs runtime.Failed
 		if err == nil || errors.As(err, &theirs) != x.ran {

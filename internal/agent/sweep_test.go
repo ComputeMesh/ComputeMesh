@@ -84,9 +84,9 @@ func TestModelKept(t *testing.T) {
 	}{{false, 1}, {true, 2}, {true, 2}, {false, 2}, {false, 3}} { // the fourth uses up the kept copy
 		c := api.ClaimResponse{InputURL: "/in", ModelURL: "/model"}
 		c.ID = int64(i + 1)
-		c.Job.ModelObject, c.Job.ModelID, c.Job.KeepModel, c.Job.DiskMB = "x/m.gguf", strings.Repeat("a", 64), x.keep, 10
+		c.Job.ModelObject, c.Job.ModelID, c.Job.KeepModel, c.Job.DiskMB, c.Job.TimeoutS = "x/m.gguf", strings.Repeat("a", 64), x.keep, 10, 60
 		seen = ""
-		if _, err := a.execute(context.Background(), c, nil); err != nil {
+		if _, err := a.execute(context.Background(), c, &orders{}); err != nil {
 			t.Fatal(i, err)
 		}
 		_, err := os.Stat(kept)

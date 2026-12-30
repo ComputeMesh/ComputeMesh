@@ -41,7 +41,7 @@ On another company's machine, a job runs in one of two ways. You choose when you
 - After a countdown, the job goes to another approved machine that fits, within your price limit, even if you had chosen one machine. If there is none, it waits.
 - After a failure, ComputeMesh notices within about a minute. The job is tried again, up to three times in all. An On demand job for which you chose one machine waits for that machine: clone it to choose another.
 
-A job always starts again from the beginning. If it must not lose its work, save its progress in your own storage as it goes. On demand is not a promise that a machine stays available: it belongs to another company, and it can fail.
+The program always starts again from its first command. To go on from where it was, give the job a [volume](./storage#volumes-keep-files-between-runs), write its progress to `/data`, and look there first when it starts. A machine that fails gives no warning, so a job that must not lose anything also saves to your own storage as it goes. On demand is not a promise that a machine stays available: it belongs to another company, and it can fail.
 
 ## Split a big job
 

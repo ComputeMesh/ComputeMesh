@@ -546,3 +546,7 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS require_allow boolean NOT NULL DEFAUL
 -- A job's model file stays on the machine for the next run. Otherwise it is deleted with the job.
 ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS keep_model boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS leases_by_node ON leases (node_id);
+
+-- The consumer ends a running pod and keeps its files. The machine hears it with its next renewal.
+ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS finish boolean NOT NULL DEFAULT false;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS finishes boolean NOT NULL DEFAULT false; -- its agent can do that

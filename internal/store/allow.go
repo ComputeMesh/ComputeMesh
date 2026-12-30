@@ -13,9 +13,10 @@ var ErrOldAgent = errors.New("the machine's agent is too old to limit who connec
 // ErrNeedsAllow stops opening a job to everyone where the owner does not want that.
 var ErrNeedsAllow = errors.New("this machine's owner requires at least one allowed address")
 
-// SetFirewall records whether a machine's agent enforces a job's allowed addresses.
-func (s *Store) SetFirewall(ctx context.Context, node int64, can bool) error {
-	_, err := s.DB.Exec(ctx, `UPDATE nodes SET firewall=$2 WHERE id=$1 AND firewall<>$2`, node, can)
+// SetFirewall records whether a machine's agent enforces a job's
+// allowed addresses, and whether it can finish a pod early.
+func (s *Store) SetFirewall(ctx context.Context, node int64, can, finishes bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET firewall=$2, finishes=$3 WHERE id=$1 AND (firewall<>$2 OR finishes<>$3)`, node, can, finishes)
 	return err
 }
 
@@ -51,8 +52,27 @@ func (s *Store) SetAllow(ctx context.Context, job int64, ips []string) error {
 	})
 }
 
-// Allowed returns the job of a live lease and who may connect to it.
-func (s *Store) Allowed(ctx context.Context, lease int64) (job int64, ips []string, err error) {
-	err = s.DB.QueryRow(ctx, `SELECT j.id, j.allow_ips FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.id=$1`, lease).Scan(&job, &ips)
-	return job, ips, err
+// ErrCannotFinish says a pod can only be cancelled.
+var ErrCannotFinish = errors.New("the machine's agent is too old to finish a job early. Cancel it, or wait for its time limit")
+
+// Finish ends a running pod as if its time was up, so that its files are saved.
+func (s *Store) Finish(ctx context.Context, job int64) error {
+	var can bool
+	err := s.DB.QueryRow(ctx, `UPDATE jobs j SET finish=n.finishes FROM leases l JOIN nodes n ON n.id=l.node_id
+		WHERE j.id=$1 AND l.job_id=j.id AND l.active AND j.state IN ('assigned','running') AND (j.ssh_key <> '' OR j.web_port > 0)
+		RETURNING n.finishes`, job).Scan(&can)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err == nil && !can {
+		return ErrCannotFinish
+	}
+	return err
+}
+
+// Told is what the machine of a live lease hears when it renews: who may connect
+// to the job, and whether it is to finish.
+func (s *Store) Told(ctx context.Context, lease int64) (job int64, ips []string, finish bool, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT j.id, j.allow_ips, j.finish FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.id=$1`, lease).Scan(&job, &ips, &finish)
+	return job, ips, finish, err
 }
