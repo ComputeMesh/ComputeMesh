@@ -61,6 +61,15 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 Partners can ask to [book a machine](./bookings) for days or months, at a price you agree on. You answer each request, or set a price at which it is booked at once. In **Manage**, **Bookings**, you can switch this off for a machine.
 
+## Your company profile
+
+In **Marketplace**, **Your offer**, state your company's name, country, city, website, contact address and description. A company that only runs jobs finds this under **Company profile**.
+
+- **A change is published once both sides accept it.** What you change waits for the operator. What the operator corrects, such as a misspelt name, waits for you.
+- Until then others see the old details. You see old and new side by side, and can take your own change back.
+- The company name is what others see. The short name, which identifies the company, stays the same. A name that another company has, or that looks the same, is refused.
+- Machines, prices, partnerships and your place in the marketplace are not affected while a change waits.
+
 ## Show your logo
 
 In **Marketplace**, **Your offer**, a company admin can upload a logo as PNG or JPEG. Once the operator has approved it, partners and companies that look for capacity see it on your card and on each of your machines. Use only a logo that belongs to your company.

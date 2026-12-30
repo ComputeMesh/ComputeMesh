@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -376,6 +377,95 @@ func TestTrust(t *testing.T) {
 		if list, err := st.Watches(ctx, rival); err != nil || len(list) != 0 {
 			t.Fatal("kept for ever: ", list, err)
 		}
+	})
+
+	t.Run("a company profile", func(t *testing.T) {
+		exec(`DELETE FROM notices`)
+		seen := func() (store.Company, store.CompanyProfile) { // by a partner, and by the operator
+			t.Helper()
+			m, err := st.Market(ctx, acme)
+			must(t, err)
+			all, err := st.Market(ctx, store.User{})
+			must(t, err)
+			for _, c := range all.Profiles {
+				if c.ID == *peter.ID {
+					return m.Companies[0], c
+				}
+			}
+			t.Fatal("the operator does not see the company")
+			return store.Company{}, store.CompanyProfile{}
+		}
+		okay := func(code int, out string) {
+			t.Helper()
+			if code != 200 {
+				t.Fatal(code, out)
+			}
+		}
+		must(t, st.CreateAccessKey(ctx, peter, "x", "admin", api.Hash("cm_peter"), 0))
+		admin, change := fmt.Sprintf("/v1/admin/profiles/%d", *peter.ID), map[string]any{"name": "Peter Compute", "country": "de", "about": "New text"}
+		// A description that only the listing holds is part of the profile too.
+		if _, op := seen(); op.Profile.About == "" {
+			t.Fatal("the operator does not see the description")
+		}
+		okay(call("cm_peter", "POST", "/v1/market/profile", change))
+		card, op := seen()
+		if card.Profile.Name != "" || op.Change == nil || op.Change.Operator || op.Change.Profile.Country != "DE" {
+			t.Fatalf("a change must wait for the operator: %+v %+v", card.Profile, op)
+		}
+		// Neither side answers its own change, nor for another company.
+		answer := map[string]any{"hash": op.Change.Hash, "accept": true}
+		if code, _ := call("cm_peter", "POST", "/v1/market/profile/answer", answer); code != 409 {
+			t.Fatal("accepted its own change: ", code)
+		}
+		if code, _ := call("cm_peter", "POST", admin+"/answer", answer); code != 403 {
+			t.Fatal("answered as the operator: ", code)
+		}
+		if code, _ := call("cm_peter", "POST", admin, change); code != 403 {
+			t.Fatal("suggested as the operator: ", code)
+		}
+		if code, _ := call("operator", "POST", admin+"/answer", map[string]any{"hash": "old", "accept": true}); code != 409 {
+			t.Fatal("accepted what was not read: ", code)
+		}
+		okay(call("operator", "POST", admin+"/answer", answer))
+		card, op = seen()
+		if card.Profile.Name != "Peter Compute" || card.About != "New text" || op.Change != nil || store.CompanyLabel("peter") != "Peter Compute" || len(notices(peter, "profile")) != 1 {
+			t.Fatalf("not published: %+v %+v", card, op)
+		}
+		if listed := card.Status; listed == "" {
+			t.Fatal("left the marketplace")
+		}
+
+		// The other way round.
+		okay(call("operator", "POST", admin, map[string]any{"name": "Peter Compute GmbH", "country": "DE", "about": "New text", "note": "The register says so"}))
+		card, op = seen()
+		if card.Profile.Name != "Peter Compute" || op.Change == nil || !op.Change.Operator || len(notices(peter, "profile")) != 2 {
+			t.Fatalf("published without the company: %+v %+v", card.Profile, op)
+		}
+		okay(call("cm_peter", "POST", "/v1/market/profile", change)) // saving the form as it is
+		if _, op = seen(); op.Change == nil {
+			t.Fatal("saving without changes dropped the operator's")
+		}
+		if code, _ := call("operator", "POST", admin+"/answer", map[string]any{"hash": op.Change.Hash, "accept": true}); code != 409 {
+			t.Fatal("the operator accepted its own change: ", code)
+		}
+		okay(call("cm_peter", "POST", "/v1/market/profile/answer", map[string]any{"hash": op.Change.Hash, "accept": false}))
+		if card, op = seen(); card.Profile.Name != "Peter Compute" || op.Change != nil {
+			t.Fatalf("declined, but: %+v %+v", card.Profile, op)
+		}
+
+		// Nobody can look like another company.
+		for _, name := range []string{"Acme", "RIVAL", "ri-val"} {
+			if code, _ := call("cm_peter", "POST", "/v1/market/profile", map[string]any{"name": name}); code != 409 {
+				t.Fatal("took the name ", name, ": ", code)
+			}
+		}
+		want(st.NameFree(ctx, "Peter compute"), store.ErrNameTaken, "a new company with a chosen name")
+		for _, bad := range []map[string]any{{"country": "Germany"}, {"name": "123"}, {"name": strings.Repeat("x", 61)}, {"location": "a\nb"}} {
+			if code, _ := call("cm_peter", "POST", "/v1/market/profile", bad); code != 400 {
+				t.Fatal(bad, code)
+			}
+		}
+		exec(`UPDATE accounts SET profile='{}' WHERE id=$1`, peter.ID)
 	})
 
 	t.Run("a data centre certificate", func(t *testing.T) {

@@ -96,7 +96,8 @@ func (s *Store) SetLowCredit(ctx context.Context, account, amount int64) error {
 }
 
 // Tick does what is due besides jobs and bookings: it counts this server's
-// minutes and writes notices about low credit and machines that are free.
+// minutes, reads the companies' names and writes notices about low credit and
+// machines that are free.
 func (s *Store) Tick(ctx context.Context) error {
-	return errors.Join(s.beat(ctx), s.lowCredit(ctx), s.watched(ctx))
+	return errors.Join(s.beat(ctx), s.loadNames(ctx), s.lowCredit(ctx), s.watched(ctx))
 }

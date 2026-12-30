@@ -1242,8 +1242,8 @@ func TestTerms(t *testing.T) {
 	must(t, err)
 
 	// Each side sees what the other states about itself.
-	must(t, st.SetProfile(ctx, a, store.Profile{LegalName: "A GmbH"}))
-	must(t, st.SetProfile(ctx, b, store.Profile{Website: "https://b.example"}))
+	_, err = st.DB.Exec(ctx, `UPDATE accounts SET profile=CASE id WHEN $1 THEN '{"legal_name":"A GmbH"}' ELSE '{"website":"https://b.example"}'::jsonb END WHERE id IN ($1,$2)`, a, b)
+	must(t, err)
 	m, err = st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
 	must(t, err)
 	if m.Profile.LegalName != "A GmbH" || m.Companies[0].Profile.Website != "https://b.example" {

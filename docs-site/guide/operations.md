@@ -16,6 +16,12 @@ Everybody can open `/status`, without signing in. It shows whether the server wo
 - Report a problem under **Administration**, **Status page**, and mark it as solved there. Do not name customers.
 - The page says nothing about customers, machines or jobs.
 
+## Company profiles
+
+Under **Marketplace**, **Company profiles**, you answer the changes companies ask for, and correct a profile with **Edit**. Your correction, with a reason if you give one, is published only after the company accepts it. A company gets a message when you suggest, accept or decline something.
+
+Before you accept a new name, check that the company may use it. ComputeMesh refuses only names that another company here already has.
+
 ## Data centre certificates
 
 A provider's certificate waits under **Marketplace** until you have looked it up. Check the number with the company that issued it, and that it covers the data centre named. Do not rely on a picture or on the provider's own link alone. You can take the badge away at any time, and it disappears by itself after the certificate's last day.

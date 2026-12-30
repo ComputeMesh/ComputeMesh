@@ -14,6 +14,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Access keys for AI assistants
 - [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
 - The [machine check](./providers#the-machine-check), on a computer with Docker. Its test on a graphics card has not run on a real card yet
+- [Company profile changes](./providers#your-company-profile) that both sides accept
 - [Planned maintenance](./providers#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
 - S3 storage, tested with two S3 servers. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
 - [SQL on files](./data-tools#run-sql-on-files)

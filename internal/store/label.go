@@ -16,9 +16,17 @@ var (
 )
 
 // CompanyLabel writes a company's short name the way people read it:
-// "example-labs-gmbh" becomes "Example Labs GmbH". Two different short names
-// never look the same, so one company cannot pass for another.
+// "example-labs-gmbh" becomes "Example Labs GmbH", unless the company and the
+// operator agreed on another name. No two companies look the same (nameFree), so
+// one cannot pass for another.
 func CompanyLabel(name string) string {
+	if names := shown.Load(); names != nil && (*names)[name] != "" {
+		return (*names)[name]
+	}
+	return plainLabel(name)
+}
+
+func plainLabel(name string) string {
 	if !shortName.MatchString(name) || strings.Contains(name, "--") || strings.HasSuffix(name, "-") {
 		return name
 	}

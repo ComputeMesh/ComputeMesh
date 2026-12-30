@@ -14,7 +14,7 @@ const selected = new Set();
 let statusTab = "all", detailTab = "summary";
 // The Jobs page holds one page from the server; the rest are paged here.
 let pageJobs = [], jobCounts = {}, matchCounts = {};
-const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, offered: 1, files: 1, accounts: 1 };
+const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, offered: 1, files: 1, accounts: 1, profiles: 1 };
 
 async function api(path, options = {}) {
   await renew().catch(e => { signOut(e.message); throw e; });
@@ -140,7 +140,7 @@ function rows(body, list, cells, empty) {
   if (!list.length) {
     const tr = document.createElement("tr"), td = el("td", "", "muted");
     td.append(empty);
-    td.colSpan = body.parentElement.tHead.rows[0].cells.length;
+    td.colSpan = body.parentElement.tHead?.rows[0].cells.length ?? 1;
     tr.append(td);
     body.append(tr);
   }
@@ -171,9 +171,11 @@ const title = j => j.name || (j.command ?? []).at(-1) || "(image default)";
 const legalForms = { gmbh: "GmbH", mbh: "mbH", ag: "AG", se: "SE", kg: "KG", kgaa: "KGaA", ug: "UG", ohg: "OHG", gbr: "GbR",
   ltd: "Ltd", llc: "LLC", plc: "PLC", bv: "BV", nv: "NV", sa: "SA", sas: "SAS", srl: "SRL", spa: "SpA", ab: "AB", oy: "Oy" };
 const shortWords = { ai: "AI", it: "IT", gpu: "GPU", hpc: "HPC", eu: "EU", and: "and", of: "of" };
-const org = (name = "") => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length < 2 ? name : name.split("-").map((w, i, all) =>
+// Another name is shown once the company and the operator agreed on it.
+const chosenNames = new Map();
+const org = (name = "") => chosenNames.get(name) || (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length < 2 ? name : name.split("-").map((w, i, all) =>
   i > 0 && i >= all.length - 2 && Object.hasOwn(legalForms, w) ? legalForms[w]
-    : Object.hasOwn(shortWords, w) && (i > 0 || shortWords[w] !== w) ? shortWords[w] : w[0].toUpperCase() + w.slice(1)).join(" ");
+    : Object.hasOwn(shortWords, w) && (i > 0 || shortWords[w] !== w) ? shortWords[w] : w[0].toUpperCase() + w.slice(1)).join(" "));
 // A company's logo, or its initials where there is none. Pictures are fetched
 // with the session and drawn, so nobody outside sees them.
 const pictures = new Map(); // hash: a picture, or a promise of one
@@ -842,6 +844,9 @@ function toDo() {
   if (toAnswer()) { const b = bookings.find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of machine #${b.node_id}` : `${toAnswer()} booking offers to answer`, "Accept, decline or suggest another price.", "Answer", "#/market/bookings"]); }
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
   if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
+  if (me.company_admin && market.profile_new?.operator) list.push(["The operator suggests a change to your company profile", "Others see it only after you accept.", "Review", "#/market/offer"]);
+  const changed = (market.profiles ?? []).filter(c => c.change && !c.change.operator);
+  if (me.admin && changed.length) list.push([`${plural(changed.length, "profile change")} to answer`, "Others see it only after you accept.", "Review", "#/market"]);
   if (me.admin && market.certificates?.length) list.push([`${plural(market.certificates.length, "data centre certificate")} to check`, "The badge appears after you confirm it with the issuer.", "Review", "#/market"]);
   if (reviews.length) list.push([`${plural(reviews.length, "company profile")} to approve`, "It appears in the marketplace after you approve it.", "Review", "#/market"]);
   const away = me.provider ? nodes.filter(n => ownMachine(n) && !n.online) : [];
@@ -1321,7 +1326,7 @@ async function askReclaim(n) {
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_KINDS = { check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
 const NOTICE_PAGES = { booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
 let noticeTab = "all";
 function drawNotices() {
@@ -2035,10 +2040,11 @@ const endUse = async company => await ask({ title: `Stop sharing with ${org(comp
   ok: "End partnership", danger: true }) && send("incoming", { company });
 const actions = (...buttons) => { const td = el("td", "", "right"); td.append(...buttons); return td; };
 // What a company states about itself, or nothing.
+const townText = p => [p.location, countryName(p.country)].filter(Boolean).join(", ");
 function profileFacts(p = {}) {
   const box = el("div", "", "profileFacts");
   const link = (text, href) => { const a = el("a", text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
-  const who = [p.legal_name, p.location].filter(Boolean).join(" · ");
+  const who = [p.legal_name, townText(p)].filter(Boolean).join(" · ");
   if (who) box.append(el("span", who));
   if (p.website?.startsWith("https://")) box.append(link(p.website.slice(8).replace(/\/$/, ""), p.website));
   if (p.contact) box.append(link(p.contact, "mailto:" + p.contact));
@@ -2086,7 +2092,7 @@ const unfolded = new Set();
 function companyCard(c, preview = false) {
   const card = el("article", "", "card company"), head = el("header", ""), name = el("div", "", "grow");
   const places = (c.countries ?? []).map(countryName).join(", ");
-  name.append(el("strong", org(c.name)), el("small", places || c.profile.location || "Location not stated", "muted"));
+  name.append(el("strong", org(c.name)), el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
 
@@ -2120,7 +2126,7 @@ function companyCard(c, preview = false) {
     if (me.company_admin) foot.append(...dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]]).childNodes);
   } else if (!me.company_admin) foot.append(el("span", c.status ? "Waiting for their answer" : "Your company admin can request access", "muted"));
   else foot.append(c.status ? button("Withdraw request", () => endAccess(c)) : button("Request access", () => requestAccess(c), ""));
-  card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), has, facts, profileFacts({ ...c.profile, location: places ? c.profile.location : "" }), ...c.certificate ? [certificateText(c.certificate)] : [], ...lines.length ? [deal] : [], foot);
+  card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), has, facts, profileFacts({ ...c.profile, location: places ? c.profile.location : "", country: places ? c.profile.country : "" }), ...c.certificate ? [certificateText(c.certificate)] : [], ...lines.length ? [deal] : [], foot);
   return card;
 }
 
@@ -2161,6 +2167,8 @@ function drawMarket() {
   if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(org(c.name), "Company"), described(c),
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
+  $("profileCard").hidden = !me.admin;
+  if (me.admin) drawProfiles();
   $("logoCard").hidden = !me.admin || !(m.logos ?? []).length;
   if (me.admin) rows($("mLogos"), m.logos ?? [], c => {
     const picture = cell(avatar(c.name, "avatar large", c.logo)), answer = yes => run(async () => { await api("/v1/market/logo/approve", { method: "POST", body: JSON.stringify({ id: c.id, logo: c.logo, approved: yes }) }); await refresh(); });
@@ -2252,11 +2260,82 @@ const sendCertificate = async (body, said) => {
 $("certForm").onsubmit = e => { e.preventDefault(); return sendCertificate(Object.fromEntries(["kind", "issuer", "number", "site", "until", "link"].map(k => [k, e.target.elements[k].value])), "Sent. You are told when the operator has checked it."); };
 $("certRemove").onclick = () => sendCertificate({ remove: true }, "Removed.");
 
+// ---- company profiles ----
+const PROFILE = { name: "Company name", legal_name: "Legal name", country: "Country", location: "City", website: "Website", contact: "Contact email", about: "Description" };
+const readProfile = f => Object.fromEntries(Object.keys(PROFILE).map(k => [k, f.elements[k].value.trim()]));
+function fillProfile(f, p = {}) {
+  if (!f.elements.country.options.length) countryOptions(f.elements.country, COUNTRIES, "Not stated");
+  if (p.country && ![...f.elements.country.options].some(o => o.value === p.country)) f.elements.country.add(new Option(countryName(p.country), p.country));
+  for (const k of Object.keys(PROFILE)) f.elements[k].value = p[k] ?? "";
+}
+// What a change would do, one line for each field.
+function profileDiff(old = {}, now = {}) {
+  const list = el("dl", "", "diff"), text = (p, k) => (k === "country" ? countryName(p[k]) : p[k]) || "";
+  for (const [k, label] of Object.entries(PROFILE)) {
+    if ((old[k] || "") === (now[k] || "")) continue;
+    const dd = el("dd");
+    dd.append(el("del", text(old, k) || "empty"), " → ", el("ins", text(now, k) || "empty"));
+    list.append(el("dt", label), dd);
+  }
+  return list;
+}
+const answerProfile = (path, body) => run(async () => { await api(path, { method: "POST", body: JSON.stringify(body) }); delete $("offerForm").dataset.edited; $("offerSaved").textContent = ""; await refresh(); });
+let stateFor;
+function drawProfileState() {
+  const c = market.profile_new, box = $("profileState");
+  box.hidden = !c;
+  if (stateFor === (c?.hash ?? "")) return; // keeps the focus on a button
+  stateFor = c?.hash ?? "";
+  if (!c) return;
+  const mine = JSON.stringify(market.profile), answer = accept => answerProfile("/v1/market/profile/answer", { hash: c.hash, accept });
+  box.replaceChildren(el("strong", c.operator ? "The operator suggests this change" : "Waiting for the operator"),
+    el("p", c.operator ? "Others see it only after you accept." : "Others see the old details until the operator accepts.", "muted"), profileDiff(market.profile, c.profile),
+    ...c.note ? [el("p", `The operator says: ${c.note}`)] : [],
+    c.operator ? actionsRow(button("Decline", () => answer(false), "ghost danger"), button("Accept", () => answer(true), "")) : actionsRow(button("Take back", () => answerProfile("/v1/market/profile", JSON.parse(mine)))));
+}
+function actionsRow(...buttons) {
+  const row = el("div", "", "toolbar-actions");
+  for (const b of buttons) b.type = "button";
+  row.append(...buttons);
+  return row;
+}
+let editing; // the company whose profile the operator edits
+function editProfile(c) {
+  editing = c;
+  $("profileTitle").textContent = `Edit the profile of ${org(c.name)}`;
+  $("profileError").textContent = "";
+  $("profileForm").reset();
+  fillProfile($("profileForm"), c.change?.profile ?? c.profile);
+  $("profileDialog").showModal();
+}
+$("profileForm").onsubmit = async e => {
+  e.preventDefault();
+  $("profileError").textContent = "";
+  try {
+    await api("/v1/admin/profiles/" + editing.id, { method: "POST", body: JSON.stringify({ ...readProfile(e.target), note: e.target.elements.note.value }) });
+    $("profileDialog").close();
+    await refresh();
+  } catch (err) { $("profileError").textContent = err.message; }
+};
+$("profileSearch").oninput = () => { at.profiles = 1; drawProfiles(); };
+function drawProfiles() {
+  const list = (market.profiles ?? []).filter(c => matches("profileSearch", c.name, org(c.name), c.profile.legal_name));
+  rows($("mProfiles"), paged("profilePager", "profiles", list, 10, drawProfiles), c => {
+    const what = el("td"), path = `/v1/admin/profiles/${c.id}`, answer = accept => answerProfile(path + "/answer", { hash: c.change.hash, accept });
+    if (c.change) what.append(el("strong", c.change.operator ? "Waiting for the company" : "The company asks for this change"), profileDiff(c.profile, c.change.profile));
+    else what.append(c.profile.about || "", profileFacts(c.profile));
+    const edit = button("Edit", () => editProfile(c));
+    return [identityCell(org(c.name), c.name), what, !c.change ? actions(edit) : c.change.operator ? actions(button("Take back", () => answerProfile(path, c.profile)), edit)
+      : actions(edit, button("Decline", () => answer(false), "ghost danger"), button("Accept", () => answer(true), ""))];
+  }, "No companies yet.");
+}
+
 // ---- your offer ----
 const canOffer = n => (n.isolated || n.sandboxed) && !n.private && !n.blocked;
 function drawOffer() {
   const f = $("offerForm"), m = market;
   drawCertificate();
+  drawProfileState();
   f.hidden = !me.company_admin;
   $("logoNow").replaceChildren(avatar(me.account, "avatar large", m.logo_new || m.logo));
   $("logoRemove").hidden = !(m.logo || m.logo_new);
@@ -2264,14 +2343,13 @@ function drawOffer() {
   $("logoState").textContent = m.logo_new ? "Waiting for the operator. Until then others see your " + (m.logo ? "old logo." : "initials.") : m.logo ? "Shown on your company card and on each of your machines." : "PNG or JPEG, up to 1 MB. Square works best. Use only a logo that belongs to your company.";
   $("sellBox").hidden = $("offeredCard").hidden = $("offerSteps").hidden = !me.provider;
   if (!f.dataset.edited) {
-    for (const k of ["legal_name", "website", "location", "contact"]) f.elements[k].value = m.profile?.[k] ?? "";
-    f.elements.about.value = m.mine.about || m.profile?.about || "";
+    fillProfile(f, m.profile_new && !m.profile_new.operator ? m.profile_new.profile : { ...m.profile, about: m.profile?.about || m.mine.about });
     f.elements.listed.checked = !!m.mine.listed;
     fillTerms(f, m.mine.terms ?? {});
   }
   const mine = nodes.filter(canOffer), priced = mine.filter(n => n.price || !me.pricing);
   const steps = [
-    ["Describe your company", !!(m.mine.about || m.profile?.about), "Fill in the description and save."],
+    ["Describe your company", !!(m.mine.about || m.profile?.about || m.profile_new?.profile.about), "Fill in the description and save."],
     ["Add a machine to share", !!mine.length, nodes.length ? "Choose Share next to a machine below." : "Open Hardware and add one.", nodes.length ? "" : "#/hardware"],
     ...me.pricing ? [["Set its price", !!priced.length, "Choose Manage next to the machine below."]] : [],
     ["Show your company", !!m.mine.listed, "Tick the box in the form and save."],
@@ -2300,7 +2378,7 @@ function drawPreview() {
   $("offerPreview").replaceChildren(companyCard({ id: "preview", name: me.account, about: f.about.value.trim(), status: "", terms: t, online: on.length, jobs: 0,
     standard: on.filter(n => !n.isolated).length, cpu: sum(on, "cpu"), mem_mb: sum(on, "mem_mb"), cards: Object.values(cards), countries: [...new Set(on.map(n => n.country).filter(Boolean))],
     price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0),
-    profile: { legal_name: f.legal_name.value.trim(), website: f.website.value.trim(), location: f.location.value.trim(), contact: f.contact.value.trim() } }, true));
+    profile: readProfile($("offerForm")) }, true));
 }
 
 // A titled table; nothing at all when it would be empty.
@@ -2609,6 +2687,7 @@ function fillTerms(f, t) {
   e.max_minutes.value = t.max_minutes || "";
   e.max_price.value = t.max_price ? t.max_price / 1e6 : "";
   e.countries.value = (t.countries ?? []).join(", ");
+  drawTermCountries();
   e.vm_only.checked = !!t.vm_only;
   e.notes.value = t.notes ?? "";
   for (const box of f.querySelectorAll("[name=day]")) box.checked = !!t.days?.includes(+box.value);
@@ -2620,6 +2699,19 @@ const readTerms = f => ({
   countries: f.elements.countries.value.split(/[\s,]+/).filter(Boolean),
   vm_only: f.elements.vm_only.checked, notes: f.elements.notes.value,
 });
+// Countries are chosen one by one; the field keeps their codes.
+const termCountries = () => $("offerForm").elements.countries.value.split(/[\s,]+/).filter(Boolean);
+function drawTermCountries() {
+  const now = termCountries(), add = $("addCountry");
+  const set = codes => { $("offerForm").elements.countries.value = codes.join(", "); drawTermCountries(); $("offerForm").dispatchEvent(new Event("input")); };
+  $("countryChips").replaceChildren(...now.map(c => {
+    const b = button(countryName(c) + " ×", () => set(now.filter(x => x !== c)), "chip");
+    b.type = "button"; b.ariaLabel = "Remove " + countryName(c);
+    return b;
+  }));
+  countryOptions(add, COUNTRIES.filter(c => !now.includes(c)), now.length ? "Add another country" : "Any country");
+  add.oninput = e => { e.stopPropagation(); if (add.value) set([...now, add.value]); };
+}
 async function sendLogo(image) {
   $("offerError").textContent = "";
   try {
@@ -2645,11 +2737,12 @@ $("offerForm").onsubmit = async e => {
   $("offerError").textContent = "";
   save.disabled = true;
   try {
-    await post("profile", { legal_name: f.legal_name.value, website: f.website.value, location: f.location.value, contact: f.contact.value, about });
-    if (me.provider) await post("listing", { listed: f.listed.checked, about, terms: readTerms(form) });
+    await post("profile", readProfile(form));
+    // A listed description changes when the operator accepts the profile.
+    if (me.provider) await post("listing", { listed: f.listed.checked, about: market.mine.approved ? market.mine.about : about, terms: readTerms(form) });
     delete form.dataset.edited;
-    $("offerSaved").textContent = "Saved";
     await refresh();
+    $("offerSaved").textContent = market.profile_new && !market.profile_new.operator ? "Sent to the operator" : "Saved";
   } catch (err) { $("offerError").textContent = err.message; }
   save.disabled = false;
 };
@@ -3081,7 +3174,7 @@ function drawAdminCompanies(suspend) {
     name.replaceChildren(link);
     return [who, badges([chip(c.suspended ? "Suspended" : "Active", c.suspended ? "red" : "green")]),
       el("td", c.machines.toLocaleString(), "right num"), el("td", c.jobs.toLocaleString(), "right num"),
-      dots(org(c.name), () => [["Manage people", () => people(c)],
+      dots(org(c.name), () => [["Manage people", () => people(c)], ...(market.profiles ?? []).filter(p => p.name === c.name).map(p => ["Edit profile…", () => editProfile(p)]),
         c.suspended ? ["Reactivate company", () => suspend(c, false)] : ["Suspend company", () => suspend(c, true), { danger: true }]])];
   }, companyList.length ? "No company matches." : "No companies yet. Add the first one with the button above.");
 }
@@ -3218,7 +3311,12 @@ async function refresh() {
       return r.json();
     }));
   nodes = (list ?? []).map(onePrice);
-  if (me.company || me.admin) market = await (await api("/v1/market")).json();
+  if (me.company || me.admin) {
+    market = await (await api("/v1/market")).json();
+    chosenNames.clear();
+    for (const [name, p] of [[me.account, market.profile], ...(market.companies ?? []).map(c => [c.name, c.profile]), ...(market.incoming ?? []).map(c => [c.company, c.profile]), ...(market.profiles ?? []).map(c => [c.name, c.profile])])
+      if (p?.name) chosenNames.set(name, p.name);
+  }
   if (me.pricing) bill = await (await api("/v1/billing")).json();
   watches = me.consumer && me.company && route().page === "market" ? await (await api("/v1/watches")).json() ?? [] : watches;
   bookings = me.pricing && me.company ? await (await api("/v1/bookings")).json() ?? [] : [];
@@ -3263,9 +3361,9 @@ async function refresh() {
     $(id).title = plural(n, what) + " waiting for your answer";
     return n;
   };
-  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
+  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length + !!market.profile_new?.operator : 0, "partnership request")
     + toAnswer()
-    + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length + (market.logos ?? []).length + (market.certificates ?? []).length : 0, "profile, logo or certificate");
+    + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length + (market.profiles ?? []).filter(c => c.change && !c.change.operator).length + (market.logos ?? []).length + (market.certificates ?? []).length : 0, "profile, logo or certificate");
   // Requests of ours that were accepted since this browser last showed them.
   const partners = (market.companies ?? []).filter(c => c.status === "partner").map(c => c.name);
   const seenKey = "partners:" + me.account, stored = JSON.parse(localStorage.getItem(seenKey) || "null");
@@ -3865,3 +3963,77 @@ $("watch").onclick = e => {
   player.referrerPolicy = "strict-origin-when-cross-origin";
   $("watch").replaceWith(player);
 };
+
+// ---- choices ----
+// Puts a list of usual values in front of a field. The field itself stays: it
+// holds the value, and shows for "Other…" or a value that is not in the list.
+function choices(input, options, other = "Other…") {
+  const box = input.closest(".unit") ?? input, list = el("select"), native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value"), needed = input.required;
+  const OTHER = "\u0000", same = (a, b) => a === b || (input.type === "number" && a !== "" && b !== "" && +a === +b);
+  list.append(...options.map(([value, label]) => new Option(label, value)), ...other ? [new Option(other, OTHER)] : []);
+  const show = own => { box.hidden = !own; input.required = needed && own; list.required = needed && !own; };
+  const sync = () => {
+    const now = native.get.call(input), hit = options.find(([v]) => same(String(v), now));
+    for (const o of list.options) o.disabled = input.type === "number" && o.value !== OTHER && o.value !== "" && ((input.max && +o.value > +input.max) || (input.min && +o.value < +input.min));
+    if (!hit && other) list.value = OTHER;
+    else list.value = hit ? hit[0] : "";
+    show(!hit && !!other);
+  };
+  Object.defineProperty(input, "value", { configurable: true, get() { return native.get.call(this); }, set(v) { native.set.call(this, v); sync(); } });
+  const tell = () => { for (const kind of ["input", "change"]) input.dispatchEvent(new Event(kind, { bubbles: true })); };
+  list.addEventListener("input", e => {
+    e.stopPropagation();
+    if (list.value === OTHER) { show(true); input.focus(); } else { native.set.call(input, list.value); show(false); }
+    tell();
+  });
+  list.addEventListener("change", e => e.stopPropagation());
+  list.addEventListener("focus", () => { if (box.hidden) sync(); });
+  input.form.addEventListener("reset", () => setTimeout(sync));
+  new MutationObserver(() => { list.disabled = input.disabled; }).observe(input, { attributeFilter: ["disabled"] });
+  list.disabled = input.disabled;
+  box.before(list);
+  sync();
+}
+{
+  const each = (values, label) => values.map(v => [String(v), label(v)]), field = (form, name) => $(form).elements[name];
+  const cpus = (none, most = 64) => [...none ? [["", none]] : [], ...each([1, 2, 4, 8, 16, 32, 64].filter(n => n <= most), n => plural(n, "CPU"))];
+  const gb = (none, sizes) => [...none ? [["", none]] : [], ...each(sizes, n => `${n} GB`)];
+  const mb = (none, sizes) => [...none ? [["", none]] : [], ...each(sizes, n => n < 1024 ? `${n} MB` : `${n / 1024} GB`)];
+  const euros = (none, prices) => [["", none], ...each(prices, p => `€${p.toFixed(2)}`)];
+  const hours = n => plural(n, "hour");
+  const RAM = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072], PRICES = [0.25, 0.5, 1, 2, 3, 5, 10];
+
+  choices(field("submitForm", "cpu"), cpus());
+  choices(field("submitForm", "mem"), mb("", RAM));
+  choices(field("submitForm", "disk"), mb("", [1024, 2048, 5120, 10240, 20480, 51200, 102400]));
+  choices(field("submitForm", "gpu"), [["0", "None"], ...each([1, 2, 4, 8], n => plural(n, "GPU"))]);
+  choices(field("submitForm", "gpumem"), gb("Any", [8, 12, 16, 24, 40, 48, 80]));
+  choices(field("submitForm", "timeout"), [["900", "15 minutes"], ["1800", "30 minutes"], ...each([1, 2, 4, 8, 12, 24], hours).map(([h, l]) => [String(h * 3600), l])], "Other, in seconds…");
+  choices(field("submitForm", "maxprice"), euros("Any price", PRICES));
+  choices(field("submitForm", "webport"), [["", "None"], ["8080", "8080"], ["3000", "3000"], ["8000", "8000"], ["8888", "8888 (Jupyter)"], ["7860", "7860 (Gradio)"]]);
+
+  choices(field("rentForm", "cpu"), cpus());
+  choices(field("rentForm", "mem"), mb("", RAM.filter(n => n >= 2048)));
+  choices(field("rentForm", "hours"), each([1, 2, 4, 8, 12, 24], hours));
+  choices(field("ciForm", "cpu"), cpus());
+  choices(field("ciForm", "mem"), gb("", [1, 2, 4, 8, 16, 32]));
+
+  choices(field("hardwareForm", "cpu"), cpus("Automatic"));
+  choices(field("hardwareForm", "mem"), mb("Automatic", RAM.filter(n => n >= 2048)));
+  choices(field("hardwareForm", "schedule"), [["", "Always"], ["18-8", "Evenings and nights, 18 to 8"], ["22-6", "Nights, 22 to 6"], ["0-6", "0 to 6"]], "Other, such as 20-7…");
+  choices(field("shareForm", "maintnote"), [["", "None"], ...each(["New disks", "System updates", "Hardware repair", "Network work", "Power work", "Moving the machine"], t => t)]);
+
+  choices(field("watchForm", "model"), [["", "Any"], ...each(["T4", "L4", "L40S", "A10", "A40", "A100", "H100", "H200", "RTX 3090", "RTX 4090", "RTX 5090", "RTX 6000"], t => t)]);
+  choices(field("watchForm", "gpumem"), gb("Any", [8, 12, 16, 24, 40, 48, 80]));
+  choices(field("watchForm", "gpus"), [["0", "None needed"], ...each([1, 2, 4, 8], n => plural(n, "GPU"))]);
+  choices(field("watchForm", "cpu"), cpus("Any"));
+  choices(field("watchForm", "mem"), gb("Any", [8, 16, 32, 64, 128, 256]));
+  choices(field("watchForm", "price"), euros("Any price", PRICES));
+
+  choices(field("offerForm", "max_minutes"), [["", "No limit"], ["30", "30 minutes"], ...each([1, 2, 4, 8, 12, 24], hours).map(([h, l]) => [String(h * 60), l])], "Other, in minutes…");
+  choices(field("offerForm", "max_price"), euros("No limit", PRICES));
+  choices(field("certForm", "kind"), [["", "Choose…"], ...each(["ISO/IEC 27001", "ISO/IEC 27017", "ISO/IEC 27018", "ISO/IEC 27701", "ISO/IEC 22237", "EN 50600", "ISO 50001", "ISO 22301", "BSI C5", "SOC 2 Type II", "PCI DSS"], t => t)]);
+  choices(field("lowForm", "amount"), [["", "Never"], ...each([5, 10, 25, 50, 100, 250], n => `€${n}`)]);
+  choices(field("bookingForm", "days"), [["1", "1 day"], ["3", "3 days"], ["7", "1 week"], ["14", "2 weeks"], ["30", "30 days"], ["60", "60 days"], ["90", "90 days"], ["180", "180 days"], ["365", "365 days"]], "Other number of days…");
+  choices(field("storageForm", "region"), [["", "Choose…"], ["eu-central-1", "eu-central-1 (Frankfurt)"], ["eu-west-1", "eu-west-1 (Ireland)"], ["eu-west-3", "eu-west-3 (Paris)"], ["eu-north-1", "eu-north-1 (Stockholm)"], ["eu-south-1", "eu-south-1 (Milan)"], ["eu-west-2", "eu-west-2 (London)"], ["us-east-1", "us-east-1 (N. Virginia)"], ["us-west-2", "us-west-2 (Oregon)"], ["auto", "auto"]]);
+}

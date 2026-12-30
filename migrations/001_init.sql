@@ -680,3 +680,7 @@ CREATE TABLE IF NOT EXISTS incidents (
   started_at  timestamptz NOT NULL DEFAULT now(),
   resolved_at timestamptz
 );
+
+-- A change of a company's profile that the other side, company or operator, has
+-- not accepted yet.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile_new jsonb;

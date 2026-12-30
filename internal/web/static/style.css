@@ -881,3 +881,15 @@ form.stackForm>.stackForm{border:0}
 .statusDays i.none{background:var(--line)}
 .statusPage article{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:4px}
 .statusPage article p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* A change to a company profile */
+.diff{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:8px 0;font-size:13px}
+.diff dt{color:var(--muted)}
+.diff dd{margin:0;overflow-wrap:anywhere}
+.diff del{color:var(--muted)}
+.diff ins{font-weight:600;text-decoration:none}
+label>select+input,label>select+.unit{margin-top:6px}
+#countryChips{display:flex;flex-wrap:wrap;gap:8px}
+#countryChips .chip{flex:none;width:auto;border:0;cursor:pointer}
+td .diff{min-width:230px}
+@media(max-width:600px){.diff{grid-template-columns:minmax(0,1fr)}}

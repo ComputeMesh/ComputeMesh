@@ -90,6 +90,8 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
 | `DELETE /v1/watches/{id}` | Stops waiting | Jobs |
 | `POST /v1/billing/warning` | Sets the balance below which you get a message, as `amount`. 0 is never | Admin |
+| `POST /v1/market/profile` | Asks for a change of the [company profile](./providers#your-company-profile): `name`, `legal_name`, `country`, `location` (the city), `website`, `contact` and `about`. Send every field. The operator accepts it first | Admin |
+| `POST /v1/market/profile/answer` | Answers a change the operator suggested: `hash` from `profile_new` in `GET /v1/market`, and `accept` | Admin |
 | `POST /v1/market/certificate` | Sends a [data centre certificate](./providers#show-a-data-centre-certificate): `kind`, `issuer`, `number`, `site`, `until` such as `2028-06-30`, and `link`. `{"remove": true}` removes it | Admin |
 | `GET /v1/status` | Whether the server works, and past problems. Needs no key | None |
 | `POST /v1/storage/check` | [Tests a storage connection](./storage#test-the-connection): `list`, `write`, `read`, `delete` and `folder`, with `"saved": true` for the connected one or the fields of a new one. Answers with `ok` and `text` for each test | Admin |

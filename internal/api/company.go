@@ -44,7 +44,7 @@ func (s *Server) directory(w http.ResponseWriter) bool {
 
 func (s *Server) directoryFail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, keycloak.ErrExists), errors.Is(err, store.ErrTaken):
+	case errors.Is(err, keycloak.ErrExists), errors.Is(err, store.ErrTaken), errors.Is(err, store.ErrNameTaken):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, keycloak.ErrNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -243,6 +243,12 @@ func (s *Server) resendInvite(w http.ResponseWriter, r *http.Request, _ store.Us
 // person's one-time password.
 func (s *Server) createCompany(ctx context.Context, ask store.Signup) (string, error) {
 	names, err := s.Directory.Companies(ctx)
+	if err == nil && !slices.Contains(names, ask.Company) {
+		// A company may have chosen the name this one would be shown under.
+		if err := s.Sched.NameFree(ctx, store.CompanyLabel(ask.Company)); err != nil {
+			return "", err
+		}
+	}
 	if err == nil && slices.Contains(names, ask.Company) {
 		// Never add a stranger to a company that already exists, unless a
 		// failed attempt left it empty.

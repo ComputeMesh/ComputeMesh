@@ -24,6 +24,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **New**
 - [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
+- [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
+- Lists of usual values in forms, with **Other** for your own
 - [Machine check](./providers#the-machine-check): each machine shows when it was last tested, and the results
 - [Planned maintenance](./providers#plan-maintenance), announced to partners at least 24 hours before
 - [Tell me when it's free](./run-jobs#wait-for-a-machine): one message when a machine you need is available

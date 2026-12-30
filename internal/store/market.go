@@ -8,15 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Profile is what a company states about itself. Nothing in it is checked.
-type Profile struct {
-	LegalName string `json:"legal_name"`
-	Website   string `json:"website"`
-	Location  string `json:"location"`
-	Contact   string `json:"contact"`
-	About     string `json:"about"`
-}
-
 // Company is what others see in the marketplace: totals only, never machines.
 type Company struct {
 	ID        int64  `json:"id"`
@@ -95,13 +86,16 @@ type Review struct {
 }
 
 type Market struct {
-	Profile   Profile   `json:"profile"` // the caller's own
-	Mine      Listing   `json:"mine"`
-	Companies []Company `json:"companies"`
-	Incoming  []Request `json:"incoming"`
-	Reviews   []Review  `json:"reviews,omitempty"` // operator only
-	Logo      string    `json:"logo"`              // the caller's own
-	LogoNew   string    `json:"logo_new"`          // waits for the operator
+	Profile Profile `json:"profile"` // the caller's own
+	// A change to it that waits for the operator, or for the caller.
+	ProfileNew *ProfileChange   `json:"profile_new"`
+	Profiles   []CompanyProfile `json:"profiles,omitempty"` // operator only
+	Mine       Listing          `json:"mine"`
+	Companies  []Company        `json:"companies"`
+	Incoming   []Request        `json:"incoming"`
+	Reviews    []Review         `json:"reviews,omitempty"` // operator only
+	Logo       string           `json:"logo"`              // the caller's own
+	LogoNew    string           `json:"logo_new"`          // waits for the operator
 
 	Logos []LogoReview `json:"logos,omitempty"` // operator only
 
@@ -140,7 +134,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Companies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Company]); err != nil {
 		return m, err
 	}
-	err = s.DB.QueryRow(ctx, `SELECT profile, `+logoHash("logo")+`, `+logoHash("logo_new")+` FROM accounts WHERE id=$1`, u.ID).Scan(&m.Profile, &m.Logo, &m.LogoNew)
+	err = s.DB.QueryRow(ctx, `SELECT `+profileNow+`, `+profileChange+`, `+logoHash("logo")+`, `+logoHash("logo_new")+` FROM accounts a WHERE id=$1`, u.ID).Scan(&m.Profile, &m.ProfileNew, &m.Logo, &m.LogoNew)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
@@ -177,12 +171,11 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Logos, err = pgx.CollectRows(rows, pgx.RowToStructByPos[LogoReview]); err != nil {
 		return m, err
 	}
+	if m.Profiles, err = s.Profiles(ctx); err != nil {
+		return m, err
+	}
 	m.Certificates, err = s.certificates(ctx)
 	return m, err
-}
-
-func (s *Store) SetProfile(ctx context.Context, account int64, p Profile) error {
-	return s.changed(ctx, `UPDATE accounts SET profile=$2 WHERE id=$1`, account, p)
 }
 
 // SetListing shows or hides the company. Changing the description needs a new approval.
