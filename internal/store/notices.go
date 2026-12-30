@@ -12,6 +12,7 @@ type Alert struct {
 	ID      int64     `json:"id"`
 	NodeID  int64     `json:"node_id"`
 	Kind    string    `json:"kind"`
+	Title   string    `json:"title"` // "": the kind says it
 	Text    string    `json:"text"`
 	Created time.Time `json:"created_at"`
 	Read    bool      `json:"read"`
@@ -29,7 +30,7 @@ type PriceChange struct {
 
 // Alerts returns the account's latest notices and the prices waiting for it.
 func (s *Store) Alerts(ctx context.Context, u User) ([]Alert, []PriceChange, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, node_id, kind, text, created_at, read_at IS NOT NULL
+	rows, err := s.DB.Query(ctx, `SELECT id, node_id, kind, title, text, created_at, read_at IS NOT NULL
 		FROM notices WHERE account_id=$1 ORDER BY id DESC LIMIT 50`, u.ID)
 	if err != nil {
 		return nil, nil, err

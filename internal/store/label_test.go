@@ -1,4 +1,4 @@
-package api
+package store
 
 import "testing"
 
@@ -9,7 +9,7 @@ func TestCompanyLabel(t *testing.T) {
 		// Left alone, or they would look like another company.
 		"example--labs": "example--labs", "example-": "example-", "ann@example.com": "ann@example.com", "": "",
 	} {
-		if got := companyLabel(name); got != want {
+		if got := CompanyLabel(name); got != want {
 			t.Errorf("%s: %s, not %s", name, got, want)
 		}
 	}

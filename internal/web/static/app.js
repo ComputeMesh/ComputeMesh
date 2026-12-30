@@ -174,6 +174,30 @@ const shortWords = { ai: "AI", it: "IT", gpu: "GPU", hpc: "HPC", eu: "EU", and: 
 const org = (name = "") => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length < 2 ? name : name.split("-").map((w, i, all) =>
   i > 0 && i >= all.length - 2 && Object.hasOwn(legalForms, w) ? legalForms[w]
     : Object.hasOwn(shortWords, w) && (i > 0 || shortWords[w] !== w) ? shortWords[w] : w[0].toUpperCase() + w.slice(1)).join(" ");
+// A company's logo, or its initials where there is none. Pictures are fetched
+// with the session and drawn, so nobody outside sees them.
+const pictures = new Map(); // hash: a picture, or a promise of one
+function logoOf(name) {
+  if (name === me.account) return market.logo || market.logo_new;
+  return [...(market.companies ?? []), ...(market.incoming ?? []).map(r => ({ name: r.company, logo: r.logo }))].find(c => c.name === name && c.logo)?.logo;
+}
+function avatar(name, className = "avatar", hash = logoOf(name)) {
+  const box = el("span", initialsOf(name), className);
+  if (!hash) return box;
+  const draw = picture => {
+    if (!picture) return;
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [picture.width, picture.height];
+    canvas.getContext("2d").drawImage(picture, 0, 0);
+    box.replaceChildren(canvas);
+    box.classList.add("pictured");
+  };
+  if (!pictures.has(hash)) pictures.set(hash, api("/v1/logos/" + hash).then(r => r.blob()).then(createImageBitmap)
+    .then(p => { pictures.set(hash, p); return p; }).catch(() => null));
+  const known = pictures.get(hash);
+  if (known.then) known.then(draw); else draw(known);
+  return box;
+}
 const initialsOf = name => org(name).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
 const short = name => name.replace(/\.[^ ]+/, ""); // drop long host domains
 const active = j => ["pending", "assigned", "running"].includes(j.state);
@@ -686,7 +710,7 @@ function drawAvailable(body) {
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
     ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), book_day: o.book_day, next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -739,18 +763,21 @@ function machineRow(m, best) {
   chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []));
   name.append(el("strong", m.name), el("span", [org(m.from), whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
   if (reliability(m)) name.append(el("span", reliability(m), "sub"));
-  who.append(el("span", initialsOf(m.from), "avatar square"), name);
+  if (m.next && !m.booking) name.append(el("span", `Booked by another company ${span(m.next.from, m.next.to)}`, "sub"));
+  who.append(avatar(m.own ? me.account : m.from, "avatar square"), name);
   const stat = (label, value) => { const d = el("div"); d.append(el("span", label, "label"), el("strong", value)); return d; };
   const specs = el("div", "", "stats");
   specs.append(stat("CPU", m.cpu), stat("Memory", amount(m.mem)), stat("GPU", m.gpus ? (m.card || m.gpus) : "–"), stat("Chip", m.arch));
   const distance = el("div", "", "distance");
   distance.append(el("span", "Latency", "label"), meter(m, best));
   const buy = el("div", "", "buy"), price = el("div", "", "price");
-  price.append(el("strong", m.own ? "Free" : m.amount ? price2(m.amount) : "No price"), el("span", m.own ? "your machine" : m.spotOnly ? "per hour, Spot only" : "per hour", "sub"));
-  if (m.spot && !m.spotOnly) price.append(el("span", `Spot ${price2(m.spot)}`, "sub"));
+  price.append(el("strong", m.booking ? "Booked" : m.own ? "Free" : m.amount ? price2(m.amount) : "No price"), el("span", m.booking ? `by you until ${when(m.next?.to)}` : m.own ? "your machine" : m.spotOnly ? "per hour, Spot only" : "per hour", "sub"));
+  if (m.spot && !m.spotOnly && !m.booking) price.append(el("span", `Spot ${price2(m.spot)}`, "sub"));
   const act = el("div", "", "row-actions");
   if (m.ends_at) act.append(leavesIn(m));
   if (m.rentable && !m.ends_at && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
+  if (m.booking) act.append(button("Open booking", () => openBooking(m.booking)));
+  else if (m.bookable) act.append(button("Book", () => askToBook(m.offer)));
   if (!m.ends_at) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
@@ -797,7 +824,9 @@ function toDo() {
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
   if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/market/partners"]);
+  if (toAnswer()) { const b = bookings.find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of machine #${b.node_id}` : `${toAnswer()} booking offers to answer`, "Accept, decline or suggest another price.", "Answer", "#/market/bookings"]); }
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
+  if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
   if (reviews.length) list.push([`${plural(reviews.length, "company profile")} to approve`, "It appears in the marketplace after you approve it.", "Review", "#/market"]);
   const away = me.provider ? nodes.filter(n => ownMachine(n) && !n.online) : [];
   if (away.length) list.push([away.length === 1 ? `${short(away[0].owner)} is offline` : `${away.length} machines are offline`, "No new jobs start there until the machine is back.", "Open Hardware", "#/hardware"]);
@@ -885,8 +914,8 @@ const canManage = () => me.admin || !me.company || me.company_admin;
 const endsRun = r => r.own ? "Your company's job is running on it." : `${!twoKinds(r) ? "A" : r.spot ? "A Spot" : "An On demand"} job of ${runBy(r)} is running on it, until ${when(r.ends_by)} at the latest.`;
 async function removeNode(n) {
   if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It leaves ComputeMesh in 2 minutes.", ok: "Remove machine", danger: true,
-    points: [...n.run ? [`${endsRun(n.run)} It stops in 2 minutes${n.run.own ? "" : ", and you are not paid for this run"}.`] : ["Nobody is using it now."], "Everyone using it sees the countdown.", "Jobs still running then stop. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
-  await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: "{}" });
+    points: [...breaks(n, true), ...n.run ? [`${endsRun(n.run)} It stops in 2 minutes${n.run.own ? "" : ", and you are not paid for this run"}.`] : ["Nobody is using it now."], "Everyone using it sees the countdown.", "Jobs still running then stop. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
+  await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: JSON.stringify({ break_booking: breaks(n, true).length > 0 }) });
   await refresh();
 }
 const keepNode = n => run(async () => {
@@ -915,7 +944,9 @@ function drawEndings() {
     else bar(l.at, `${name} is yours again`, me.on_demand ? "Partners' Spot jobs stop then. On demand jobs finish first." : "Partners' jobs stop then and move to other machines.", canManage() ? button("Keep sharing", () => reclaim(n, { cancel: true })) : "");
   }
   for (const j of allJobs) {
-    if (active(j) && j.ends_at && left(j.ends_at)) bar(j.ends_at, `Job #${j.id} “${title(j)}” stops`,
+    const booked = bookings.some(b => b.side === "consumer" && b.state === "booked" && b.ends_at && Math.abs(new Date(b.ends_at) - new Date(j.ends_at)) < 2000 && j.machine.endsWith("#" + b.node_id));
+    if (active(j) && j.ends_at && left(j.ends_at)) bar(j.ends_at, `Job #${j.id} “${title(j)}” stops`, booked ? "Your booking of the machine ends. Files in /data are saved to the volume first."
+      : bookings.some(b => b.side === "consumer" && b.state === "booked" && b.starts_at && Math.abs(new Date(b.starts_at) - new Date(j.ends_at)) < 2000 && j.machine.endsWith("#" + b.node_id)) ? "Your booking of the machine starts then. This job goes back in the queue and starts again. You do not pay for this run." :
       "The provider takes its machine back. The job then goes back in the queue and starts again on another machine. You do not pay for this run.",
       button("Open job", () => { location.hash = "#/jobs/" + j.id; }));
   }
@@ -1040,6 +1071,9 @@ function drawShare() {
     f.netmode.value = !n.ssh_host ? "private" : n.require_allow ? "restricted" : "open";
     f.partnerpods.checked = n.ssh_host ? n.partner_pods : true;
     f.clusters.checked = n.clusters;
+    f.bookable.checked = n.bookable;
+    f.bookday.value = n.book_day ? (n.book_day / EURO).toFixed(2) : "";
+    f.bookmin.value = n.book_min ? (n.book_min / EURO).toFixed(2) : "";
     countryOptions(f.country, COUNTRIES, "Not stated");
     f.country.value = n.country;
     f.green.checked = n.green;
@@ -1148,6 +1182,9 @@ function drawShareFields(n) {
   $("partnerShell").hidden = !market;
   $("netFields").hidden = f.netmode.value === "private";
   $("oldAgent").hidden = f.netmode.value !== "restricted" || n.firewall;
+  $("bookBox").hidden = !market || !me.pricing || !me.company || !canManage();
+  $("bookPrices").hidden = !f.bookable.checked || !!n.schedule;
+  $("bookNote").textContent = n.schedule ? "This machine runs only at certain hours, so it cannot be booked." : f.bookable.checked ? `For comparison: ${eur((Math.round((+f.price.value || 0) * EURO)) * 24)} is what a full day costs at your hourly price. You accept or decline each request yourself.` : "Partners can only run single jobs on it.";
   $("clusterBox").hidden = !market || (spot && me.on_demand) || !n.isolated || n.batch_only || !canManage() || me.signal_only;
   $("shareSave").hidden = !canManage() || shareTab === "control";
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
@@ -1181,6 +1218,8 @@ $("shareForm").onsubmit = e => {
   const price = micros(f.price.value), spot = f.plan.value === "spot" ? 0 : micros(f.spot.value);
   if (market && me.pricing && !me.admin && !price) return stop("sharing", "Enter a price per hour first.", f.price);
   if (market && me.pricing && spot > price) return stop("sharing", "The Spot price cannot be higher than the On demand price.", f.spot);
+  const day = Math.round((+f.bookday.value || 0) * 100) * EURO / 100, least = Math.round((+f.bookmin.value || 0) * 100) * EURO / 100, booking = !$("bookBox").hidden;
+  if (booking && day && least > day) return stop("sharing", "The lowest price cannot be more than the book now price.", f.bookmin);
   const reachable = f.netmode.value !== "private";
   if (!$("podsBox").hidden && reachable && !f.sshhost.value.trim()) return stop("network", n.public_ip ? `Enter the public address first, or choose Use ${n.public_ip}.` : "Enter the public address first.", f.sshhost);
   $("shareSave").disabled = true;
@@ -1194,6 +1233,7 @@ $("shareForm").onsubmit = e => {
       await post("pods", { host, port: +f.sshport.value || (host ? 22001 : 0), on: market && f.partnerpods.checked, require_allow: f.netmode.value === "restricted" });
     }
     if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
+    if (booking && (f.bookable.checked !== n.bookable || day !== n.book_day || least !== n.book_min)) await post("booking", { bookable: f.bookable.checked, book_day: day, book_min: least });
     if (market) await post("access", { private: false });
     delete $("shareForm").dataset.edited;
     $("shareSaved").textContent = market ? "Saved. Partners can use this machine." : "Saved. Only your company can use this machine.";
@@ -1214,14 +1254,14 @@ const reclaim = (n, body) => run(async () => {
   await refresh();
 });
 async function askReclaim(n) {
-  if (await ask({ title: `Take back ${short(n.owner)} #${n.id}?`, text: "Partners see a 2 minute countdown.", ok: "Take back",
-    points: [...!n.run ? ["Nobody is using it now."] : [endsRun(n.run) + (n.run.own ? " It goes on." : n.run.spot ? " It stops in 2 minutes, and you are not paid for this run." : " It finishes first, and you are paid for it.")],
+  if (await ask({ title: `Take back ${short(n.owner)} #${n.id}?`, text: "Partners see a 2 minute countdown.", ok: "Take back", danger: breaks(n).length > 0,
+    points: [...breaks(n), ...!n.run ? ["Nobody is using it now."] : [endsRun(n.run) + (n.run.own ? " It goes on." : n.run.spot ? " It stops in 2 minutes, and you are not paid for this run." : " It finishes first, and you are paid for it.")],
       "Only your company's jobs start here until you share it again."] }))
-    return reclaim(n, { minutes: 2 });
+    return reclaim(n, { minutes: 2, break_booking: breaks(n).length > 0 });
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_KINDS = { logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -1252,8 +1292,8 @@ function drawNotices() {
     }
     const [heading, icon] = NOTICE_KINDS[n.kind] ?? ["Update", "i"], li = el("li", "", n.read ? "" : "unread"), words = el("div");
     const job = me.consumer && /^Job #(\d+)/.exec(n.text)?.[1];
-    words.append(el("strong", heading), el("p", n.text), since(n.created_at));
-    li.append(el("span", icon, "sign " + n.kind), words, ...(job ? [button("Open job", () => { location.hash = "#/jobs/" + job; })] : []));
+    words.append(el("strong", n.title || heading), el("p", n.text), since(n.created_at));
+    li.append(el("span", icon, "sign " + n.kind), words, ...(job ? [button("Open job", () => { location.hash = "#/jobs/" + job; })] : n.kind === "booking" ? [button("Open bookings", () => { location.hash = "#/market/bookings"; })] : []));
     ul.append(li);
   }
   $("noticeList").replaceChildren(...(out.length ? out : [blank(list.length ? "You have read everything" : "No notifications yet",
@@ -1280,11 +1320,14 @@ function drawPartnerNodes() {
   rows($("partnerNodes"), list, o => {
     const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
-    const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id))), state = cell(badge(o.busy ? "busy" : "online"));
-    actions.className = "right";
+    const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id)));
+    if (o.booking_id) actions.append(button("Open booking", () => openBooking(o.booking_id)));
+    else if (o.bookable && canBook()) actions.append(button("Book", () => askToBook(o)));
+    const state = cell(badge(o.busy ? "busy" : "online"));
+    actions.className = "right nowrap";
     if (o.ends_at) state.append(leavesIn(o));
-    return [el("td", `Machine #${o.id}`, "name"), el("td", org(o.company)), state, size,
-      el("td", o.price ? offerPrice(o) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
+    return [identityCell(`Machine #${o.id}`, org(o.company), o.company), state, size,
+      el("td", o.booking_id ? "Booked by you" : o.price ? offerPrice(o) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
   });
 }
 
@@ -1302,6 +1345,8 @@ function drawHardware() {
     const state = cell(badge(nodeState(n)));
     if (l) state.append(!left(l.at) ? el("span", "Taken back", "sub") : words("sub ending-text", l.removing ? "Removed in " : "Yours in ", countdown(l.at)));
     if (n.run) state.append(el("span", runNow(n.run), "sub"), el("span", `Until ${when(n.run.ends_by)} at the latest`, "sub"));
+    const booked = (n.booked ?? [])[0];
+    if (booked) state.append(el("span", n.booked_by ? `Booked by ${org(n.booked_by)} until ${when(booked.to)}` : `Booked from ${when(booked.from)}`, "sub"));
     if (n.blocked) state.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
@@ -1471,6 +1516,9 @@ const ACTIONS = [
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed energy and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/pods/, "Changed SSH and web apps of machine #"], [/^POST \/v1\/nodes\/(\d+)\/verify/, "Checked the location of machine #"],
+  [/^POST \/v1\/bookings\/(\d+)\/accept/, "Accepted booking #"], [/^POST \/v1\/bookings\/(\d+)\/offer/, "Made an offer for booking #"],
+  [/^POST \/v1\/bookings\/(\d+)\/decline/, "Declined or took back booking #"], [/^POST \/v1\/bookings\/(\d+)\/end/, "Ended booking #"],
+  [/^POST \/v1\/bookings$/, "Asked to book a machine"], [/^POST \/v1\/nodes\/(\d+)\/booking/, "Changed bookings of machine #"],
   [/^POST \/v1\/prices\//, "Accepted a new price"], [/^(?:POST|DELETE) \/v1\/latency/, "Changed the places for latency"],
   [/^POST \/v1\/notices\/read/, "Marked notifications as read"], [/^POST \/v1\/email/, "Changed email notifications"],
   [/^POST \/v1\/jobs\/(\d+)\/(?:open|web)/, "Opened the app of job #"],
@@ -1480,7 +1528,7 @@ const ACTIONS = [
   [/^POST \/v1\/storage/, "Connected storage"], [/^DELETE \/v1\/storage/, "Disconnected storage"], [/^POST \/v1\/webhook/, "Changed notifications"],
   [/^POST \/v1\/ci/, "Connected a repository"], [/^DELETE \/v1\/ci\//, "Disconnected a repository"],
   [/^POST \/v1\/billing\/credit/, "Added credit"], [/^POST \/v1\/me\/roles/, "Changed their own role"],
-  [/^POST \/v1\/export/, "Downloaded the company’s data"], [/^POST \/v1\/market\//, "Changed the marketplace"], [/^POST \/v1\/accounts/, "Created an account"]];
+  [/^POST \/v1\/export/, "Downloaded the company’s data"], [/^POST \/v1\/market\/logo$/, "Changed the company logo"], [/^POST \/v1\/market\//, "Changed the marketplace"], [/^POST \/v1\/accounts/, "Created an account"]];
 function describe(action) {
   for (const [pattern, text] of ACTIONS) {
     const m = action.match(pattern);
@@ -1837,7 +1885,7 @@ function profileFacts(p = {}) {
 
 // What was agreed with a partner company, under its name.
 function partnerCell(name, r, under) {
-  const td = identityCell(org(name), under), box = td.querySelector(".who > div"), lines = termLines(r.agreement);
+  const td = identityCell(org(name), under, name), box = td.querySelector(".who > div"), lines = termLines(r.agreement);
   if (r.profile?.about || r.about) box.append(el("small", r.about || r.profile.about));
   box.append(profileFacts(r.profile), el("small", lines.length ? lines.join(" · ") : "No conditions"));
   return td;
@@ -1865,7 +1913,7 @@ function companyCard(c, preview = false) {
   const card = el("article", "", "card company"), head = el("header", ""), name = el("div", "", "grow");
   const places = (c.countries ?? []).map(countryName).join(", ");
   name.append(el("strong", org(c.name)), el("small", places || c.profile.location || "Location not stated", "muted"));
-  head.append(el("span", initialsOf(c.name), "avatar"), name);
+  head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
 
   // Only machines that are on now count, so say that instead of "no GPU".
@@ -1878,6 +1926,8 @@ function companyCard(c, preview = false) {
   if (c.online > c.standard) facts.append(chip("Isolated (VM)", "blue"));
   if (c.standard) facts.append(chip("Standard (gVisor)"));
   if (c.jobs) facts.append(chip(`${plural(c.jobs, "job")} done`));
+  if (c.bookings) facts.append(chip(`${plural(c.bookings, "booking")} kept`));
+  if (c.bookings_broken) facts.append(chip(`${plural(c.bookings_broken, "booking")} broken`, "red"));
 
   // A partner sees what was agreed; anyone else sees what would be asked today.
   const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms"), ul = el("ul", "");
@@ -1936,20 +1986,26 @@ function drawMarket() {
   if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(org(c.name), "Company"), described(c),
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
+  $("logoCard").hidden = !me.admin || !(m.logos ?? []).length;
+  if (me.admin) rows($("mLogos"), m.logos ?? [], c => {
+    const picture = cell(avatar(c.name, "avatar large", c.logo)), answer = yes => run(async () => { await api("/v1/market/logo/approve", { method: "POST", body: JSON.stringify({ id: c.id, logo: c.logo, approved: yes }) }); await refresh(); });
+    return [picture, el("td", org(c.name), "name"), actions(button("Decline", () => answer(false), "ghost danger"), button("Approve", () => answer(true), ""))];
+  }, "");
 
   if (me.admin) {
-    for (const id of ["mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox"]) $(id).hidden = true;
+    for (const id of ["mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox", "bookingsBox"]) $(id).hidden = true;
     return;
   }
   // Each view has its own address, so links and the Back button work.
   const asked = (m.incoming ?? []).filter(r => !r.accepted), selling = me.provider;
   const mayOffer = selling || me.company_admin;
   const wanted = location.hash.split("/")[2] || "companies";
-  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || !["companies", "machines", "offer", "partners"].includes(wanted) ? "companies" : wanted;
+  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "partners", "bookings"].includes(wanted) ? "companies" : wanted;
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
   const finding = view === "companies" || view === "machines";
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
-    ["partners", asked.length && me.company_admin ? `Partners · ${asked.length} to answer` : "Partners"]], finding ? "companies" : view, go);
+    ["partners", asked.length && me.company_admin ? `Partners · ${asked.length} to answer` : "Partners"],
+    ...me.pricing ? [["bookings", toAnswer() ? `Bookings · ${toAnswer()} to answer` : "Bookings"]] : []], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
   $("mView").hidden = !finding || !me.consumer;
   tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`]], view, go);
@@ -1959,11 +2015,14 @@ function drawMarket() {
   $("mAvailableCard").hidden = view !== "machines";
   $("offerBox").hidden = view !== "offer";
   $("partnersBox").hidden = view !== "partners";
+  $("bookingsBox").hidden = view !== "bookings";
   if (view === "companies") drawCompanies();
   if (view === "machines") drawAvailable($("mAvailable"));
   if (view === "offer") drawOffer();
   if (view === "partners") drawPartners();
+  if (view === "bookings") drawBookings();
 }
+const toAnswer = () => canManage() ? bookings.filter(b => b.my_turn && !lastOffer(b).refused).length : 0;
 const marketNote = text => { $("mNote").textContent = text; $("mNote").hidden = false; };
 
 // ---- your offer ----
@@ -1971,6 +2030,10 @@ const canOffer = n => (n.isolated || n.sandboxed) && !n.private && !n.blocked;
 function drawOffer() {
   const f = $("offerForm"), m = market;
   f.hidden = !me.company_admin;
+  $("logoNow").replaceChildren(avatar(me.account, "avatar large", m.logo_new || m.logo));
+  $("logoRemove").hidden = !(m.logo || m.logo_new);
+  $("logoPick").textContent = m.logo || m.logo_new ? "Change logo" : "Upload logo";
+  $("logoState").textContent = m.logo_new ? "Waiting for the operator. Until then others see your " + (m.logo ? "old logo." : "initials.") : m.logo ? "Shown on your company card and on each of your machines." : "PNG or JPEG, up to 1 MB. Square works best. Use only a logo that belongs to your company.";
   $("sellBox").hidden = $("offeredCard").hidden = $("offerSteps").hidden = !me.provider;
   if (!f.dataset.edited) {
     for (const k of ["legal_name", "website", "location", "contact"]) f.elements[k].value = m.profile?.[k] ?? "";
@@ -2012,21 +2075,277 @@ function drawPreview() {
     profile: { legal_name: f.legal_name.value.trim(), website: f.website.value.trim(), location: f.location.value.trim(), contact: f.contact.value.trim() } }, true));
 }
 
+// A titled table; nothing at all when it would be empty.
+function tableCard(heading, note, list, cells, tone) {
+  if (!list.length) return [];
+  const card = el("div", "", "card flush" + (tone ? " " + tone : "")), bar = el("div", "", "cardbar"), words = el("div"), scroll = el("div", "", "scroll"), table = el("table", "", "people"), body = el("tbody");
+  words.append(el("h2", heading), el("small", note, "muted"));
+  bar.append(words);
+  rows(body, list, cells, "");
+  table.append(body);
+  scroll.append(table);
+  card.append(bar, scroll);
+  return [card];
+}
+
+// ---- bookings ----
+// A booking keeps a partner's machine for one company for a number of days, at
+// a price the two agree on. The server enforces the rules; the page explains them.
+const DAY = 864e5, NOTICE_DAYS = 7, MOST_OFFERS = 5, EURO = 1e6;
+let bookings = [], deal = null; // deal: what the drawer shows, a booking's id or a machine to ask for
+const canBook = () => !!me.pricing && me.company && canManage();
+const eur = n => "€" + (n / EURO).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const lastOffer = b => b.offers[b.offers.length - 1];
+const bookedNow = n => (n.booked ?? []).find(p => new Date(p.from) <= Date.now() && new Date(p.to) > Date.now());
+const span = (from, to) => `${when(from)} – ${when(to)}`;
+const startText = at => at ? "from " + when(at) : "as soon as it is accepted";
+const bookingOpen = b => b.state === "open", bookingOn = b => b.state === "booked" && new Date(b.ends_at) > Date.now();
+const sizeOf = m => [`${m.cpu} CPU`, amount(m.mem_mb), m.gpus ? `${m.gpus} × ${m.gpu_model || "GPU"}` : ""].filter(Boolean).join(" · ");
+const machineOf = b => b.machine ? `${short(b.machine)} #${b.node_id}` : `Machine #${b.node_id}`;
+// Days are paid a week at a time; the parts add up to the price.
+const firstPart = (price, days) => Math.floor(price * Math.min(days, 7) / days);
+
+function bookingState(b) {
+  if (bookingOpen(b)) return b.my_turn ? ["Your answer", "amber"] : ["Waiting for them", "blue"];
+  if (b.state === "booked") return !bookingOn(b) ? ["Ending", ""] : b.down_since ? ["Machine offline", "red"] : b.active ? ["Booked now", "green"] : ["Booked", "green"];
+  return { declined: ["Declined", ""], withdrawn: ["Taken back", ""], expired: ["No answer", ""], taken: ["Booked by another company", ""], cancelled: ["Cancelled", ""],
+    ended: b.broken ? ["Ended at once by the provider", "red"] : ["Completed", ""] }[b.state] ?? [b.state, ""];
+}
+
+// Everything about bookings, sorted by what has to happen next.
+function drawBookings() {
+  const mine = bookings, last = b => lastOffer(b) ?? { price: b.price, days: b.days };
+  const line = b => {
+    const o = last(b), open = bookingOpen(b), price = open ? o.price : b.price || o.price, days = open ? o.days : b.days || o.days;
+    const time = el("td", b.starts_at ? span(b.starts_at, b.ends_at) : plural(days, "day")), cost = el("td", eur(price)), [state, tone] = bookingState(b), what = cell(chip(state, tone));
+    time.append(el("span", b.starts_at ? plural(days, "day") : startText(o.starts_at), "sub"));
+    cost.append(el("span", `${eur(price / days)} per day`, "sub"));
+    if (open) what.append(el("span", `Until ${when(b.answer_by)}`, "sub"));
+    else if (bookingOn(b) && b.ended_by) what.append(el("span", "Ends early", "sub"));
+    const act = el("div", "", "row-actions");
+    act.append(button(open && b.my_turn && canManage() ? "Answer" : "Open", () => openBooking(b.id), open && b.my_turn && canManage() ? "" : "ghost"));
+    return [identityCell(org(b.company), `${b.side === "provider" ? "Books your" : "You book"} ${b.machine ? machineOf(b) : "machine #" + b.node_id}`, b.company), time, cost, what, cell(act, "right")];
+  };
+  const open = mine.filter(bookingOpen), on = mine.filter(bookingOn).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const parts = [
+    ...tableCard("Waiting for your answer", "Accept, decline or suggest another price. Without an answer a request ends by itself.", open.filter(b => b.my_turn), line, "urgent"),
+    ...tableCard("Waiting for the other company", "You get an email when they answer.", open.filter(b => !b.my_turn), line),
+    ...tableCard("Booked", "Now and later. The price no longer changes.", on, line),
+    ...tableCard("Earlier", "", paged("bookingPager", "bookings", mine.filter(b => !bookingOpen(b) && !bookingOn(b)), 10, drawBookings), line)];
+  if (!mine.length) {
+    const none = el("div", "", "card empty"), books = me.consumer && canBook();
+    none.append(el("h2", "No bookings yet"), el("p", books ? "Book a partner's machine for days or months, at a price you agree on. Nobody else can use it during that time." : "When a partner asks to book one of your machines, you answer here.", "muted"));
+    if (books) none.append(button("Choose a machine", () => { location.hash = "#/market/machines"; }, ""));
+    parts.push(none);
+  }
+  $("bookingsList").replaceChildren(...parts);
+}
+
+// openBooking shows one booking; askToBook asks for a machine.
+function openBooking(id) { showDeal({ id }); }
+function askToBook(m, start = null, days = 30) { showDeal({ machine: m, start, days }); }
+function showDeal(d) {
+  deal = { ...d, writing: !d.id };
+  $("bookingError").textContent = "";
+  if (deal.writing) fillOffer(deal.start, deal.days, 0);
+  drawDeal();
+  if (!$("booking").open) $("booking").showModal();
+  document.querySelector("#booking .body").scrollTop = 0;
+  document.activeElement?.blur();
+}
+const dayValue = d => new Date(d - new Date(d).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+function fillOffer(start, days, price) {
+  const f = $("bookingForm").elements;
+  f.startday.min = dayValue(Date.now() + DAY);
+  f.startday.max = dayValue(Date.now() + 365 * DAY);
+  f.when.value = start ? "date" : "now";
+  f.startday.value = start ? dayValue(new Date(start).getTime()) : "";
+  deal.exact = start || null; // keeps the hour of a start that is not changed
+  f.days.value = days;
+  f.total.value = price ? (price / EURO).toFixed(2) : "";
+  f.message.value = "";
+}
+function readOffer() {
+  const f = $("bookingForm").elements;
+  let start = "";
+  if (f.when.value === "date" && f.startday.value) {
+    const day = f.startday.value;
+    start = deal.exact && dayValue(new Date(deal.exact).getTime()) === day ? new Date(deal.exact).toISOString() : new Date(day + "T00:00").toISOString();
+  }
+  return { start, days: Math.floor(+f.days.value) || 0, price: Math.round((+f.total.value || 0) * 100) * EURO / 100, message: f.message.value.trim() };
+}
+
+function drawDeal() {
+  if (!deal) return;
+  const b = deal.id ? bookings.find(b => b.id === deal.id) : null;
+  if (deal.id && !b) return $("booking").close();
+  const m = b ?? deal.machine, company = org(m.company), consumer = !b || b.side === "consumer", may = canManage(), open = b && bookingOpen(b);
+  if (b && !open) deal.writing = false;
+  const offer = offers.find(o => o.id === (b ? b.node_id : m.id)), foot = [];
+  $("bookingTitle").textContent = b ? machineOf(b) : `Book machine #${m.id}`;
+  $("bookingSub").textContent = `${consumer ? "Provided by" : "Consumer:"} ${company} · ${sizeOf(m)}`;
+  $("bookingLogo").replaceChildren(avatar(m.company, "avatar square"));
+  $("bookingChip").replaceChildren(...b ? [chip(...bookingState(b))] : []);
+  // Where it stands, in one sentence.
+  const o = b && lastOffer(b), say = !b ? ["You choose the days and offer a price.", `${company} accepts, declines or suggests another price within 48 hours.`]
+    : open ? o.refused ? ["Your price is below what the provider accepts.", "It was declined automatically. You can make a higher offer."]
+      : b.my_turn ? [`${company} offers ${eur(o.price)} for ${plural(o.days, "day")}`, `${eur(o.price / o.days)} per day, ${startText(o.starts_at)}. Answer by ${when(b.answer_by)}.`]
+      : [`Waiting for ${company}`, `They can answer until ${when(b.answer_by)}. Until then your offer binds you, unless you take it back.`]
+    : b.state === "booked" ? b.down_since ? ["The machine is offline", `Since ${when(b.down_since)}. This time is not paid for. After 24 hours the consumer can leave at once.`]
+      : b.active ? [consumer ? "The machine is yours" : `${company} is using this machine`, `Until ${when(b.ends_at)}. ${consumer ? "Your jobs on it cost nothing more." : "Only their jobs run on it."}`]
+      : [`Starts on ${when(b.starts_at)}`, consumer ? "Choose the machine when you deploy a job, from then on." : "Jobs of others that still run then move to other machines."]
+    : [bookingState(b)[0], b.state === "ended" ? `It ran until ${when(b.ends_at)}.` : "Nothing was booked and nothing is paid."];
+  $("bookingState").replaceChildren(el("strong", say[0]), el("span", say[1]));
+
+  // The agreement and its money.
+  $("bookingFacts").hidden = !b || !b.agreed_at;
+  if (b?.agreed_at) {
+    const share = 1 - (me.pricing?.fee_percent ?? 15) / 100;
+    facts($("bookingFacts"), [["Time", span(b.starts_at, b.ends_at)], ["Agreed", `${eur(b.price)} for ${plural(b.days, "day")} (${eur(b.price / b.days)} per day)`],
+      ...consumer ? [["Paid so far", eur(b.paid)], ["Next payment", b.state === "booked" && b.next_at ? `${eur(b.next_part)} on ${when(b.next_at)}` : ""]]
+        : [["You receive", b.ended_by ? "" : `${eur(b.price * share)} after the fee, if it runs to its end`], ["Paid to you", "After each week, for the time the machine was online"]],
+      ["Ended early by", { consumer: "The consumer", provider: "The provider", offline: "The consumer, because the machine was offline", unpaid: "ComputeMesh, because the consumer's credit was used up" }[b.ended_by]]]);
+  }
+
+  // What was offered before.
+  $("bookingTalk").hidden = !b;
+  if (b) $("bookingOffers").replaceChildren(...[...b.offers].reverse().map((o, i) => {
+    const own = o.side === b.side, li = el("li", "", (own ? "own" : "") + (i || !open ? "" : " latest")), head = el("div");
+    head.append(el("strong", own ? "Your offer" : `${company}'s offer`), since(o.created_at));
+    li.append(head, el("p", `${eur(o.price)} for ${plural(o.days, "day")}, ${startText(o.starts_at)}`), el("span", [`${eur(o.price / o.days)} per day`, own && o.actor && `by ${o.actor}`, o.refused && "declined automatically: below the provider's lowest price"].filter(Boolean).join(" · "), "sub"));
+    if (o.message) li.append(el("q", o.message));
+    return li;
+  }));
+
+  $("bookingWrite").hidden = !deal.writing;
+  if (deal.writing) {
+    $("writeTitle").textContent = b ? "Suggest another price or time" : "Your offer";
+    const taken = (offer?.booked ?? nodes.find(n => n.id === b?.node_id)?.booked ?? []);
+    $("bookingTaken").hidden = !taken.length;
+    $("bookingTaken").textContent = "Already booked: " + taken.map(p => span(p.from, p.to)).join(", ") + ".";
+    drawOfferSum(m, consumer, offer, company);
+  }
+  const close = $("bookingClose");
+  close.textContent = deal.writing && b ? "Back" : "Close";
+  const mine = b ? b.offers.filter(o => o.side === b.side).length : 0;
+  if (!may && (open || !b)) foot.push(el("span", "Your company admin answers", "muted"));
+  else if (deal.writing) foot.push(deal.send = button("Send offer", () => sendOffer(b, m, consumer, offer, company), ""));
+  else if (open) {
+    if (b.my_turn && !o.refused) foot.push(button("Decline", () => closeTalk(b, company), "ghost danger"));
+    else foot.push(button(o.refused ? "End request" : "Take back offer", () => closeTalk(b, company), "ghost danger"));
+    if (b.my_turn && mine < MOST_OFFERS) foot.push(button(o.refused ? "Make a higher offer" : "Suggest another price", () => { deal.writing = true; $("bookingError").textContent = ""; fillOffer(o.starts_at, o.days, o.price); drawDeal(); $("bookingWrite").scrollIntoView({ block: "nearest" }); }, o.refused ? "" : "ghost"));
+    if (b.my_turn && !o.refused) foot.push(button(`Accept ${eur(o.price)}`, () => acceptOffer(b, o, consumer, company), ""));
+  } else if (b) foot.push(...agreedButtons(b, consumer, company, may, offer));
+  $("bookingActions").replaceChildren(close, ...foot);
+  if (deal.writing) offerTyped();
+}
+
+// What an offer would cost, next to what the same time costs without a booking.
+function drawOfferSum(m, consumer, offer, company) {
+  const a = readOffer(), rate = m.hourly ?? m.price ?? 0, normal = rate * 24 * a.days, fee = me.pricing?.fee_percent ?? 15;
+  const list = [["Normal price", rate && a.days ? `${eur(normal)} for ${plural(a.days, "day")}, if used all the time` : ""]];
+  if (a.price && a.days) list.push(["Your price", `${eur(a.price / a.days)} per day${normal ? a.price < normal ? `, ${Math.round(100 - 100 * a.price / normal)}% below the normal price` : a.price > normal ? `, ${Math.round(100 * a.price / normal - 100)}% above the normal price` : ", the same as the normal price" : ""}`],
+    consumer ? ["First payment", a.days <= 7 ? `${eur(a.price)} at the start, the whole price` : `${eur(firstPart(a.price, a.days))} at the start, then each week in advance`]
+      : ["You receive", `${eur(a.price * (100 - fee) / 100)} after the ${fee}% fee`]);
+  facts($("offerSum"), list);
+  $("offerBinds").textContent = `This offer binds your company. If ${company} accepts it, the machine is booked${consumer ? " and you pay for the whole time, also when you do not use it" : " and you may not use it yourself"}.`;
+  $("bookNow").hidden = !(consumer && offer?.book_day);
+  if (offer?.book_day) $("bookNowText").textContent = `${eur(offer.book_day)} per day books it at once, without waiting for an answer.`;
+}
+function offerTyped() {
+  if (!deal?.writing) return;
+  const b = deal.id && bookings.find(b => b.id === deal.id), m = b || deal.machine, consumer = !b || b.side === "consumer", offer = offers.find(o => o.id === (b ? b.node_id : m.id));
+  const f = $("bookingForm").elements, a = readOffer();
+  $("startDayBox").hidden = f.when.value !== "date";
+  drawOfferSum(m, consumer, offer, org(m.company));
+  const at = consumer && offer?.book_day ? offer.book_day * a.days : 0;
+  if (deal.send) deal.send.textContent = at && a.price >= at ? `Book now for ${eur(at)}` : "Send offer";
+}
+$("bookingForm").oninput = $("bookingForm").onchange = () => { $("bookingError").textContent = ""; offerTyped(); };
+$("bookingForm").onsubmit = e => { e.preventDefault(); deal?.send?.click(); };
+$("useBookNow").onclick = () => {
+  const b = deal.id && bookings.find(b => b.id === deal.id), offer = offers.find(o => o.id === (b ? b.node_id : deal.machine.id)), a = readOffer();
+  if (offer) $("bookingForm").elements.total.value = (offer.book_day * a.days / EURO).toFixed(2);
+  offerTyped();
+};
+$("bookingClose").onclick = () => {
+  if (deal?.writing && deal.id) { deal.writing = false; $("bookingError").textContent = ""; return drawDeal(); }
+  $("booking").close();
+};
+$("booking").onclose = () => { deal = null; };
+
+// Sends something about a booking; an error stays in the drawer, next to the buttons.
+async function bookingCall(path, body) {
+  $("bookingError").textContent = "";
+  for (const x of $("bookingActions").querySelectorAll("button")) x.disabled = true;
+  try {
+    const text = await (await api("/v1/bookings" + path, { method: "POST", body: JSON.stringify(body) })).text();
+    await refresh();
+    return text ? JSON.parse(text) : {};
+  } catch (e) {
+    $("bookingError").textContent = e.message;
+    refresh().catch(() => {}); // the other side may just have answered
+    return null;
+  } finally { for (const x of $("bookingActions").querySelectorAll("button")) x.disabled = false; }
+}
+async function sendOffer(b, m, consumer, offer, company) {
+  const a = readOffer(), f = $("bookingForm").elements, wrong = (text, field) => { $("bookingError").textContent = text; field.focus(); };
+  if (f.when.value === "date" && !a.start) return wrong("Choose the start day.", f.startday);
+  if (a.days < 1 || a.days > 365) return wrong("Choose 1 to 365 days.", f.days);
+  if (!a.price) return wrong("Enter the price for the whole time.", f.total);
+  const at = consumer && offer?.book_day ? offer.book_day * a.days : 0;
+  if (at && a.price >= at && !await ask({ title: `Book machine #${m.node_id ?? m.id} for ${eur(at)}?`, text: `${plural(a.days, "day")}, ${a.start ? "from " + when(a.start) : "starting now"}.`, ok: "Book now", points: bindingPoints(true, at, a.days, company) })) return;
+  const last = b && lastOffer(b).id;
+  const done = await bookingCall(b ? `/${b.id}/offer` : "", b ? { ...a, offer_id: last } : { ...a, node_id: m.id });
+  if (!done) return;
+  showDeal({ id: done.id });
+  if (location.hash.startsWith("#/market")) location.hash = "#/market/bookings";
+}
+const bindingPoints = (consumer, price, days, company) => consumer ? [
+  days <= 7 ? `You pay ${eur(price)} at the start.` : `You pay ${eur(firstPart(price, days))} at the start, then each week in advance, ${eur(price)} in total.`,
+  "You pay for the whole time, also when you do not use the machine. Hours when it is offline are paid back.",
+  days < 7 ? "A booking of less than 7 days cannot be ended early for money back." : "To end it early you give 7 days' notice."]
+  : [`Only ${company} can use the machine during that time. Your own jobs cannot run on it.`, "You are paid after each week, for the time the machine was online.",
+    days < 7 ? "If you end it early, you are paid for the time they had, and your profile shows it." : "To end it early you give 7 days' notice. Ending it at once is possible, but your profile shows it."];
+async function acceptOffer(b, o, consumer, company) {
+  if (await ask({ title: `Accept ${eur(o.price)} for ${plural(o.days, "day")}?`, text: `Machine #${b.node_id}, ${o.starts_at ? "from " + when(o.starts_at) : "starting now"}. This books the machine.`, ok: "Accept and book", points: bindingPoints(consumer, o.price, o.days, company) }))
+    await bookingCall(`/${b.id}/accept`, { offer_id: o.id });
+}
+async function closeTalk(b, company) {
+  const turn = b.my_turn;
+  if (await ask({ title: turn && !lastOffer(b).refused ? `Decline the offer of ${company}?` : "Take back your offer?", text: "The request ends. Nothing is booked and nothing is paid.", ok: turn && !lastOffer(b).refused ? "Decline" : "End request", danger: true }))
+    await bookingCall(`/${b.id}/decline`, {});
+}
+
+// What each side can still do about an agreed booking; the same rules as the server's.
+function agreedButtons(b, consumer, company, may, offer) {
+  const list = [], notice = Date.now() + NOTICE_DAYS * DAY, end = (label, title, points, now) => button(label, async () => {
+    if (await ask({ title, ok: "End booking", danger: true, points })) await bookingCall(`/${b.id}/end`, { now });
+  }, "ghost danger");
+  if (!bookingOn(b)) {
+    if (consumer && may && offer?.bookable) list.push(button("Book again", () => askToBook(offer, null, b.days || 30), ""));
+    return list;
+  }
+  if (may && new Date(b.starts_at) > notice) list.push(end("Cancel booking", "Cancel this booking?", ["It starts in more than 7 days, so cancelling is free for both sides."], false));
+  else if (may && consumer) {
+    if (b.down_since && Date.now() - new Date(b.down_since) >= DAY) list.push(end("Leave now", "Leave this booking now?", ["The machine has been offline for more than 24 hours.", "You get the days you paid for and did not have back."], false));
+    else if (b.days >= NOTICE_DAYS && !b.ended_by && new Date(b.ends_at) > notice) list.push(end("End early…", "End this booking early?", [`It ends in 7 days, on ${when(notice)}.`, "You pay until then. Days you paid for after that are paid back.", "This cannot be undone."], false));
+  } else if (may) {
+    if (b.days >= NOTICE_DAYS && !b.ended_by && new Date(b.ends_at) > notice) list.push(end("End in 7 days…", "End this booking with 7 days' notice?", [`It ends on ${when(notice)}. ${company} pays until then.`, "Your profile does not show this as broken.", "This cannot be undone."], false));
+    list.push(end("End now…", "End this booking at once?", [b.active ? `Jobs of ${company} get 2 minutes to save their files, then they stop.` : `It does not start, and ${company} pays nothing.`, "You are paid only for the time they had.", "Your profile shows other companies that you broke a booking."], true));
+  }
+  if (consumer && may && offer?.bookable && !b.ended_by) list.push(button("Ask for more days", () => askToBook(offer, b.ends_at, 7)));
+  if (consumer && b.active && me.consumer && offer && !b.down_since) list.push(button("Deploy a job", () => { $("booking").close(); return openDeploy(0, b.node_id); }, ""));
+  return list;
+}
+// What an owner breaks by taking a machine back or removing it; [] if nothing.
+const breaks = (n, later) => (later ? (n.booked ?? []).length : n.booked_by) ? [`This machine is booked${n.booked_by ? ` by ${org(n.booked_by)}` : ""}. The booking ends ${n.booked_by ? "at once" : "before it starts"}, you are paid only for the time they had, and your profile shows that you broke it.`] : [];
+
 // ---- partners ----
 function drawPartners() {
   const m = market, admin = me.company_admin, asked = (m.incoming ?? []).filter(r => !r.accepted), using = (m.incoming ?? []).filter(r => r.accepted);
   const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested");
-  const block = (heading, note, list, cells, tone) => {
-    if (!list.length) return [];
-    const card = el("div", "", "card flush" + (tone ? " " + tone : "")), bar = el("div", "", "cardbar"), words = el("div"), scroll = el("div", "", "scroll"), table = el("table", "", "people"), body = el("tbody");
-    words.append(el("h2", heading), el("small", note, "muted"));
-    bar.append(words);
-    rows(body, list, cells, "");
-    table.append(body);
-    scroll.append(table);
-    card.append(bar, scroll);
-    return [card];
-  };
+  const block = tableCard;
   const does = (...buttons) => { const box = el("div", "", "row-actions"); box.append(...buttons); return cell(box, "right"); };
   const shown = [
     ...block("Waiting for your answer", "Nothing of theirs runs on your machines until you accept.", asked,
@@ -2070,6 +2389,23 @@ const readTerms = f => ({
   countries: f.elements.countries.value.split(/[\s,]+/).filter(Boolean),
   vm_only: f.elements.vm_only.checked, notes: f.elements.notes.value,
 });
+async function sendLogo(image) {
+  $("offerError").textContent = "";
+  try {
+    await api("/v1/market/logo", { method: "POST", body: JSON.stringify({ image }) });
+    await refresh();
+  } catch (e) { $("offerError").textContent = $("logoState").textContent = e.message; }
+}
+$("logoPick").onclick = () => $("logoFile").click();
+$("logoRemove").onclick = () => run(async () => { if (await ask({ title: "Remove your logo?", text: "Others see your initials instead.", ok: "Remove", danger: true })) await sendLogo(""); });
+$("logoFile").onchange = () => {
+  const file = $("logoFile").files[0], reader = new FileReader();
+  $("logoFile").value = "";
+  if (!file) return;
+  if (file.size > 1 << 20) { $("logoState").textContent = "The logo must be smaller than 1 MB."; return; }
+  reader.onload = () => sendLogo(reader.result.split(",")[1] ?? "");
+  reader.readAsDataURL(file);
+};
 $("offerForm").oninput = () => { $("offerForm").dataset.edited = "1"; $("offerSaved").textContent = "Not saved yet"; drawPreview(); };
 $("offerForm").onsubmit = async e => {
   e.preventDefault();
@@ -2295,6 +2631,7 @@ const euro = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toLocale
 const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const hourly = price => price ? `${price2(price)} per hour` : "No price set";
 const BILLING_RULES = "Billed per second of running time, at least 1 minute. The price is fixed when the job is deployed, and the machine is released when the job ends.";
+const entryName = e => !e.booking_id ? kinds[e.kind] : e.kind === "charge" ? e.amount > 0 ? "Booking refund" : "Booking payment" : e.kind === "earning" ? "Booking earning" : kinds[e.kind];
 const kinds = { credit: "Credit", charge: "Job charge", earning: "Earning", fee: "ComputeMesh fee" };
 
 async function drawBilling() {
@@ -2303,19 +2640,20 @@ async function drawBilling() {
   $("bKpis").replaceChildren(
     kpi(me.admin ? "Platform fees" : "Balance", euro(b.balance), me.admin ? "Earned by the platform" : me.consumer ? "The operator adds credit" : "Earnings so far"),
     ...(me.consumer ? [kpi(me.admin ? "Paid by consumers this month" : "Spent this month", euro(b.month_spent), `${euro(b.spent)} in total`)] : []),
-    ...(me.consumer && !me.admin ? [kpi("Held", euro(b.reserved), "For jobs that have not ended")] : []),
+    ...(me.consumer && !me.admin ? [kpi("Held", euro(b.reserved), bookings.some(b => b.side === "consumer" && bookingOn(b)) ? "For running jobs and the next booking payment" : "For jobs that have not ended")] : []),
     ...(me.provider ? [kpi(me.admin ? "Earned by providers" : "Earned", euro(b.earned), me.admin ? "In total" : "From partners' jobs, in total")] : []));
   $("bRules").replaceChildren(...[
     "Billed per second of running time, at least 1 minute.",
     "The price is fixed when the job is deployed.",
     "Jobs on your own machines are free, and so are runs that fail because of the machine.",
+    "A booking is paid each week in advance, also for days without a job. Its jobs cost nothing more.",
     "A job whose own program fails is charged for the time it used.",
     ...(me.provider ? [`Providers set an hourly price and receive ${100 - p.fee_percent}% of it.`] : [])].map(t => el("li", t)));
   const costs = (b.month_by_job ?? []).slice(0, 5);
   $("costCard").hidden = !costs.length;
   $("bCosts").replaceChildren(...costs.map(c => {
-    const li = el("li"), name = el("a", c.name || "Job #" + c.job_id), bar = el("i");
-    name.href = "#/jobs/" + c.job_id;
+    const li = el("li"), name = el("a", c.booking_id ? "Booking #" + c.booking_id : c.name || "Job #" + c.job_id), bar = el("i");
+    name.href = c.booking_id ? "#/market/bookings" : "#/jobs/" + c.job_id;
     bar.style.width = Math.max(2, 100 * c.amount / costs[0].amount) + "%";
     li.append(name, el("span", euro(c.amount)), bar);
     return li;
@@ -2326,13 +2664,13 @@ async function drawBilling() {
   $("bWho").hidden = !me.admin;
   pager($("billPager"), "bills", b.total_entries, 25, () => run(drawBilling));
   rows($("bEntries"), b.entries ?? [], e => {
-    const what = el("td"), about = el("span", e.job_id ? "Job #" + e.job_id : "", "sub");
+    const what = el("td"), about = el("span", e.job_id ? "Job #" + e.job_id : e.booking_id ? "Booking #" + e.booking_id : "", "sub");
     if (e.job_name && e.kind === "charge") {
       const link = el("a", e.job_name);
       link.href = "#/jobs/" + e.job_id;
       about.prepend(link, " · ");
     }
-    what.append(el("strong", kinds[e.kind]), about);
+    what.append(el("strong", entryName(e)), about);
     return [el("td", when(e.created_at)), what, ...(me.admin ? [el("td", org(e.account))] : []),
       el("td", (e.amount > 0 ? "+" : "") + money(e.amount), "right num" + (e.amount > 0 ? " plus" : ""))];
   }, blank("No transactions yet", "Credit, job charges and earnings appear here."));
@@ -2423,10 +2761,10 @@ function showSecret(box, made) {
 const chip = (text, tone = "") => el("span", text, "chip " + tone);
 const badges = list => { const box = el("div", "", "chips"); box.append(...list); return cell(box); };
 // A name with its initials, and a line under it.
-function identityCell(name, under) {
+function identityCell(name, under, company) {
   const box = el("div", "", "who"), words = el("div", "");
   words.append(el("strong", name), el("small", under));
-  box.append(el("span", initialsOf(name), "avatar"), words);
+  box.append(company ? avatar(company) : el("span", initialsOf(name), "avatar"), words);
   return cell(box);
 }
 const matches = (input, ...values) => values.join(" ").toLowerCase().includes($(input).value.trim().toLowerCase());
@@ -2614,11 +2952,13 @@ async function refresh() {
   nodes = (list ?? []).map(onePrice);
   if (me.company || me.admin) market = await (await api("/v1/market")).json();
   if (me.pricing) bill = await (await api("/v1/billing")).json();
+  bookings = me.pricing && me.company ? await (await api("/v1/bookings")).json() ?? [] : [];
   if ($("hardware").open) watchConnect();
   if ($("share").open) drawShare();
   allJobs = newest ?? [];
   if (me.consumer && route().page === "jobs") await loadJobs();
   offers = (shared ?? []).map(onePrice);
+  if ($("booking").open) drawDeal();
   inbox = await (await api("/v1/notices")).json();
   drawNotices();
   drawEndings();
@@ -2655,13 +2995,17 @@ async function refresh() {
     return n;
   };
   const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
-    + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0, "company profile");
+    + toAnswer()
+    + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length + (market.logos ?? []).length : 0, "company profile or logo");
   // Requests of ours that were accepted since this browser last showed them.
   const partners = (market.companies ?? []).filter(c => c.status === "partner").map(c => c.name);
   const seenKey = "partners:" + me.account, stored = JSON.parse(localStorage.getItem(seenKey) || "null");
   const onMarket = location.hash.startsWith("#/market");
   if (!stored || onMarket) localStorage.setItem(seenKey, JSON.stringify(partners));
   const news = stored && !onMarket ? partners.filter(p => !stored.includes(p)) : [];
+  $("nPartners").textContent = (+$("nPartners").textContent || 0) + toAnswer();
+  $("nPartners").hidden = !+$("nPartners").textContent;
+  if (toAnswer()) $("nPartners").title = "Requests and offers waiting for your answer";
   const toSee = (+$("nReviews").textContent || 0) * !$("nReviews").hidden + news.length;
   $("nReviews").textContent = toSee;
   $("nReviews").hidden = !toSee;
@@ -2854,7 +3198,11 @@ function checkFit() {
   }
   // A job no machine could take would only sit there.
   $("deployButton").disabled = r.tone === "todo";
-  $("priceBox").hidden = !me.pricing;
+  $("maxPriceBox").hidden = !me.pricing;
+  const booked = chosenBooking();
+  $("bookedBox").hidden = !booked;
+  $("giveWay").hidden = me.on_demand || !!booked;
+  if (booked) $("bookedText").textContent = `You have booked this machine until ${when(booked.ends_at)}. This job costs nothing more.`;
   markRows(f);
   summarise();
 }
@@ -2915,10 +3263,10 @@ function summarise() {
   const own = nodes.some(n => n.id === +f.node.value);
   if (me.pricing && !me.admin && !yamlMode && !own && !f.network.checked) {
     const asked = Math.round((+f.maxprice.value || 0) * 1e6), chosen = chosenOffer();
-    const rate = chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
+    const rate = chosen?.booking_id ? 0 : chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
     max = rate * Math.max(+f.timeout.value, 60) / 3600;
   }
-  $("summary").textContent = `Run ${what} on ${where}${size}` + (max ? ` · at most ${money(max)}` : f.network.checked ? " · free on your own machines" : "");
+  $("summary").textContent = `Run ${what} on ${where}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
   $("billingNote").hidden = !me.pricing;
   $("billingNote").textContent = BILLING_RULES;
 }
@@ -2952,7 +3300,9 @@ const offerLevel = o => o.confidential ? "Confidential (AMD SEV-SNP)" : o.standa
 function pickRow(m, title, from, best) {
   const label = el("label", "", "pick"), input = document.createElement("input"), who = el("span", "", "who");
   input.type = "radio"; input.name = "node"; input.value = m?.id ?? 0;
-  label.append(input, who);
+  const face = el("span", "", "face");
+  if (m) face.append(avatar(m.mine ? me.account : m.company, "avatar small"));
+  label.append(input, face, who);
   if (!m) {
     who.append(el("strong", title), el("span", from, "sub"));
     label.append(el("span", "Recommended", "badge succeeded"));
@@ -2966,7 +3316,7 @@ function pickRow(m, title, from, best) {
   distance.append(m.offline ? el("span", "–", "muted") : meter(m, best));
   const price = el("span", "", "price");
   const spot = $("submitForm").elements.plan.value === "spot", cost = (spot && m.spot_price) || m.price;
-  price.append(el("strong", m.mine ? "Free" : cost ? price2(cost) : "–"), el("span", m.mine ? "yours" : m.spot_only && me.on_demand ? "per hour, Spot only" : "per hour", "sub"));
+  price.append(el("strong", m.booking_id ? "Booked" : m.mine ? "Free" : cost ? price2(cost) : "–"), el("span", m.booking_id ? "already paid" : m.mine ? "yours" : m.spot_only && me.on_demand ? "per hour, Spot only" : "per hour", "sub"));
   label.append(size, distance, price);
   return label;
 }
@@ -3000,6 +3350,7 @@ function markRows(f) {
   }
 }
 
+const chosenBooking = () => { const o = chosenOffer(); return o?.booking_id ? bookings.find(b => b.id === o.booking_id) : null; };
 const chosenOffer = () => offers.find(o => o.id && o.id === +$("submitForm").elements.node.value);
 
 function fitSize() {
@@ -3048,9 +3399,10 @@ async function openDeploy(from = 0, node = 0, file = "") {
   run(async () => { const before = sshKeys.length; await loadSSHKeys(); if (sshKeys.length !== before && !$("submitForm").elements.sshpick.value) fillSSH(); });
   $("webBox").hidden = !me.web_apps;
   $("planField").hidden = !me.on_demand;
-  $("giveWay").hidden = me.on_demand;
   $("submit").showModal();
   document.querySelector("#submit .body").scrollTop = 0;
+  const chosen = $("machineCards").querySelector("input:checked")?.closest("label");
+  $("machineCards").scrollTop = chosen ? chosen.offsetTop - $("machineCards").offsetTop - 60 : 0;
   run(async () => {
     await fillBucket();
     if (file) $("submitForm").elements[/\.(gguf|safetensors)$/.test(file) ? "model" : "object"].value = file;
@@ -3061,7 +3413,9 @@ $("submitForm").onsubmit = async e => {
   const f = e.target.elements;
   try {
     // From this browser the server only knows its own part of the way.
-    const from = source(), limit = +f.maxlat.value;
+    const from = source(), limit = +f.maxlat.value, booked = chosenBooking();
+    // The server ends the job a little before the booking, whatever is asked here.
+    const runFor = booked && f.bookedtime.checked && !yamlMode ? Math.max(60, Math.ceil((new Date(booked.ends_at) - Date.now()) / 1000)) : +f.timeout.value;
     const extra = { keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), allow_ips: $("allowBox").hidden ? [] : addresses(f.allowips.value), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, keep_model: !!f.model.value && f.keepmodel.checked, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
@@ -3075,8 +3429,8 @@ $("submitForm").onsubmit = async e => {
     });
     await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, always: f.always.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, always: f.always.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
       from: cloneFrom, node_id: +f.node.value, name: f.name.value,
-      type: f.type.value, image: f.image.value.trim(), command: !f.command.value.trim() && me.web_apps && +f.webport.value ? [] : ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? "sleep 86400" : f.command.value], input,
-      cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: +f.timeout.value,
+      type: f.type.value, image: f.image.value.trim(), command: !f.command.value.trim() && me.web_apps && +f.webport.value ? [] : ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? `sleep ${runFor}` : f.command.value], input,
+      cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: runFor,
       arch: nodes[0]?.arch ?? "amd64" }) });
     const key = f.sshkey.value.trim();
     // The job runs either way; a key that is saved already is no problem.

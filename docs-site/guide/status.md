@@ -12,6 +12,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Hosting with `deploy/hosted`, which runs the preview at computemesh.io
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
+- [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
 - Renting a cluster
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts

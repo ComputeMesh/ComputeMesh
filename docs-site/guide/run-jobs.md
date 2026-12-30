@@ -5,7 +5,7 @@ A job takes an input, runs a container and gives back a result.
 1. Sign in and choose **Deploy job**.
 2. **Choose a task**: a ready-made type, or your own container image pinned by digest.
 3. **Choose the input**: a file from your [connected storage](./storage), or a link. A self-hosted server can also accept an upload of up to 100 MB.
-4. **Choose a size**: processors, memory, disk and a time limit of up to 24 hours.
+4. **Choose a size**: processors, memory, disk and a time limit of up to 24 hours. On a machine you have [booked](./bookings), a job can run until the booking ends.
 5. **Choose where**: any machine that fits, or a particular one. You can set a highest hourly price, a [location and a longest latency](./placement).
 
 The input appears in the job as `/in/input`. Write the output to `/out/result`. With connected storage, the result is saved to your bucket.
@@ -22,7 +22,7 @@ The input appears in the job as `/in/input`. Write the output to `/out/result`. 
 
 ## On demand and Spot
 
-On another company's machine, every job is a **Spot** job: the provider can take the machine back at any time, after a countdown of 2 minutes. Your own machines are not affected. That is why idle machines can be lent at all: their owners get them back when they need them.
+On another company's machine, every job is a **Spot** job: the provider can take the machine back at any time, after a countdown of 2 minutes. Your own machines are not affected. That is why idle machines can be lent at all: their owners get them back when they need them. To keep a machine for longer, [book it](./bookings).
 
 An [operator](./hosting#on-demand-jobs) can also switch on **On demand** jobs. You then choose when you deploy. This is off on computemesh.io.
 

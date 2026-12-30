@@ -178,7 +178,7 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 	}
 	if !req.Approve {
 		s.tell(r.Context(), ask.Email, message{subject: "Your registration was not approved",
-			text: "Thank you for your interest in ComputeMesh. We could not approve this registration.\n" + fact("Company", companyLabel(ask.Company)) + fact("Status", "Not approved"),
+			text: "Thank you for your interest in ComputeMesh. We could not approve this registration.\n" + fact("Company", store.CompanyLabel(ask.Company)) + fact("Status", "Not approved"),
 			why:  "this address was used to register a company on ComputeMesh."})
 		reply(w, map[string]string{"email": ask.Email})
 		return
@@ -193,8 +193,8 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 const passwordFollows = " The person who added you gives you your first password separately."
 
 func companyReady(company, subject string) message {
-	return message{subject: subject, text: "Your company is ready to use." + passwordFollows + "\n" + fact("Company", companyLabel(company)) + fact("Status", "Active"),
-		button: "Sign in", page: "overview", why: "you are an admin of " + companyLabel(company) + "."}
+	return message{subject: subject, text: "Your company is ready to use." + passwordFollows + "\n" + fact("Company", store.CompanyLabel(company)) + fact("Status", "Active"),
+		button: "Sign in", page: "overview", why: "you are an admin of " + store.CompanyLabel(company) + "."}
 }
 
 // invited emails a new person their invitation. Where email is not set up, or
@@ -283,7 +283,7 @@ func (s *Server) addCompany(w http.ResponseWriter, r *http.Request, _ store.User
 	}
 	made, sent := s.invited(r.Context(), ask.Email, password)
 	if !sent {
-		s.tell(r.Context(), ask.Email, companyReady(ask.Company, companyLabel(ask.Company)+" is on ComputeMesh"))
+		s.tell(r.Context(), ask.Email, companyReady(ask.Company, store.CompanyLabel(ask.Company)+" is on ComputeMesh"))
 	}
 	reply(w, made)
 }
@@ -337,7 +337,7 @@ func (s *Server) suspendCompany(w http.ResponseWriter, r *http.Request, _ store.
 	}
 	for _, m := range members {
 		if m.Admin && m.Enabled {
-			label := companyLabel(name)
+			label := store.CompanyLabel(name)
 			note := message{subject: label + " is " + state, text: "Your company can use ComputeMesh again.\n" + fact("Company", label) + fact("Status", "Active"),
 				button: "Sign in", page: "overview", why: "you are an admin of " + label + "."}
 			if req.Suspended {
@@ -395,8 +395,8 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, _ store.User,
 	}
 	made, sent := s.invited(r.Context(), m.Email, password)
 	if !sent {
-		s.tell(r.Context(), m.Email, message{subject: "You were added to " + companyLabel(company),
-			text:   "A company admin added you on ComputeMesh, where companies share computers and run work on each other's hardware." + passwordFollows + "\n" + fact("Company", companyLabel(company)) + fact("You sign in with", m.Email),
+		s.tell(r.Context(), m.Email, message{subject: "You were added to " + store.CompanyLabel(company),
+			text:   "A company admin added you on ComputeMesh, where companies share computers and run work on each other's hardware." + passwordFollows + "\n" + fact("Company", store.CompanyLabel(company)) + fact("You sign in with", m.Email),
 			button: "Sign in", page: "overview", why: "someone added this address to ComputeMesh."})
 	}
 	reply(w, made)
@@ -464,7 +464,7 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 		if !m.Enabled {
 			state = "removed"
 		}
-		label := companyLabel(company)
+		label := store.CompanyLabel(company)
 		note := message{subject: "Your access to " + label + " was " + state, text: "You can sign in again.\n" + fact("Company", label) + fact("Status", "Active"),
 			button: "Sign in", page: "overview", why: "you have an account on ComputeMesh."}
 		if !m.Enabled {

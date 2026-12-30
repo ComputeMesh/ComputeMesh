@@ -21,10 +21,13 @@ type Scheduler struct {
 
 // Expire returns jobs with expired leases to pending, or fails them after MaxAttempts.
 func (s Scheduler) Expire(ctx context.Context) error {
+	if err := s.RunBookings(ctx); err != nil {
+		return err
+	}
 	_, err := s.DB.Exec(ctx, `WITH dead AS (
 		UPDATE leases SET active=false, ended_at=now(), outcome='lost' WHERE active AND expiry < now() RETURNING job_id, node_id)
 		UPDATE jobs j SET state = CASE WHEN j.attempts >= $1 THEN 'failed' ELSE 'pending' END,
-			target_node = CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
+			target_node = CASE WHEN j.interruptible AND j.booking_id IS NULL AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
 		FROM dead d JOIN nodes n ON n.id=d.node_id
 		WHERE j.id=d.job_id AND j.state IN ('assigned','running')`, store.MaxAttempts)
 	if err != nil {
@@ -46,12 +49,28 @@ func (s Scheduler) Expire(ctx context.Context) error {
 // interruptible jobs on a reclaimed machine, and every job on one being removed.
 // It ends all of them, or the lease $1. Nothing is charged, no attempt is used
 // up, and the job may go to another machine.
+// A job whose booking is over ends with it.
+const (
+	goesOn = `state = CASE WHEN booking_id IS NULL THEN 'pending' ELSE 'cancelled' END, attempts=attempts-1,
+		target_node = CASE WHEN booking_id IS NULL THEN NULL ELSE target_node END`
+	takenBy = `CASE WHEN j.booking_id IS NOT NULL THEN 'ended' WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked'
+		AND b.starts_at <= now() + interval '2 minutes' AND b.ends_at > now()) THEN 'booked' ELSE 'reclaimed' END`
+	// inBooking: the job belongs to the booking the machine is in now.
+	inBooking = `EXISTS (SELECT 1 FROM bookings b WHERE b.id=j.booking_id AND b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())`
+	// bookedOut: the machine is booked now, or before the job could be done. A
+	// job that may be stopped needs ten minutes only.
+	bookedOut = `(j.booking_id IS NULL AND EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.ends_at > now()
+		AND b.starts_at <= now() + CASE WHEN j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id THEN interval '10 minutes' ELSE j.timeout_s * interval '1 second' END))`
+	// unpaid: a job for its company's own machines, which nobody else is paid for.
+	unpaid = `(j.rate IS NULL AND j.booking_id IS NULL AND j.account_id IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id)`
+)
+
 const takeBack = `WITH taken AS (
-	UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
+	UPDATE leases l SET active=false, ended_at=now(), outcome=` + takenBy + ` FROM jobs j, nodes n
 	WHERE l.active AND ($1::bigint = 0 OR l.id = $1) AND j.id=l.job_id AND n.id=l.node_id
 	  AND ` + store.EndsAt + ` <= now()
 	RETURNING l.job_id)
-	UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL
+	UPDATE jobs SET ` + goesOn + `
 	WHERE id IN (SELECT job_id FROM taken) AND state IN ('assigned','running')`
 
 // ReclaimAt says when a lease's machine will be taken back from its job; nil if it will not.
@@ -84,10 +103,11 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  -- sealed jobs go to confidential machines, and those take nothing else
 			  AND j.confidential = n.confidential
 			  AND (NOT n.batch_only OR (NOT j.cluster AND NOT j.network AND j.endpoint = 0 AND j.image <> 'mesh.local/notebook:v1'))
-			  AND (($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
+			  AND NOT `+bookedOut+` AND (j.booking_id IS NULL OR `+inBooking+`) AND NOT ($4 AND `+unpaid+`)
+			  AND ((j.booking_id IS NOT NULL AND (n.isolated OR (n.sandboxed AND j.allow_standard))) OR ($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
 				AND terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- with billing on, a machine without a price takes its owner's jobs only
-			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0)
+			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0 OR j.booking_id IS NOT NULL)
 			  AND (j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id
 				OR COALESCE(NULLIF(price_for(n.id, j.account_id, j.interruptible), 0), j.rate) <= COALESCE(j.price_cap, j.rate))
 			  AND NOT EXISTS (SELECT 1 FROM leases WHERE node_id=n.id AND active)
@@ -99,8 +119,8 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  -- a list of allowed addresses needs an agent that enforces it, and the owner may ask for one
 			  AND (j.allow_ips = '{}' OR n.firewall) AND (NOT n.require_allow OR j.allow_ips <> '{}' OR (j.ssh_key = '' AND j.web_port = 0))
 			  -- a reclaimed machine runs only its owner's jobs, and one being removed runs none
-			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id) AND n.remove_at IS NULL
-			  AND (NOT n.spot_only OR j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  AND (n.reclaim_at IS NULL OR j.booking_id IS NOT NULL OR j.account_id IS NOT DISTINCT FROM n.account_id) AND n.remove_at IS NULL
+			  AND (NOT n.spot_only OR j.booking_id IS NOT NULL OR j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- a suspended company neither runs jobs nor lends its machines
 			  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.suspended AND (a.id = j.account_id OR a.id = n.account_id))
 			  -- a ready-made job needs its image, if the machine says what it has
@@ -232,10 +252,10 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 		}
 		if !r.Success {
 			tag, err := tx.Exec(ctx, `WITH taken AS (
-				UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
+				UPDATE leases l SET active=false, ended_at=now(), outcome=`+takenBy+` FROM jobs j, nodes n
 				WHERE l.id=$1 AND j.id=l.job_id AND n.id=l.node_id AND `+store.EndsAt+` IS NOT NULL
 				RETURNING l.job_id)
-				UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL WHERE id IN (SELECT job_id FROM taken)`, lease)
+				UPDATE jobs SET `+goesOn+` WHERE id IN (SELECT job_id FROM taken)`, lease)
 			if err != nil || tag.RowsAffected() > 0 {
 				return err
 			}
@@ -278,7 +298,7 @@ func (s Scheduler) Release(ctx context.Context, lease, node int64) error {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE jobs j SET state='pending', attempts=j.attempts-1,
-			target_node = CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
+			target_node = CASE WHEN j.interruptible AND j.booking_id IS NULL AND j.account_id IS DISTINCT FROM n.account_id THEN NULL ELSE j.target_node END
 			FROM nodes n WHERE j.id=$1 AND n.id=$2`, job, node)
 		return err
 	})

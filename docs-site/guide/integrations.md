@@ -33,4 +33,13 @@ In [signal-only mode](./hosting#signal-only), as on computemesh.io, job data doe
 
 The result is written to `computemesh-results/` in your storage. Through `/mcp` the assistant cannot read it.
 
+### Negotiate bookings
+
+With a Manager or Admin key, an assistant can also [book machines](./bookings) and negotiate the price, for a consumer or a provider. For example: "Ask for machine 12 for 30 days. Start at 50 euros and do not go over 65 without asking me."
+
+- It can list offers, make one, accept, decline and end a booking. With a Viewer or Jobs key it can only look.
+- The rules are the same as in the web app: an offer binds your company, and each side can make up to 5.
+- The assistant is told to ask you before it commits your company. The server cannot check that it did, so set limits in your instructions, and a [lowest price](./bookings#for-providers) as a provider.
+- The history of offers shows that an access key was used.
+
 Each access key has a role, so you decide what an assistant may do. See [Roles and access](./roles).

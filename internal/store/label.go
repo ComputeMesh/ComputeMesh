@@ -1,6 +1,11 @@
-package api
+package store
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+var shortName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
 
 // Words of a company name that are not simply written with a capital. The web
 // page has the same list (app.js, org).
@@ -10,11 +15,11 @@ var (
 	shortWords = map[string]string{"ai": "AI", "it": "IT", "gpu": "GPU", "hpc": "HPC", "eu": "EU", "and": "and", "of": "of"}
 )
 
-// companyLabel writes a company's short name the way people read it:
+// CompanyLabel writes a company's short name the way people read it:
 // "example-labs-gmbh" becomes "Example Labs GmbH". Two different short names
 // never look the same, so one company cannot pass for another.
-func companyLabel(name string) string {
-	if !groupName.MatchString(name) || strings.Contains(name, "--") || strings.HasSuffix(name, "-") {
+func CompanyLabel(name string) string {
+	if !shortName.MatchString(name) || strings.Contains(name, "--") || strings.HasSuffix(name, "-") {
 		return name
 	}
 	words := strings.Split(name, "-")

@@ -22,6 +22,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Managing a machine is one panel: sharing and price, network and SSH, energy and location, take back or remove.
 
 **New**
+- [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
+- [Company logos](./providers#show-your-logo) in the marketplace and on machines, once the operator has approved them
 - [Download your company's data](./data-protection#download-your-data) as one file
 - [A local server with one Docker command](./try-it#a-real-server-with-docker)
 - [Pods with SSH](./pods), straight to the machine

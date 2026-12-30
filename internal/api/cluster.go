@@ -61,7 +61,7 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 			}
 		}
 		i = slices.IndexFunc(offers, func(o store.Offer) bool {
-			return o.Partner && o.ID == req.Node && o.EndsAt == nil && o.Clusters && !o.Standard
+			return o.Partner && o.ID == req.Node && (o.EndsAt == nil || o.Mine != 0) && o.Clusters && !o.Standard
 		})
 		if i < 0 {
 			http.Error(w, "that machine does not offer clusters to you", http.StatusBadRequest)

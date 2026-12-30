@@ -33,6 +33,27 @@ type orders struct {
 	mu     sync.Mutex
 	ends   time.Time // when the machine is taken away; zero if it is not
 	finish bool
+	// Newer links for a job that outlives those it started with; "" if none.
+	volumePut, outputURL string
+}
+
+// fresh puts the newest links in place of the first ones.
+func (o *orders) fresh(c api.ClaimResponse) api.ClaimResponse {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.volumePut != "" {
+		c.VolumePut = o.volumePut
+	}
+	if o.outputURL != "" {
+		c.OutputURL = o.outputURL
+	}
+	return c
+}
+
+func (o *orders) relink(volumePut, outputURL string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.volumePut, o.outputURL = volumePut, outputURL
 }
 
 func (o *orders) hear(endsIn *float64, finish bool) {

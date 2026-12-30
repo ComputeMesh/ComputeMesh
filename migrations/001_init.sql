@@ -474,12 +474,12 @@ CREATE OR REPLACE FUNCTION job_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO notices (account_id, node_id, kind, text)
   SELECT j.account_id, NEW.node_id, 'stopped', format('Job #%s stopped: machine #%s %s. Open the job to see whether it is waiting for another machine or has failed.',
-    j.id, NEW.node_id, CASE NEW.outcome WHEN 'lost' THEN 'went offline' WHEN 'reclaimed' THEN 'was taken back by its owner' ELSE 'was taken out of service' END)
+    j.id, NEW.node_id, CASE NEW.outcome WHEN 'lost' THEN 'went offline' WHEN 'reclaimed' THEN 'was taken back by its owner' WHEN 'booked' THEN 'was booked by another company' ELSE 'was taken out of service' END)
   FROM jobs j WHERE j.id = NEW.job_id AND j.account_id IS NOT NULL;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER job_stopped AFTER UPDATE OF active ON leases FOR EACH ROW
-  WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed')) EXECUTE FUNCTION job_stopped();
+  WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed', 'booked')) EXECUTE FUNCTION job_stopped();
 -- A machine being removed leaves at this time; NULL: it stays.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS remove_at timestamptz;
 -- The owner asked for the machine back, or removes it: say so while the job still
@@ -562,3 +562,71 @@ CREATE TABLE IF NOT EXISTS ssh_keys (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ssh_key_once ON ssh_keys ((COALESCE(account_id, 0)), owner, fingerprint);
+
+-- Bookings: one company keeps another's machine for itself for some days, at a
+-- price both agreed on by sending each other offers.
+CREATE TABLE IF NOT EXISTS bookings (
+  id           bigserial PRIMARY KEY,
+  node_id      bigint NOT NULL REFERENCES nodes,
+  provider     bigint NOT NULL REFERENCES accounts,
+  consumer     bigint NOT NULL REFERENCES accounts,
+  state        text NOT NULL DEFAULT 'open'
+               CHECK (state IN ('open','declined','withdrawn','expired','taken','booked','cancelled','ended')),
+  turn         text NOT NULL,       -- who answers: provider or consumer
+  answer_by    timestamptz NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  -- what was agreed; the days and price never change afterwards
+  days         int    NOT NULL DEFAULT 0,
+  price        bigint NOT NULL DEFAULT 0,
+  agreed_at    timestamptz,
+  agreed_by    text NOT NULL DEFAULT '',
+  starts_at    timestamptz,
+  ends_at      timestamptz,         -- earlier than planned once somebody ends it
+  started      boolean NOT NULL DEFAULT false,
+  ended_by     text NOT NULL DEFAULT '', -- consumer, provider, offline or unpaid
+  broken       boolean NOT NULL DEFAULT false, -- the provider ended it without the notice
+  -- The consumer pays each part in advance. The provider gets it when the part
+  -- is over, less the time the machine could not be used.
+  paid_days    int    NOT NULL DEFAULT 0,
+  settled_days int    NOT NULL DEFAULT 0,
+  down_since   timestamptz,         -- NULL: the machine can be used
+  down_s       double precision NOT NULL DEFAULT 0, -- in the part being settled
+  warned_days  int    NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS bookings_by_node ON bookings (node_id) WHERE state = 'booked';
+CREATE TABLE IF NOT EXISTS booking_offers (
+  id         bigserial PRIMARY KEY,
+  booking_id bigint NOT NULL REFERENCES bookings ON DELETE CASCADE,
+  side       text NOT NULL,         -- provider or consumer
+  actor      text NOT NULL,
+  price      bigint NOT NULL,       -- for the whole time
+  days       int NOT NULL,
+  starts_at  timestamptz,           -- NULL: as soon as it is accepted
+  message    text NOT NULL DEFAULT '',
+  refused    boolean NOT NULL DEFAULT false, -- below the provider's lowest price
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS booking_offers_by_booking ON booking_offers (booking_id, id);
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS bookable boolean NOT NULL DEFAULT true;
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_day bigint NOT NULL DEFAULT 0; -- a day at this price is booked at once; 0: never
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_min bigint NOT NULL DEFAULT 0; -- a day for less is refused; only the owner sees it
+ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings; -- runs only on that booking's machine
+CREATE INDEX IF NOT EXISTS jobs_by_booking ON jobs (booking_id) WHERE booking_id IS NOT NULL;
+ALTER TABLE ledger ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings;
+-- Notices about bookings are emailed as well.
+ALTER TABLE notices ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT '';
+ALTER TABLE notices ADD COLUMN IF NOT EXISTS mailed boolean NOT NULL DEFAULT true;
+-- What the first so many days of a booking cost. Parts always add up to the price.
+CREATE OR REPLACE FUNCTION booking_cost(price bigint, days int, first int) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
+	SELECT price * LEAST(first, days) / days
+$$;
+-- The next part a booking has to pay: a week, or what is left of it.
+CREATE OR REPLACE FUNCTION booking_next(b bookings) RETURNS bigint LANGUAGE sql STABLE AS $$
+	SELECT CASE WHEN b.state <> 'booked' OR b.starts_at + b.paid_days * interval '24 hours' >= b.ends_at THEN 0
+		-- not beyond the day it ends, if somebody ended it early
+		ELSE booking_cost(b.price, b.days, LEAST(b.paid_days + 7, ceil(extract(epoch FROM b.ends_at - b.starts_at) / 86400)::int)) - booking_cost(b.price, b.days, b.paid_days) END
+$$;
+
+-- A company's logo, always a PNG this server drew. logo_new waits for the operator.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS logo bytea;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS logo_new bytea;

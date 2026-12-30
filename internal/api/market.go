@@ -134,8 +134,8 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		if owner, err := s.Sched.AccountName(r.Context(), req.Owner); err != nil {
 			log.Print("email: ", err)
 		} else {
-			s.tellAdmins(r.Context(), owner, message{subject: companyLabel(u.Account) + " asks to use your machines",
-				text:   "They would like to run their jobs on the machines you offer. Nothing runs until you accept.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Waiting for your answer"),
+			s.tellAdmins(r.Context(), owner, message{subject: store.CompanyLabel(u.Account) + " asks to use your machines",
+				text:   "They would like to run their jobs on the machines you offer. Nothing runs until you accept.\n" + fact("Company", store.CompanyLabel(u.Account)) + fact("Status", "Waiting for your answer"),
 				button: "Review request", page: "market/partners"})
 		}
 	}
@@ -166,12 +166,12 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	if req.Accept {
-		s.tellAdmins(r.Context(), req.Company, message{subject: companyLabel(u.Account) + " accepted your request",
-			text:   "You can now run jobs on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Accepted"),
+		s.tellAdmins(r.Context(), req.Company, message{subject: store.CompanyLabel(u.Account) + " accepted your request",
+			text:   "You can now run jobs on their machines.\n" + fact("Company", store.CompanyLabel(u.Account)) + fact("Status", "Accepted"),
 			button: "See their machines", page: "market/machines"})
 	} else {
-		s.tellAdmins(r.Context(), req.Company, message{subject: "No partnership with " + companyLabel(u.Account),
-			text:   "They declined your request or ended the partnership. New jobs no longer run on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Declined"),
+		s.tellAdmins(r.Context(), req.Company, message{subject: "No partnership with " + store.CompanyLabel(u.Account),
+			text:   "They declined your request or ended the partnership. New jobs no longer run on their machines.\n" + fact("Company", store.CompanyLabel(u.Account)) + fact("Status", "Declined"),
 			button: "Find other companies", page: "market"})
 	}
 }
@@ -186,7 +186,7 @@ func (s *Server) tellAdmins(ctx context.Context, company string, m message) {
 		log.Print("email: ", err)
 		return
 	}
-	m.why = "you are an admin of " + companyLabel(company) + "."
+	m.why = "you are an admin of " + store.CompanyLabel(company) + "."
 	for _, person := range members {
 		if person.Admin && person.Enabled {
 			s.tell(ctx, person.Email, m)

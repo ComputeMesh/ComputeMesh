@@ -23,6 +23,14 @@ You receive the price of the time used, minus the platform fee. The app shows yo
 
 Earnings are recorded, but automatic payouts are not built yet. Agree with the operator how and when you are paid. See [Pricing and billing](./pricing).
 
+## Lend it for longer
+
+Partners can ask to [book a machine](./bookings) for days or months, at a price you agree on. You answer each request, or set a price at which it is booked at once. In **Manage**, **Bookings**, you can switch this off for a machine.
+
+## Show your logo
+
+In **Marketplace**, **Your offer**, a company admin can upload a logo as PNG or JPEG. Once the operator has approved it, partners and companies that look for capacity see it on your card and on each of your machines. Use only a logo that belongs to your company.
+
 ## Changing a price
 
 - A **lower** price applies to the next job.
@@ -47,6 +55,7 @@ Nothing disappears without warning. You and the companies that use the machine s
 
 - No new jobs from others start once the countdown begins.
 - Jobs that stop go back in the queue. You are not paid for those runs.
+- A [booked](./bookings) machine is different: taking it back or removing it breaks the booking. ComputeMesh asks you first.
 - During the countdown you can change your mind with **Keep sharing** or **Keep machine**. A machine you took back can be shared again at any time. A removed one has to be added again.
 - Please take back, rather than remove, a machine that is running an On demand job for a partner.
 

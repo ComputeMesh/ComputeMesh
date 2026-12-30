@@ -72,6 +72,11 @@ type NodeSummary struct {
 	Firewall     bool       `json:"firewall"`      // its agent can enforce that
 	Run          *Run       `json:"run"`           // the job on it now, if any
 	EarnedDay    int64      `json:"earned_day"`    // in the last 24 hours
+	Bookable     bool       `json:"bookable"`      // the owner takes bookings
+	BookDay      int64      `json:"book_day"`      // a day at this price is booked at once; 0: never
+	BookMin      int64      `json:"book_min"`      // a day for less is refused; 0: no limit
+	Booked       []Period   `json:"booked"`        // from now on
+	BookedBy     string     `json:"booked_by"`     // who has it now; "" if nobody
 }
 
 // Run is what a machine's owner may know about the job on it: who and how big,
@@ -145,6 +150,11 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 			FROM leases l JOIN jobs j ON j.id = l.job_id LEFT JOIN accounts c ON c.id = j.account_id WHERE l.node_id = n.id AND l.active LIMIT 1),
 		COALESCE((SELECT sum(e.amount) FROM leases l JOIN ledger e ON e.lease_id = l.id AND e.kind = 'earning'
 			WHERE l.node_id = n.id AND e.account_id = n.account_id AND e.created_at > now() - interval '1 day'), 0)::bigint
+		+ COALESCE((SELECT sum(e.amount) FROM bookings b JOIN ledger e ON e.booking_id = b.id AND e.kind = 'earning'
+			WHERE b.node_id = n.id AND e.created_at > now() - interval '1 day'), 0)::bigint,
+		bookable, book_day, CASE WHEN account_id=$1 THEN book_min ELSE 0 END, `+BookedPeriods+`,
+		COALESCE((SELECT CASE WHEN n.account_id=$1 THEN c.name ELSE 'another company' END FROM bookings b JOIN accounts c ON c.id=b.consumer
+			WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), '')
 		FROM nodes n
 		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now()) AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
@@ -152,7 +162,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookDay, &n.BookMin, &n.Booked, &n.BookedBy)
 		return n, err
 	})
 }
@@ -191,9 +201,16 @@ type Offer struct {
 	// EndsAt is when its owner takes it back or removes it. It takes no new jobs.
 	EndsAt *time.Time `json:"ends_at"`
 	// RequireAllow: SSH and web jobs must say which addresses may connect.
-	RequireAllow bool `json:"require_allow"`
-	Firewall     bool `json:"firewall"` // it can enforce that
+	RequireAllow bool     `json:"require_allow"`
+	Firewall     bool     `json:"firewall"`   // it can enforce that
+	Bookable     bool     `json:"bookable"`   // partners only
+	BookDay      int64    `json:"book_day"`   // a day at this price is booked at once; 0: never
+	Booked       []Period `json:"booked"`     // partners only: when it is taken, not by whom
+	Mine         int64    `json:"booking_id"` // the caller's own booking of it now; 0: none
 }
+
+// partnered says whether a machine's owner (n) shares with the company $1.
+const partnered = `EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)`
 
 // Offers lists online shareable machines that belong to someone else. With
 // billing on, only those with a price. One its owner takes back stays until the
@@ -210,9 +227,11 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
-		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall
+		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall,
+		bookable AND schedule='' AND `+partnered+`, CASE WHEN `+partnered+` THEN book_day ELSE 0 END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
+		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0)
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
-		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
+		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
@@ -325,8 +344,14 @@ func (s *Store) RemovePartner(ctx context.Context, u User, node int64, company s
 	if u.Company && !u.CompanyAdmin {
 		return ErrNotFound
 	}
-	return s.changed(ctx, `DELETE FROM partners WHERE company=$2 AND owner=(SELECT account_id FROM nodes WHERE id=$1
-		AND account_id = $3)`, node, company, u.ID)
+	var owner int64
+	err := s.DB.QueryRow(ctx, `SELECT account_id FROM nodes WHERE id=$1 AND account_id=$2`, node, u.ID).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return s.EndPartner(ctx, owner, company)
 }
 
 // BlockNode stops a machine from taking jobs, for the reason given, or lets it
@@ -357,7 +382,17 @@ func manages(u User) bool { return u.Admin() || !u.Company || u.CompanyAdmin }
 
 // EndsAt is when a job (j) loses the machine (n) it runs on, or NULL. Removing a
 // machine stops every job; taking it back, only other companies' interruptible ones.
-const EndsAt = `LEAST(n.remove_at, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END)`
+// A job of a booking ends with it, and any other gives way when a booking starts;
+// both are known two minutes before.
+const EndsAt = `LEAST(n.remove_at, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END,
+	CASE WHEN j.booking_id IS NOT NULL THEN (SELECT b.ends_at FROM bookings b WHERE b.id=j.booking_id AND b.ends_at <= now() + interval '2 minutes'
+		-- unless the consumer has booked the days that follow
+		AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.node_id=b.node_id AND x.consumer=b.consumer AND x.state='booked' AND x.starts_at=b.ends_at AND x.id<>b.id))
+	ELSE (SELECT min(b.starts_at) FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.ends_at > now() AND b.starts_at <= now() + interval '2 minutes') END)`
+
+// BookedPeriods are the times a machine (n) is booked from now on.
+const BookedPeriods = `COALESCE((SELECT jsonb_agg(jsonb_build_object('from', b.starts_at, 'to', b.ends_at) ORDER BY b.starts_at) FROM bookings b
+	WHERE b.node_id=n.id AND b.state='booked' AND b.ends_at > now()), '[]')`
 
 // TakeBackNotice is how long jobs keep a machine that its owner takes back or removes.
 const TakeBackNotice = 2 * time.Minute

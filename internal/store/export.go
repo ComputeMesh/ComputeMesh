@@ -12,20 +12,26 @@ import (
 // account's id and name. Columns are named one by one, so that a new secret
 // column never ends up in a file by itself.
 var exported = []struct{ name, sql string }{
-	{"account", `SELECT name, profile, consumer, provider FROM accounts WHERE id=$1 AND $2::text IS NOT NULL`},
+	{"account", `SELECT name, profile, consumer, provider, encode(COALESCE(logo_new, logo), 'base64') AS logo_png FROM accounts WHERE id=$1 AND $2::text IS NOT NULL`},
 	{"offer", `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1 AND $2::text IS NOT NULL`},
 	{"providers", `SELECT a.name AS company, p.accepted, p.agreement, p.requested_by, p.requested_at, p.accepted_at
 		FROM partners p JOIN accounts a ON a.id=p.owner WHERE p.company=$2 AND p.owner<>$1 ORDER BY a.name`},
 	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at
 		FROM partners WHERE owner=$1 AND $2::text IS NOT NULL ORDER BY company`},
 	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed, spot_only, public_ip,
-		private, price, spot_price, schedule, country, green, verified, ssh_host, ssh_port
+		private, price, spot_price, bookable, book_day, book_min, schedule, country, green, verified, ssh_host, ssh_port
 		FROM nodes WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"jobs", `SELECT id, name, image, command, state, attempts, created_at, cpu, mem_mb, disk_mb, gpus, gpu_mem_mb, timeout_s, arch,
 		country, max_latency, allow_standard, interruptible, network, input_object, output_object, model_object, volume,
 		(SELECT COALESCE(sum(seconds), 0) FROM usage u WHERE u.job_id=j.id) AS seconds
 		FROM jobs j WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
-	{"billing", `SELECT id, job_id, kind, amount, created_at FROM ledger WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
+	{"bookings", `SELECT b.id, b.node_id, CASE WHEN b.provider=$1 THEN 'provider' ELSE 'consumer' END AS side, a.name AS company, b.state, b.days, b.price,
+		b.created_at, b.agreed_at, b.starts_at, b.ends_at, b.ended_by, b.broken,
+		(SELECT jsonb_agg(jsonb_build_object('side', o.side, 'price', o.price, 'days', o.days, 'starts_at', o.starts_at, 'message', o.message, 'created_at', o.created_at) ORDER BY o.id)
+			FROM booking_offers o WHERE o.booking_id=b.id AND (b.consumer=$1 OR NOT o.refused)) AS offers
+		FROM bookings b JOIN accounts a ON a.id = CASE WHEN b.provider=$1 THEN b.consumer ELSE b.provider END
+		WHERE (b.provider=$1 OR b.consumer=$1) AND $2::text IS NOT NULL AND EXISTS (SELECT 1 FROM booking_offers o WHERE o.booking_id=b.id AND (b.consumer=$1 OR NOT o.refused)) ORDER BY b.id`},
+	{"billing", `SELECT id, job_id, booking_id, kind, amount, created_at FROM ledger WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"storage", `SELECT endpoint, region, bucket FROM storage WHERE account_id=$1 AND $2::text IS NOT NULL`},
 	{"repositories", `SELECT provider, url, repo, cpu, mem_mb, arch, builds FROM ci_connections WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"access_keys", `SELECT name, role, created_by, created_at, used_at, expires_at FROM access_keys WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},

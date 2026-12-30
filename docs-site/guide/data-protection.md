@@ -14,7 +14,8 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Data | Purpose | Encrypted by the application |
 |---|---|---|
 | Name, email address, company, role | Accounts and sign-in | No |
-| Company profile and agreements | Partnerships | No |
+| Company profile, logo and agreements | Partnerships | No |
+| Booking offers, their messages and who made them | Agreeing on a booking | No |
 | Job name, image, command, size, times | Running and showing jobs | No |
 | Job environment variables | Given to the job | Yes, and erased when the job ends |
 | Job logs | Shown to the consumer | Yes. In signal-only mode, kept only if you ask |
@@ -37,7 +38,7 @@ All connections from browsers and machines to a hosted server use HTTPS. See [Wh
 | Your company | Its own jobs, machines, spending and activity |
 | A partner whose machine runs your job | The job, its files and variables, because it runs there |
 | The owner of that machine, in the app | Your company's name, the job's size, its start and time limit, and whether it is Spot. Not its name, command or files |
-| Partner companies | Your company profile |
+| Partner companies | Your company profile. In a booking, also your offers and messages, but not who made them |
 | The server's operator | Companies, machines and balances in the app. Whoever controls the server can technically reach what it stores |
 
 ## How long it is kept
@@ -53,7 +54,7 @@ Ask the operator which periods apply. Deleting one company's data completely is 
 
 A company admin can take a copy at any time: open **Settings**, **Activity and data**, and choose **Download data**. Programs use `POST /v1/export` with an [Admin key](./roles#access-keys-for-programs).
 
-- **Included:** company profile, people, partners and agreements, machines, jobs, billing, access key names, notifications and activity, as one JSON file.
+- **Included:** company profile, logo, people, partners and agreements, bookings, machines, jobs, billing, access key names, notifications and activity, as one JSON file.
 - **Left out:** passwords, keys, tokens, webhook addresses, job variables, job logs and job files. Files in your own storage are already yours. Download results and logs that a server holds from each job's page.
 - The file contains names and email addresses, so keep it private. The activity log shows who downloaded it.
 

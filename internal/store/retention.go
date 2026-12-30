@@ -32,7 +32,12 @@ func (s *Store) Forget(ctx context.Context, days int) (files []string, err error
 		}
 		_, err1 := tx.Exec(ctx, `DELETE FROM audit WHERE at < now() - $1 * interval '1 day'`, days)
 		_, err2 := tx.Exec(ctx, `DELETE FROM notices WHERE created_at < now() - $1 * interval '1 day'`, days)
-		return errors.Join(err1, err2)
+		// Requests that came to nothing go; agreed bookings are billing records, but
+		// not what was written about them.
+		_, err3 := tx.Exec(ctx, `DELETE FROM bookings WHERE state NOT IN ('open','booked') AND agreed_at IS NULL AND created_at < now() - $1 * interval '1 day'`, days)
+		_, err4 := tx.Exec(ctx, `UPDATE booking_offers o SET message='', actor='' FROM bookings b WHERE b.id=o.booking_id
+			AND b.state IN ('ended','cancelled') AND b.ends_at < now() - $1 * interval '1 day' AND (o.message <> '' OR o.actor <> '')`, days)
+		return errors.Join(err1, err2, err3, err4)
 	})
 	return files, err
 }

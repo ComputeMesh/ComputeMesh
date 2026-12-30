@@ -35,7 +35,8 @@ const MaxPrice = 1_000_000_000
 // both are nil for a job that is never billed.
 func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int64, err error) {
 	// Jobs with network access run only on the account's own machines, which is free.
-	if s.Pricing == nil || j.AccountID == nil || j.Network {
+	// A booking has already paid for its jobs.
+	if s.Pricing == nil || j.AccountID == nil || j.Network || j.Booking != 0 {
 		return nil, nil, nil
 	}
 	var cap int64
@@ -150,7 +151,9 @@ func funds(ctx context.Context, q querier, account *int64) (balance, reserved in
 	err = q.QueryRow(ctx, `SELECT
 		COALESCE((SELECT sum(amount) FROM ledger WHERE account_id IS NOT DISTINCT FROM $1), 0)::bigint,
 		COALESCE((SELECT sum(COALESCE(price_cap, rate) * GREATEST(timeout_s, 60) / 3600) FROM jobs
-			WHERE account_id = $1 AND state IN ('pending','assigned','running')), 0)::bigint`, account).Scan(&balance, &reserved)
+			WHERE account_id = $1 AND state IN ('pending','assigned','running')), 0)::bigint
+		-- the next part of each booking
+		+ COALESCE((SELECT sum(booking_next(b)) FROM bookings b WHERE b.consumer = $1 AND b.state='booked'), 0)::bigint`, account).Scan(&balance, &reserved)
 	return balance, reserved, err
 }
 
@@ -203,6 +206,7 @@ type Entry struct {
 	Kind    string    `json:"kind"`
 	Amount  int64     `json:"amount"`
 	Created time.Time `json:"created_at"`
+	Booking *int64    `json:"booking_id,omitempty"`
 }
 
 type Balance struct {
@@ -216,6 +220,8 @@ type JobCost struct {
 	Job    int64  `json:"job_id"`
 	Name   string `json:"name"`
 	Amount int64  `json:"amount"`
+	// Booking is set instead of Job for a booking.
+	Booking int64 `json:"booking_id,omitempty"`
 }
 
 type Billing struct {
@@ -246,10 +252,10 @@ func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billi
 		return b, err
 	}
 	if !u.Admin() {
-		costs, err := s.DB.Query(ctx, `SELECT l.job_id, COALESCE(j.name, ''), -sum(l.amount)::bigint
+		costs, err := s.DB.Query(ctx, `SELECT COALESCE(l.job_id, 0), COALESCE(j.name, ''), -sum(l.amount)::bigint, COALESCE(l.booking_id, 0)
 			FROM ledger l LEFT JOIN jobs j ON j.id=l.job_id
-			WHERE l.kind='charge' AND l.job_id IS NOT NULL AND l.created_at >= date_trunc('month', now()) AND l.account_id = $1
-			GROUP BY l.job_id, j.name ORDER BY 3 DESC, 1 DESC LIMIT 20`, u.ID)
+			WHERE l.kind='charge' AND (l.job_id IS NOT NULL OR l.booking_id IS NOT NULL) AND l.created_at >= date_trunc('month', now()) AND l.account_id = $1
+			GROUP BY l.job_id, l.booking_id, j.name ORDER BY 3 DESC, 1 DESC LIMIT 20`, u.ID)
 		if err != nil {
 			return b, err
 		}
@@ -258,7 +264,7 @@ func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billi
 		}
 	}
 	rows, err := s.DB.Query(ctx, `SELECT COALESCE(a.name, 'ComputeMesh'), l.job_id,
-		CASE WHEN l.account_id = $1 AND l.kind = 'charge' THEN COALESCE(j.name, '') ELSE '' END, l.kind, l.amount, l.created_at
+		CASE WHEN l.account_id = $1 AND l.kind = 'charge' THEN COALESCE(j.name, '') ELSE '' END, l.kind, l.amount, l.created_at, l.booking_id
 		FROM ledger l LEFT JOIN accounts a ON a.id=l.account_id LEFT JOIN jobs j ON j.id=l.job_id
 		WHERE $1::bigint IS NULL OR l.account_id = $1 ORDER BY l.id DESC LIMIT $2 OFFSET $3`, u.ID, limit, offset)
 	if err != nil {

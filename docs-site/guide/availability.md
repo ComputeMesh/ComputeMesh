@@ -19,6 +19,7 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [AI agents](./agents) on your own machines | Yes | Yes |
 | [Spot jobs](./run-jobs#on-demand-and-spot) | Yes | Yes |
 | [On demand jobs](./run-jobs#on-demand-and-spot) | No | Yes, off by default |
+| [Bookings](./bookings) and price negotiation | Yes | Yes, with billing on |
 | [CI/CD builds](./integrations#ci-cd) on your own machines | Yes | Yes |
 | [AI assistants](./integrations#ai-assistants) | Jobs on files in your storage | Yes |
 | [Notebooks](./notebooks) | No | Yes |

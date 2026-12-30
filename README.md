@@ -23,6 +23,21 @@
   <img src="https://img.shields.io/badge/status-early_preview-orange" alt="Status: early preview">
 </p>
 
+<details>
+<summary><strong>Contents</strong></summary>
+
+- [Who takes part](#who-takes-part)
+- [Try it in one minute](#try-it-in-one-minute)
+- [Screenshots](#screenshots)
+- [What you can do](#what-you-can-do)
+- [Architecture](#architecture)
+- [Documentation](#documentation)
+- [Community](#community)
+- [Contributing](#contributing)
+- [License](#license)
+
+</details>
+
 Many companies own GPUs and servers that stand idle, while others need computing power for a few hours. ComputeMesh brings them together. A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
 
 <p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
@@ -93,6 +108,7 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 | **Use GPUs** | Speech to text, prompts and video conversion, or your own image. Tested on one card, an NVIDIA Tesla T4 |
 | **Work interactively** | Pods with your own `ssh`, and web apps opened in the browser. Both connect straight to the machine |
 | **Choose where it runs** | By country, EU only, latency and highest price |
+| **Book for longer** | Keep a partner's machine for days or months, at a price you negotiate |
 | **Share hardware** | Mac, Linux, Docker hosts and Kubernetes. You set the price, the conditions and who may use it |
 | **Work as a company** | Single sign-on, teams, roles, partnerships, per-second billing and an activity log |
 | **Automate** | API, command line, CI/CD on your own machines, and AI assistants through MCP |
@@ -136,12 +152,23 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [Why ComputeMesh](docs-site/guide/why.md)
 - [How it works](docs-site/guide/how-it-works.md) and [a complete example](docs-site/guide/example.md)
 - [Run a job](docs-site/guide/run-jobs.md)
+- [Book a machine](docs-site/guide/bookings.md)
 - [Share your hardware](docs-site/guide/providers.md)
 - [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)
 - [API reference](docs-site/guide/api.md)
 - [Host your own](docs-site/guide/hosting.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built
 - [Release notes](docs-site/guide/releases.md)
+
+## No telemetry
+
+ComputeMesh does not report how you use it. A server you host sends us nothing, and neither do its agents.
+
+## Community
+
+- **Questions and ideas:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose)
+- **Try the hosted preview:** [computemesh.io](https://computemesh.io)
+- **Cite it:** choose **Cite this repository** on GitHub, or use [CITATION.cff](CITATION.cff)
 
 ## Contributing
 

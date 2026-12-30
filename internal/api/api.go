@@ -166,7 +166,8 @@ func reply(w http.ResponseWriter, v any) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow):
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow),
+		errors.Is(err, store.ErrNotBookable), errors.Is(err, store.ErrBookHours), errors.Is(err, store.ErrBookingShort):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -176,9 +177,13 @@ func fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrFunds):
+	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
+		errors.Is(err, store.ErrOffers), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),
+		errors.Is(err, store.ErrPaidInFull), errors.Is(err, store.ErrEndsSooner), errors.Is(err, store.ErrNoticeGiven), errors.Is(err, store.ErrHasBooking), errors.Is(err, store.ErrBreaks):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, store.ErrFunds), errors.Is(err, store.ErrBookFunds):
 		http.Error(w, err.Error(), http.StatusPaymentRequired)
-	case errors.Is(err, store.ErrRoom):
+	case errors.Is(err, store.ErrRoom), errors.Is(err, store.ErrRequests):
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
 	case store.BadValue(err):
 		http.Error(w, "a value is too large, or holds a character that cannot be stored", http.StatusBadRequest)
@@ -392,6 +397,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/prices/{id}/accept", s.consumer(s.acceptPrice))
 	m.HandleFunc("POST /v1/market/listing", s.companyAdmin(s.listing))
 	m.HandleFunc("POST /v1/market/profile", s.companyAdmin(s.profile))
+	m.HandleFunc("POST /v1/market/logo", s.companyAdmin(s.setLogo))
+	m.HandleFunc("POST /v1/market/logo/approve", s.user(s.approveLogo))
+	m.HandleFunc("GET /v1/logos/{hash}", s.user(s.logo))
 	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
 	m.HandleFunc("POST /v1/market/incoming", s.companyAdmin(s.answer))
 	m.HandleFunc("POST /v1/market/approve", s.user(s.approve))
@@ -402,6 +410,13 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
 	m.HandleFunc("POST /v1/nodes/{id}/reclaim", s.provider(s.reclaim))
 	m.HandleFunc("POST /v1/nodes/{id}/check", s.provider(s.checkReach))
+	m.HandleFunc("GET /v1/bookings", s.user(s.bookings))
+	m.HandleFunc("POST /v1/bookings", s.consumer(s.askBooking))
+	m.HandleFunc("POST /v1/bookings/{id}/offer", s.user(s.offerBooking))
+	m.HandleFunc("POST /v1/bookings/{id}/accept", s.user(s.acceptBooking))
+	m.HandleFunc("POST /v1/bookings/{id}/decline", s.user(s.declineBooking))
+	m.HandleFunc("POST /v1/bookings/{id}/end", s.user(s.endBooking))
+	m.HandleFunc("POST /v1/nodes/{id}/booking", s.provider(s.setBooking))
 	m.HandleFunc("POST /v1/nodes/{id}/pods", s.provider(s.pods))
 	m.HandleFunc("GET /v1/capacity", s.consumer(s.capacity))
 	m.HandleFunc("GET /v1/stats", s.user(s.stats))
@@ -662,6 +677,22 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request, node int64) {
 	if at != nil {
 		res["ends_in"] = time.Until(*at).Seconds()
 	}
+	// The links a machine got at the start do not last as long as such a job.
+	if long, err := s.Sched.LongJob(r.Context(), job); err != nil {
+		fail(w, err)
+		return
+	} else if long {
+		if j, err := s.Sched.Job(r.Context(), job); err == nil {
+			if b, err := s.bucket(r.Context(), j.AccountID); err == nil {
+				if j.Volume != "" {
+					res["volume_put"] = b.Link("PUT", volumeKey(j.Volume), 24*time.Hour)
+				}
+				if j.OutputObject != "" {
+					res["output_url"] = b.Link("PUT", j.OutputObject, 24*time.Hour)
+				}
+			}
+		}
+	}
 	reply(w, res)
 }
 
@@ -702,7 +733,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	j := req.Job
 	inURL, outURL := j.InputURL, j.OutputURL
-	j.BatchID, j.CheckOf = 0, 0
+	j.BatchID, j.CheckOf, j.Booking = 0, 0, 0
 	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
 	maxPrice, network := j.MaxPrice, j.Network
 	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible || s.Sched.SpotOnly, j.GPUMemMB
@@ -790,6 +821,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		j.Name = name
 	}
 	var fits store.Node // the chosen machine's size
+	booked := false     // by the caller, who may use it as long as the booking lasts
 	if target != 0 {
 		// The caller's own machines, or a partner's that is online, can be chosen.
 		nodes, err := s.Sched.Nodes(r.Context(), u)
@@ -811,12 +843,13 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 					return
 				}
 			}
-			i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == target && o.EndsAt == nil })
+			i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == target && (o.EndsAt == nil || o.Mine != 0) })
 			if i < 0 {
 				http.Error(w, "that machine is not available to you: it may be offline, not shared or have no price yet", http.StatusBadRequest)
 				return
 			}
-			if offers[i].SpotOnly && !j.Interruptible {
+			booked = offers[i].Mine != 0
+			if offers[i].SpotOnly && !j.Interruptible && !booked {
 				http.Error(w, "that machine takes Spot jobs only: choose Spot", http.StatusBadRequest)
 				return
 			}
@@ -854,7 +887,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	if !(approved || pinned.MatchString(j.Image)) || j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
-		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" ||
+		j.TimeoutS < 1 || j.TimeoutS > 86400 && !booked || j.TimeoutS > 366*86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" ||
 		max(j.CPU, j.MemMB, j.DiskMB, j.GPUs, j.GPUMemMB) > math.MaxInt32 {
 		http.Error(w, "image must be pinned by digest and limits must be positive, and not larger than any machine", http.StatusBadRequest)
 		return
@@ -1494,6 +1527,7 @@ func (s *Server) reclaim(w http.ResponseWriter, r *http.Request, u store.User) {
 	req := struct {
 		Minutes int  `json:"minutes"`
 		Cancel  bool `json:"cancel"`
+		Break   bool `json:"break_booking"` // yes, although the machine is booked
 	}{Minutes: int(store.TakeBackNotice.Minutes())}
 	if !decode(w, r, &req) {
 		return
@@ -1503,6 +1537,9 @@ func (s *Server) reclaim(w http.ResponseWriter, r *http.Request, u store.User) {
 		notice = -1
 	} else if req.Minutes < 2 || req.Minutes > 60 {
 		http.Error(w, "the notice is 2 to 60 minutes", http.StatusBadRequest)
+		return
+	}
+	if !req.Cancel && !s.mayBreak(w, r, u, false, req.Break) {
 		return
 	}
 	if err := s.Sched.Reclaim(r.Context(), u, pathID(r), notice); err != nil {
@@ -1609,6 +1646,7 @@ func (s *Server) verifyPlace(w http.ResponseWriter, r *http.Request, u store.Use
 func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
 		Cancel bool `json:"cancel"`
+		Break  bool `json:"break_booking"`
 	}
 	if r.ContentLength != 0 && !decode(w, r, &req) {
 		return
@@ -1616,6 +1654,9 @@ func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u store.User
 	notice := store.TakeBackNotice
 	if req.Cancel {
 		notice = -1
+	}
+	if !req.Cancel && !s.mayBreak(w, r, u, true, req.Break) {
+		return
 	}
 	if err := s.Sched.RemoveNode(r.Context(), u, pathID(r), notice); err != nil {
 		fail(w, err)

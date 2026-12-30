@@ -28,6 +28,7 @@ export default defineConfig({
       ] },
       { text: "For consumers", items: [
         { text: "Run a job", link: "/guide/run-jobs" },
+        { text: "Book a machine", link: "/guide/bookings" },
         { text: "Storage and data", link: "/guide/storage" },
         { text: "Location, latency and energy", link: "/guide/placement" },
         { text: "Pods with SSH", link: "/guide/pods" },

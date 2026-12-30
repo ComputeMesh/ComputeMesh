@@ -36,8 +36,11 @@ type Company struct {
 	Agreement  *Terms     `json:"agreement"` // what the caller agreed to
 	AcceptedAt *time.Time `json:"accepted_at"`
 	Profile    Profile    `json:"profile"`
-	Cards      []Card     `json:"cards"`     // graphics cards in those machines
-	Countries  []string   `json:"countries"` // where those machines are
+	Cards      []Card     `json:"cards"`           // graphics cards in those machines
+	Countries  []string   `json:"countries"`       // where those machines are
+	Bookings   int        `json:"bookings"`        // of its machines that ran to their agreed end
+	Broken     int        `json:"bookings_broken"` // that it ended without the notice
+	Logo       string     `json:"logo"`            // its hash; "" is none
 }
 
 // Card counts one kind of graphics card. The model is empty when unknown.
@@ -75,6 +78,7 @@ type Request struct {
 	RequestedAt *time.Time `json:"requested_at"`
 	AcceptedAt  *time.Time `json:"accepted_at"`
 	Profile     Profile    `json:"profile"`
+	Logo        string     `json:"logo"`
 }
 
 // ErrTermsChanged means the provider changed its terms after they were read.
@@ -95,9 +99,13 @@ type Market struct {
 	Companies []Company `json:"companies"`
 	Incoming  []Request `json:"incoming"`
 	Reviews   []Review  `json:"reviews,omitempty"` // operator only
+	Logo      string    `json:"logo"`              // the caller's own
+	LogoNew   string    `json:"logo_new"`          // waits for the operator
+
+	Logos []LogoReview `json:"logos,omitempty"` // operator only
 }
 
-const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.reclaim_at IS NULL AND n.remove_at IS NULL AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
+const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.reclaim_at IS NULL AND n.remove_at IS NULL AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() AND b.consumer IS DISTINCT FROM $1) AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
 
 func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	// The caller sees listed companies, and any it already has a partnership or request with.
@@ -114,7 +122,9 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		v.terms, v.terms_version, p.agreement, p.accepted_at, a.profile,
 		COALESCE((SELECT jsonb_agg(jsonb_build_object('model', c.gpu_model, 'mem_mb', c.gpu_mem_mb, 'count', c.cards) ORDER BY c.gpu_mem_mb DESC, c.gpu_model)
 			FROM (SELECT gpu_model, gpu_mem_mb, sum(gpus) AS cards FROM nodes n WHERE `+usable+` AND gpus > 0 GROUP BY 1, 2) c), '[]'),
-		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1)
+		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1),
+		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.state='ended' AND NOT b.broken)::int,
+		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -125,7 +135,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Companies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Company]); err != nil {
 		return m, err
 	}
-	err = s.DB.QueryRow(ctx, `SELECT profile FROM accounts WHERE id=$1`, u.ID).Scan(&m.Profile)
+	err = s.DB.QueryRow(ctx, `SELECT profile, `+logoHash("logo")+`, `+logoHash("logo_new")+` FROM accounts WHERE id=$1`, u.ID).Scan(&m.Profile, &m.Logo, &m.LogoNew)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
@@ -135,7 +145,8 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		return m, err
 	}
 	rows, err = s.DB.Query(ctx, `SELECT company, accepted, agreement, requested_at, accepted_at,
-		COALESCE((SELECT profile FROM accounts a WHERE a.external_id = 'company:' || p.company), '{}')
+		COALESCE((SELECT profile FROM accounts a WHERE a.external_id = 'company:' || p.company), '{}'),
+		COALESCE((SELECT encode(sha256(logo), 'hex') FROM accounts a WHERE a.external_id = 'company:' || p.company), '')
 		FROM partners p WHERE owner=$1 ORDER BY accepted, company`, u.ID)
 	if err != nil {
 		return m, err
@@ -148,7 +159,14 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if err != nil {
 		return m, err
 	}
-	m.Reviews, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Review])
+	if m.Reviews, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Review]); err != nil {
+		return m, err
+	}
+	rows, err = s.DB.Query(ctx, `SELECT id, name, encode(sha256(logo_new), 'hex') FROM accounts WHERE logo_new IS NOT NULL ORDER BY name`)
+	if err != nil {
+		return m, err
+	}
+	m.Logos, err = pgx.CollectRows(rows, pgx.RowToStructByPos[LogoReview])
 	return m, err
 }
 
@@ -211,7 +229,16 @@ func (s *Store) AcceptPartner(ctx context.Context, owner int64, company, by stri
 
 // EndPartner declines, withdraws or ends a partnership.
 func (s *Store) EndPartner(ctx context.Context, owner int64, company string) error {
-	return s.changed(ctx, `DELETE FROM partners WHERE owner=$1 AND company=$2`, owner, company)
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if err := leavePartner(ctx, tx, owner, company); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM partners WHERE owner=$1 AND company=$2`, owner, company)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return err
+	})
 }
 
 // changed reports ErrNotFound when a statement touched nothing.

@@ -39,7 +39,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `type` | A ready-made task instead of `image` and `command`. `GET /v1/job-types` lists them |
 | `command` | The command and its arguments |
 | `cpu`, `mem_mb`, `disk_mb`, `gpus` | Size |
-| `timeout_s` | Time limit in seconds, 24 hours at most |
+| `timeout_s` | Time limit in seconds, 24 hours at most. On a machine you have [booked](./bookings), until the booking ends |
 | `arch` | `amd64` or `arm64` |
 | `env` | Variables, each as `KEY=VALUE` |
 | `input_object`, `output_object` | Files in your connected storage |
@@ -77,6 +77,14 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/nodes/{id}/remove` | Removes a machine after 2 minutes; `{"cancel": true}` keeps it | Admin |
 | `POST /v1/nodes/{id}/pods` | Sets the `host` and `port` for SSH, whether partners may use it (`on`), and `require_allow`: every job must list its addresses. An empty `host` turns SSH off | Manager |
 | `POST /v1/nodes/{id}/check` | Checks whether a `port` on it can be reached from the internet | Manager |
+| `GET /v1/bookings` | [Bookings](./bookings) and requests on both sides, with every offer | Viewer |
+| `POST /v1/bookings` | Offers a price for a machine: `node_id`, `days`, `price` for the whole time, `start` (a day in UTC or a time; empty is as soon as accepted) and `message` | Manager |
+| `POST /v1/bookings/{id}/offer` | Suggests something else: the same fields, and the `offer_id` it answers | Manager |
+| `POST /v1/bookings/{id}/accept` | Accepts the offer with this `offer_id` | Manager |
+| `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
+| `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only | Manager |
+| `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, and its `book_day` and `book_min` prices | Manager |
+| `POST /v1/market/logo` | Sets the company's logo: `image` as base64 PNG or JPEG. Empty removes it | Admin |
 | `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |
 
 ## Job states

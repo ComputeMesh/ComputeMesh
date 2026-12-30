@@ -1038,6 +1038,28 @@ func TestMarketplace(t *testing.T) {
 		t.Fatalf("unapproved company was reachable: %v %v", err, seen())
 	}
 	must(t, st.Approve(ctx, b, true))
+	// A new logo is seen by its company and the operator only, until it is approved.
+	must(t, st.SetLogo(ctx, b, []byte("picture")))
+	operator := store.User{Name: "admin"}
+	mine, err := st.Market(ctx, store.User{ID: &b, Account: "b", Company: true})
+	must(t, err)
+	if _, err := st.Logo(ctx, buyer, mine.LogoNew); !errors.Is(err, store.ErrNotFound) || mine.LogoNew == "" || seen()[0].Logo != "" {
+		t.Fatalf("an unapproved logo was shown: %v %+v", err, mine)
+	}
+	if m, err := st.Market(ctx, operator); err != nil || len(m.Logos) != 1 || m.Logos[0].Logo != mine.LogoNew {
+		t.Fatalf("the operator does not see the new logo: %+v %v", m.Logos, err)
+	}
+	if err := st.ApproveLogo(ctx, b, strings.Repeat("0", 64), true); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("approved a picture nobody looked at", err)
+	}
+	must(t, st.ApproveLogo(ctx, b, mine.LogoNew, true))
+	if data, err := st.Logo(ctx, buyer, seen()[0].Logo); err != nil || string(data) != "picture" {
+		t.Fatal("approved logo", err)
+	}
+	must(t, st.SetLogo(ctx, b, nil))
+	if seen()[0].Logo != "" {
+		t.Fatal("the logo is still shown")
+	}
 	if c := seen(); len(c) != 1 || c[0].CPU != 4 || c[0].Online != 1 || c[0].Status != "" {
 		t.Fatalf("listing: %+v", c)
 	}

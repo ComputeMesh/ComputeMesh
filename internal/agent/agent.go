@@ -332,6 +332,9 @@ func (a *Agent) Once(ctx context.Context) error {
 				// Seconds until At, so this machine's clock need not be right.
 				EndsIn *float64 `json:"ends_in"`
 				Finish bool     `json:"finish"` // the consumer ends the job, and keeps its files
+				// Only for a job of more than a day.
+				VolumePut string `json:"volume_put"`
+				OutputURL string `json:"output_url"`
 			}
 			if err == nil {
 				status, err = a.post(ctx, lease+"/renew", map[string]any{"blocked": gate.Blocked()}, &notice)
@@ -341,6 +344,7 @@ func (a *Agent) Once(ctx context.Context) error {
 			}
 			if err == nil && status < 300 {
 				say.hear(notice.EndsIn, notice.Finish)
+				say.relink(notice.VolumePut, notice.OutputURL)
 				warned = warned && notice.At != nil
 			}
 			if err == nil && notice.Allow != nil {
@@ -515,6 +519,7 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, say *orders) (
 	logs, err := a.Runtime.Run(running, spec)
 	why := context.Cause(running)
 	stopDisk(nil)
+	c = say.fresh(c)
 	saving, saved := context.WithDeadline(whole, later(ctx, saveAtMost))
 	defer saved()
 	if errors.Is(why, errTakenBack) {

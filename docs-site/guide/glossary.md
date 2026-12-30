@@ -6,6 +6,7 @@
 | Agent | The program on a provider's machine that runs jobs |
 | Agreement | A provider's terms that both companies accepted |
 | AI agent | A job that runs your AI program, which may call outside services |
+| Booking | An agreement to keep a partner's machine for one company for days or months |
 | Consumer | A company that runs jobs on its own or a provider's machines |
 | Control plane | The ComputeMesh server: it decides what runs where |
 | Credit | Prepaid money that a consumer's jobs are charged to |

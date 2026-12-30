@@ -156,6 +156,9 @@ func (s *Server) post(ctx context.Context, address, text string) error {
 
 // Notify sends what has happened to the accounts that asked to be told.
 func (s *Server) Notify(ctx context.Context) error {
+	if err := s.mailBookings(ctx); err != nil {
+		log.Print("notify: ", err)
+	}
 	notices, err := s.Sched.Notices(ctx)
 	for _, n := range notices {
 		to, serr := s.Sched.Subscribers(ctx, n.Account)

@@ -69,6 +69,7 @@ func (b Bucket) sign(method, key string, query map[string]string, ttl time.Durat
 			path = "/" + b.Name
 		}
 	}
+	ttl = min(ttl, 7*24*time.Hour) // storage accepts no longer ones
 	day, stamp := now.UTC().Format("20060102"), now.UTC().Format("20060102T150405Z")
 	scope := day + "/" + b.Region + "/s3/aws4_request"
 	q := map[string]string{"X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Credential": b.Key + "/" + scope,

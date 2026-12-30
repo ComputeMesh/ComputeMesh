@@ -10,7 +10,7 @@ A **company admin** accepts partners, manages machines and publishes the company
 |---|---|
 | Viewer | See jobs, results, machines, spending and partners, but not a job's variables |
 | Jobs | Everything a Viewer can, plus run and cancel jobs |
-| Manager | Everything Jobs can, plus machine price and sharing |
+| Manager | Everything Jobs can, plus machine price and sharing, and [bookings](./bookings): asking, negotiating and ending |
 | Admin | Everything the company can do: partnerships, machines, team, access keys, storage, profile and listing. Only a company admin can create one |
 
 A Jobs or Manager key reads only the `assistant/` folder of your storage and writes results only to `computemesh-results/`.
