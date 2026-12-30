@@ -7,6 +7,8 @@
 <p align="center">
   <a href="#try-it-in-one-minute">Try it</a> ·
   <a href="docs-site/guide/getting-started.md">Get started</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="https://docs.computemesh.io">Documentation</a> ·
   <a href="docs-site/guide/security.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -15,6 +17,8 @@
 <p align="center">
   <a href="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/test.yml"><img src="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="License: Apache 2.0"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/ComputeMesh/ComputeMesh" alt="Go version"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-blue" alt="Contributions welcome"></a>
   <img src="https://img.shields.io/badge/status-early_preview-orange" alt="Status: early preview">
 </p>
 
@@ -23,8 +27,10 @@ Many companies own GPUs and servers that stand idle, while others need computing
 <p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
 <p align="center"><sub>Watch on YouTube · 80 seconds</sub></p>
 
-![The ComputeMesh overview: free capacity, running jobs, earnings and daily charts.](internal/web/static/screens/overview.png)
-<p align="center"><sub>Example data</sub></p>
+- **Both sides agree first.** The provider sets the price and conditions and accepts each consumer.
+- **Isolated by design.** Each partner's job runs in its own virtual machine, or in a sandbox if the consumer accepts that.
+- **Files go direct.** On computemesh.io, job files move between the consumer's storage and the machine, not through ComputeMesh.
+- **Yours to run.** Open source under Apache 2.0. Use the hosted preview or host your own.
 
 ## Who takes part
 
@@ -53,6 +59,22 @@ To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To u
 > [!WARNING]
 > ComputeMesh is an early preview. It has had no outside security review, and online payments are not built. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine.
 
+## Screenshots
+
+<table>
+  <tr><th width="50%">Overview</th><th width="50%">Marketplace</th></tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="internal/web/static/screens/overview-dark.png"><img src="internal/web/static/screens/overview.png" alt="The overview: free capacity, running jobs, earnings and daily charts"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="internal/web/static/screens/market-dark.png"><img src="internal/web/static/screens/market.png" alt="The marketplace: machines of other companies with their prices"></picture></td>
+  </tr>
+  <tr><th>Jobs</th><th>Hardware</th></tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="internal/web/static/screens/jobs-dark.png"><img src="internal/web/static/screens/jobs.png" alt="The list of jobs and their state"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="internal/web/static/screens/hardware-dark.png"><img src="internal/web/static/screens/hardware.png" alt="The company's own machines"></picture></td>
+  </tr>
+</table>
+<p align="center"><sub>The companies and figures are examples</sub></p>
+
 ## What you can do
 
 | | |
@@ -77,6 +99,10 @@ Some features work only on a server you host yourself, or are switched off by de
 | PostgreSQL | Accounts, jobs, leases and billing records |
 | Keycloak | Sign-in with OpenID Connect |
 | Agent (Go) | Runs on each machine and executes jobs |
+
+### How a job runs
+
+![The steps of a job, from the request to the result.](docs-site/public/arch-job.svg)
 
 In signal-only mode, which computemesh.io uses, job files go directly between the consumer's storage and the machine. Names, sizes, prices, storage keys and the logs you choose to keep still pass through ComputeMesh. See [data protection](docs-site/guide/data-protection.md).
 
@@ -105,6 +131,7 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [API reference](docs-site/guide/api.md)
 - [Host your own](docs-site/guide/hosting.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built
+- [Release notes](docs-site/guide/releases.md)
 
 ## Contributing
 
