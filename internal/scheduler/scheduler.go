@@ -55,7 +55,7 @@ func (s Scheduler) Expire(ctx context.Context) error {
 // A job whose booking is over ends with it. After maintenance it goes on.
 const (
 	goesOn = `state = CASE WHEN booking_id IS NULL OR EXISTS (SELECT 1 FROM bookings b WHERE b.id=booking_id AND b.state='booked'
-		AND b.ends_at > now() + interval '2 minutes') THEN 'pending' ELSE 'cancelled' END, attempts=attempts-1,
+		AND b.ends_at > now() + interval '2 minutes') OR ` + store.GroupGoesOn + ` THEN 'pending' ELSE 'cancelled' END, attempts=attempts-1,
 		target_node = CASE WHEN booking_id IS NULL THEN NULL ELSE target_node END`
 	takenBy = `CASE WHEN n.maint_to > now() AND n.maint_from <= now() + interval '2 minutes' THEN 'maintenance' WHEN j.booking_id IS NOT NULL THEN 'ended' WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked'
 		AND b.starts_at <= now() + interval '2 minutes' AND b.ends_at > now()) THEN 'booked' ELSE 'reclaimed' END`
@@ -81,6 +81,18 @@ const takeBack = `WITH taken AS (
 	UPDATE jobs SET ` + goesOn + `
 	WHERE id IN (SELECT job_id FROM taken) AND state IN ('assigned','running')`
 
+// fromGroup gives an idle machine of a group booking the oldest job that waits
+// for another machine of the group and may run on any of them.
+const fromGroup = `UPDATE jobs SET target_node=$1, booking_id=x.mine FROM (
+	SELECT j.id, m.id AS mine FROM bookings m JOIN bookings o ON o.group_id=m.group_id AND o.id<>m.id JOIN jobs j ON j.booking_id=o.id
+	WHERE m.node_id=$1 AND m.state='booked' AND m.starts_at <= now() AND m.ends_at > now() + interval '3 minutes'
+	  AND j.spread AND j.state='pending' AND (j.restart_at IS NULL OR j.restart_at <= now())
+	  -- not to one that ends sooner, unless the other is gone
+	  AND (o.state<>'booked' OR o.ends_at <= now() OR m.ends_at >= o.ends_at - interval '1 minute')
+	  AND NOT EXISTS (SELECT 1 FROM leases WHERE node_id=$1 AND active)
+	  AND NOT EXISTS (SELECT 1 FROM jobs w WHERE w.booking_id=m.id AND w.state='pending')
+	ORDER BY j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED) x WHERE jobs.id=x.id`
+
 // ReclaimAt says when a lease's machine will be taken back from its job; nil if it will not.
 func (s Scheduler) ReclaimAt(ctx context.Context, lease int64) (*time.Time, error) {
 	var at *time.Time
@@ -96,6 +108,9 @@ func (s Scheduler) ReclaimAt(ctx context.Context, lease int64) (*time.Time, erro
 func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 	var l store.Lease
 	if err := s.Expire(ctx); err != nil {
+		return l, err
+	}
+	if _, err := s.DB.Exec(ctx, fromGroup, node); err != nil {
 		return l, err
 	}
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {

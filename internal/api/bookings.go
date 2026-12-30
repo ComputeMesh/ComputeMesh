@@ -14,7 +14,8 @@ type bookingAsk struct {
 	Node    int64  `json:"node_id"`
 	Start   string `json:"start"` // a time or a day (UTC); "" is as soon as it is accepted
 	Days    int    `json:"days"`
-	Price   int64  `json:"price"` // for the whole time, millionths of a euro
+	Price   int64  `json:"price"` // for the whole time and all machines, millionths of a euro
+	Count   int    `json:"count"` // so many of the machine's kind, all or none; 0 is one
 	Message string `json:"message"`
 }
 
@@ -24,7 +25,7 @@ func (a bookingAsk) read(w http.ResponseWriter) (ask store.BookingAsk, ok bool) 
 		http.Error(w, "the start is a day, such as 2030-01-31, or a time, such as 2030-01-31T08:00:00Z", http.StatusBadRequest)
 		return ask, false
 	}
-	ask = store.BookingAsk{Starts: start, Days: a.Days, Price: a.Price, Message: strings.TrimSpace(a.Message)}
+	ask = store.BookingAsk{Starts: start, Days: a.Days, Price: a.Price, Message: strings.TrimSpace(a.Message), Count: a.Count}
 	if wrong := store.CheckAsk(ask); wrong != "" {
 		http.Error(w, wrong, http.StatusBadRequest)
 		return ask, false
@@ -82,11 +83,12 @@ func (s *Server) declineBooking(w http.ResponseWriter, r *http.Request, u store.
 func (s *Server) endBooking(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
 		Now bool `json:"now"` // without the notice: a provider only
+		All bool `json:"all"` // and the machines booked with it
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if err := s.Sched.EndBooking(r.Context(), u, pathID(r), req.Now); err != nil {
+	if err := s.Sched.EndBooking(r.Context(), u, pathID(r), req.Now, req.All); err != nil {
 		fail(w, err)
 	}
 }
@@ -94,19 +96,18 @@ func (s *Server) endBooking(w http.ResponseWriter, r *http.Request, u store.User
 // setBooking is a provider's choice for one machine.
 func (s *Server) setBooking(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
-		Bookable bool              `json:"bookable"`
-		Auto     bool              `json:"auto"` // yes or no at once, by the lowest price
-		Prices   []store.BookPrice `json:"prices"`
-		Same     bool              `json:"same_type"` // for all your machines of this kind
+		Bookable bool `json:"bookable"`
+		store.BookTerms
+		Same bool `json:"same_type"` // for all your machines of this kind
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if wrong := store.CheckBookPrices(req.Prices, req.Auto); wrong != "" {
+	if wrong := store.CheckTerms(req.BookTerms); wrong != "" {
 		http.Error(w, wrong, http.StatusBadRequest)
 		return
 	}
-	if err := s.Sched.SetBooking(r.Context(), u, pathID(r), req.Bookable, req.Auto, req.Prices, req.Same); err != nil {
+	if err := s.Sched.SetBooking(r.Context(), u, pathID(r), req.Bookable, req.BookTerms, req.Same); err != nil {
 		fail(w, err)
 	}
 }

@@ -100,7 +100,7 @@ func TestBookings(t *testing.T) {
 		if wrong := store.CheckBookPrices(list, auto); wrong != "" {
 			t.Fatal(wrong)
 		}
-		must(t, st.SetBooking(ctx, peter, node, true, auto, list, false))
+		must(t, st.SetBooking(ctx, peter, node, true, store.BookTerms{Auto: auto, Prices: list}, false))
 	}
 	ask := func(days int, euros int64) store.BookingAsk { return store.BookingAsk{Days: days, Price: euros * euro} }
 
@@ -192,8 +192,8 @@ func TestBookings(t *testing.T) {
 
 	// The consumer leaves with 7 days' notice, and pays for those days only.
 	pass(2 * day)
-	must(t, st.EndBooking(ctx, acme, id, false))
-	want(st.EndBooking(ctx, acme, id, false), store.ErrNoticeGiven, "leaving twice")
+	must(t, st.EndBooking(ctx, acme, id, false, false))
+	want(st.EndBooking(ctx, acme, id, false, false), store.ErrNoticeGiven, "leaving twice")
 	pass(5 * day)
 	run()
 	last2, err := job(acme, node, 366*86400)
@@ -221,7 +221,7 @@ func TestBookings(t *testing.T) {
 
 	// Answered at once: too low is refused without a word to the provider, then
 	// only the start price counts for a day. A running Spot job gets its two minutes.
-	want(st.SetBooking(ctx, rival, node, true, false, nil, false), store.ErrNotFound, "a stranger setting the price")
+	want(st.SetBooking(ctx, rival, node, true, store.BookTerms{}, false), store.ErrNotFound, "a stranger setting the price")
 	prices(true, store.BookPrice{Days: 1, Start: 3 * euro, Least: 2 * euro}, store.BookPrice{Days: 3, Start: 2 * euro, Least: euro}, store.BookPrice{Days: 7, Start: euro})
 	spot, err := job(rival, node, 3600)
 	must(t, err)
@@ -263,10 +263,10 @@ func TestBookings(t *testing.T) {
 		t.Fatalf("one's own booking: %+v %v", o, err)
 	}
 	// Short bookings are paid in full, unless the provider breaks them.
-	want(st.EndBooking(ctx, acme, id, true), store.ErrPaidInFull, "leaving a short booking")
+	want(st.EndBooking(ctx, acme, id, true, false), store.ErrPaidInFull, "leaving a short booking")
 	before, earned := balance(acme), balance(peter)
 	pass(day - 2*time.Minute)
-	must(t, st.EndBooking(ctx, peter, id, true))
+	must(t, st.EndBooking(ctx, peter, id, true, false))
 	run()
 	if b := get(acme, id); b.State != "booked" || !b.Broken || time.Until(*b.Ends) > 2*time.Minute {
 		t.Fatalf("broken: %+v", b)
@@ -334,7 +334,7 @@ func TestBookings(t *testing.T) {
 	must(t, st.AcceptBooking(ctx, peter, "pat", id, last(id)))
 	run()
 	exec(`UPDATE bookings SET starts_at=starts_at - interval '2 days', ends_at=ends_at - interval '2 days', down_since=now() - interval '25 hours' WHERE id=$1`, id)
-	must(t, st.EndBooking(ctx, acme, id, false))
+	must(t, st.EndBooking(ctx, acme, id, false, false))
 	exec(`UPDATE nodes SET last_heartbeat=now() - interval '25 hours' WHERE id=$1`, node)
 	must(t, sched.Expire(ctx))
 	if b := get(acme, id); b.State != "ended" || b.EndedBy != "offline" || b.Paid > euro {
@@ -346,7 +346,7 @@ func TestBookings(t *testing.T) {
 	id, _, err = askFor(acme, "ann", node, store.BookingAsk{Starts: &later, Days: 10, Price: 10 * euro})
 	must(t, err)
 	must(t, st.AcceptBooking(ctx, peter, "pat", id, last(id)))
-	must(t, st.EndBooking(ctx, acme, id, false))
+	must(t, st.EndBooking(ctx, acme, id, false, false))
 	if b := get(acme, id); b.State != "cancelled" || b.Paid != 0 || b.Broken {
 		t.Fatalf("cancelled in time: %+v", b)
 	}
@@ -372,7 +372,7 @@ func TestBookings(t *testing.T) {
 	if b := get(peter, id); !booked || b.Price != 10*euro || b.State != "booked" {
 		t.Fatalf("the lowest price: %+v", b)
 	}
-	must(t, st.EndBooking(ctx, peter, id, true))
+	must(t, st.EndBooking(ctx, peter, id, true, false))
 	pass(3 * time.Minute)
 	run()
 	// One list for all machines of a kind, and only for one's own.
@@ -380,7 +380,7 @@ func TestBookings(t *testing.T) {
 	exec(`UPDATE nodes SET mem_mb=mem_mb+20 WHERE id=$1`, twin)
 	odd := machine("odd")
 	exec(`UPDATE nodes SET cpu=4 WHERE id=$1`, odd)
-	must(t, st.SetBooking(ctx, peter, node, true, false, []store.BookPrice{{Days: 1, Least: euro}}, true))
+	must(t, st.SetBooking(ctx, peter, node, true, store.BookTerms{Prices: []store.BookPrice{{Days: 1, Least: euro}}}, true))
 	var same []int64
 	must(t, st.DB.QueryRow(ctx, `SELECT array_agg(id ORDER BY id) FROM nodes WHERE book_prices @> '[{"days":1}]' AND NOT removed AND cpu=2 OR id=$1 AND book_prices<>'[]'`, odd).Scan(&same))
 	if len(same) != 2 || same[0] != node || same[1] != twin {
@@ -394,7 +394,7 @@ func TestBookings(t *testing.T) {
 			t.Fatal("accepted a price list: ", what)
 		}
 	}
-	must(t, st.SetBooking(ctx, peter, node, true, false, nil, false))
+	must(t, st.SetBooking(ctx, peter, node, true, store.BookTerms{}, false))
 	id, _, err = askFor(acme, "ann", node, ask(10, 10))
 	must(t, err)
 	must(t, st.EndPartner(ctx, *peter.ID, "acme")) // ends the talks as well
@@ -454,7 +454,7 @@ func bookingKeys(t *testing.T, st *store.Store, sched scheduler.Scheduler, acme,
 			t.Fatal(role, " may not look: ", code)
 		}
 	}
-	for what, change := range map[string]map[string]any{"days": {"days": 0}, "price": {"price": 1}, "start": {"start": "tomorrow"}, "past": {"start": "2020-01-01"}, "huge": {"price": int64(1) << 62}} {
+	for what, change := range map[string]map[string]any{"days": {"days": 0}, "price": {"price": 1}, "too many": {"count": 51}, "less than none": {"count": -1}, "start": {"start": "tomorrow"}, "past": {"start": "2020-01-01"}, "huge": {"price": int64(1) << 62}} {
 		bad := map[string]any{}
 		for k, v := range offer {
 			bad[k] = v

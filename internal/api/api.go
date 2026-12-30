@@ -181,7 +181,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish),
 		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
+	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
 		errors.Is(err, store.ErrOneTry), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),
 		errors.Is(err, store.ErrPaidInFull), errors.Is(err, store.ErrEndsSooner), errors.Is(err, store.ErrNoticeGiven), errors.Is(err, store.ErrHasBooking), errors.Is(err, store.ErrBreaks):
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -782,7 +782,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	volume, sshKey := strings.TrimSpace(j.Volume), strings.TrimSpace(j.SSHKey)
 	always, webPort := j.Always, j.WebPort
 	allowIPs, keepModel := j.AllowIPs, j.KeepModel
-	country, green := j.Country, j.Green
+	country, green, spread := j.Country, j.Green, j.Spread
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
 	if req.YAML != "" {
 		var err error
@@ -798,6 +798,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	j.AccountID = u.ID
 	j.Target = target
+	j.Spread = spread
 	j.Public = public
 	j.AllowStandard = standard
 	j.MaxPrice = maxPrice
@@ -891,6 +892,8 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 				return
 			}
 			booked = offers[i].Mine != 0
+			// A shell, a web app or a volume belongs to one machine.
+			j.Spread = j.Spread && booked && volume == "" && sshKey == "" && webPort == 0
 			if offers[i].SpotOnly && !j.Interruptible && !booked {
 				http.Error(w, "that machine takes Spot jobs only: choose Spot", http.StatusBadRequest)
 				return

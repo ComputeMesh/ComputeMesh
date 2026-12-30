@@ -21,7 +21,7 @@ type candidate struct {
 	oldAgent, needsList                        bool // about the addresses that may connect
 	spotOnly, taken, leaving                   bool // the owner's choice for the machine
 	underWork                                  bool
-	booking, bookedOut                         bool   // the job's own booking; somebody else's
+	booking, spread, bookedOut                 bool   // the job's own booking; somebody else's
 	breach                                     string // of the agreement with the machine's owner
 }
 
@@ -64,7 +64,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(n.remove_at IS NOT NULL, false),
 		COALESCE(j.allow_ips <> '{}' AND NOT n.firewall, false),
 		COALESCE(n.require_allow AND j.allow_ips = '{}' AND (j.ssh_key <> '' OR j.web_port > 0), false),
-		j.booking_id IS NOT NULL, COALESCE(`+bookedOut+`, false), COALESCE(`+underWork+`, false)
+		j.booking_id IS NOT NULL, j.spread, COALESCE(`+bookedOut+`, false), COALESCE(`+underWork+`, false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -73,7 +73,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving, &c.oldAgent, &c.needsList, &c.booking, &c.bookedOut, &c.underWork},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving, &c.oldAgent, &c.needsList, &c.booking, &c.spread, &c.bookedOut, &c.underWork},
 		func() error {
 			if c.booking { // agreed with the owner, whatever else they set
 				c.partner, c.priced, c.price = true, true, true
@@ -105,6 +105,8 @@ func reason(list []candidate) string {
 		m := fmt.Sprintf("Machine #%d ", c.target)
 		const again = " Clone the job to choose another."
 		switch {
+		case c.spread && (c.removed || c.leaving || c.underWork || c.paused || c.busy || !c.online):
+			return "Waits for the next free machine of your booking."
 		case c.removed:
 			return m + "was removed." + again
 		case c.bookedOut:

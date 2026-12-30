@@ -30,12 +30,24 @@ There are no counter-offers. What happens next depends on the provider:
 If your offer is accepted, the machine is booked, and that can be at once. While an offer waits for an answer, you can take it back.
 :::
 
-- After a no, you can still book at the start price. You can name your own price for the same machine again after 24 hours.
+- After a no, you can still book at the start price. You can name your own price again after 24 hours. This counts for all machines of the same type from that provider.
 - An offer that waits ends after 48 hours, or at its start if that is sooner. No answer means no booking, and costs nothing.
 - Several companies can ask for the same days. The first agreement wins, and the others are told that the machine is taken. They never see each other's names or prices.
 - An offer above the start price is booked at the start price.
 
 People need to be company admins to book and to answer. Programs and [AI assistants](./integrations#ai-assistants) can do it too, with a Manager or Admin [access key](./roles#access-keys-for-programs). The same rules apply to them, and an offer they make binds your company just the same.
+
+## Book several machines together
+
+If a provider has several machines of the same type, you can book up to 50 of them at once. Choose **Book** on one of them, then **How many machines of this type**.
+
+- You get **all of them or none**. The price you see or offer is for all of them together.
+- Machines are the same type if processor, memory, graphics card, protection, location and price list are the same. Others than the one you chose must be online and free for all the days.
+- A provider can give a discount from a number of machines on. You see it next to the price.
+- After that, each machine stands alone. If one fails, you are paid back for that one, and the others stay booked. You can end all of them, or only one.
+- When you deploy, choose one of the machines and keep **Run on whichever of my booked machines is free**. Together with a [folder of files](./run-jobs#run-a-whole-folder-on-many-machines), all of them work through the files. If one machine is lost, its job starts again on another. A job with a volume, SSH or a web app stays on the machine you chose.
+
+The machines do not form one computer: jobs on different machines cannot reach each other.
 
 ## Use your booking
 
@@ -86,6 +98,8 @@ You can set both prices for 1, 3 and 7 days or more. For example:
 A booking of 5 days then costs €120, and an offer of €105 or more is accepted. A row you leave empty uses the row above it.
 
 If you have several machines with the same processor, memory and graphics card, **Use these prices for all machines of this type** copies the list to all of them. A machine you add later does not get it by itself: save the list again with this choice.
+
+If you want to sell several at once, set **Cheaper as a group**, for example 10% less for 4 or more machines. Your lowest price falls by the same share. To keep a machine out of groups, switch off **Partners can book this machine** for it.
 
 ::: warning Automatic bookings bind you too
 With **Accept automatically**, your company is bound without a person looking at the offer. Set a lowest price you are happy with.

@@ -797,7 +797,8 @@
         </div>
         <div id="machineCards" class="picker" role="radiogroup" aria-label="Machine"></div>
         <div class="runNow" id="bookedBox" hidden><strong id="bookedText"></strong>
-          <label class="check"><input type="checkbox" name="bookedtime"> Let this job run until the booking ends</label></div>
+          <label class="check"><input type="checkbox" name="bookedtime"> Let this job run until the booking ends</label>
+          <label class="check" id="bookedAny" hidden><input type="checkbox" name="bookedany" checked> <span id="bookedAnyText"></span></label></div>
         <p class="muted" id="giveWay">On another company's machine, the provider can take it back at any time. You see a 2 minute countdown, your volume is saved, and the job starts again on another machine. You pay nothing for that run.</p>
         <div class="field" id="planField"><p class="fieldName">On other companies' machines</p>
           <div class="cards two">
@@ -929,6 +930,10 @@
             <label class="toggle"><input type="checkbox" name="bookauto"><span><strong>Accept automatically</strong><small>Offers from your lowest price up are booked at once. Lower ones are refused. There is one round, no back and forth.</small></span></label>
             <div class="scroll"><table class="priceSteps"><thead><tr><th>Booking of</th><th>Start price per day</th><th>Lowest price per day</th></tr></thead><tbody id="priceSteps"></tbody></table></div>
             <p class="muted">Partners see the start price. Only you see the lowest price. Leave a row empty to use the row above it.</p>
+            <div class="pair" id="groupPrice">
+              <label>Cheaper as a group (optional)<span class="unit"><input name="groupfrom" type="number" min="2" max="50" step="1" placeholder="4"><em>or more machines</em></span></label>
+              <label>Discount<span class="unit"><input name="groupoff" type="number" min="1" max="90" step="1" placeholder="10"><em>%</em></span></label>
+            </div>
             <label class="toggle" id="sameTypeBox"><input type="checkbox" name="sametype"><span><strong id="sameTypeText"></strong><small id="sameTypeSub"></small></span></label>
           </div>
           <p class="muted" id="bookNote"></p>
@@ -1069,23 +1074,26 @@
         <label class="short" id="startDayBox" hidden>First day<input name="startday" type="date"></label>
         <p class="reach" id="bookingTaken" hidden></p>
         <label class="short">How many days<span class="unit"><input name="days" type="number" min="1" max="365" step="1" value="30"><em>days</em></span></label>
+        <div class="short" id="countBox" hidden><label>How many machines of this type<span class="unit"><input name="count" type="number" min="1" max="50" step="1" value="1"><em id="countFree"></em></span></label><p class="muted" id="countNote"></p></div>
         <div id="stepBox" hidden><div class="lengths" id="stepList"></div></div>
         <div class="cards two" role="radiogroup" aria-label="Price" id="howBox">
           <label class="choice"><input type="radio" name="how" value="start"><strong id="howStart"></strong><span id="howStartSub"></span></label>
           <label class="choice" id="howOwnBox"><input type="radio" name="how" value="own"><strong>Name your price</strong><span id="howOwnSub"></span></label>
         </div>
-        <label class="short" id="ownPrice">Your price for the whole time<span class="unit"><input name="total" type="number" min="0.01" step="0.01" placeholder="50.00"><em>€</em></span></label>
+        <label class="short" id="ownPrice"><span id="ownPriceName">Your price for the whole time</span><span class="unit"><input name="total" type="number" min="0.01" step="0.01" placeholder="50.00"><em>€</em></span></label>
         <p class="reach" id="longerHint" hidden></p>
         <dl class="found" id="offerSum"></dl>
         <label id="offerMessage">Message (optional)<textarea name="message" rows="2" maxlength="300" placeholder="For example: we need it for a training run"></textarea></label>
         <p class="reach bad" id="offerBinds"></p>
       </section>
+      <section id="bookingMachines" hidden><h3>Machines</h3><ul class="members" id="memberList"></ul></section>
       <section id="bookingTalk" hidden><h3>The offer</h3><ol class="talk" id="bookingOffers"></ol></section>
       <details><summary>How a booking works</summary>
         <ul>
           <li>Only the consumer who booked can use the machine. They run as many jobs as they like, one after another, and come back when they want.</li>
           <li>The consumer pays each week in advance, also for days without a job. A booking of up to 7 days is paid at the start.</li>
           <li>Hours when the machine is offline are paid back. After 24 hours offline the consumer can leave at once.</li>
+          <li>Machines booked as a group are booked together or not at all. After that each stands alone: if one fails, only that one is paid back, and the others stay booked.</li>
           <li>Either side can end a booking of 7 days or more with 7 days' notice. More than 7 days before the start, cancelling is free.</li>
           <li>In an emergency the provider can always stop the machine. Payment then stops at once, and the profile shows the broken booking.</li>
         </ul>

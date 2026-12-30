@@ -619,6 +619,13 @@ ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_prices jsonb NOT NULL DEFAULT '
 -- to accept that price only, never less: its owner has not agreed to more.
 UPDATE nodes SET book_auto = book_day > 0, book_prices = jsonb_build_array(jsonb_build_object('days', 1, 'start', book_day, 'least', CASE WHEN book_day > 0 THEN book_day ELSE book_min END)),
 	book_day = 0, book_min = 0 WHERE book_day > 0 OR book_min > 0;
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_many int NOT NULL DEFAULT 0; -- whoever books so many together
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_off  int NOT NULL DEFAULT 0; -- pays so many percent less
+-- Machines booked together share the id of the first booking. Each is paid for,
+-- fails and ends on its own.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS group_id bigint;
+CREATE INDEX IF NOT EXISTS bookings_by_group ON bookings (group_id) WHERE group_id IS NOT NULL;
+ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS spread boolean NOT NULL DEFAULT false; -- on any machine booked together with its own
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings; -- runs only on that booking's machine
 CREATE INDEX IF NOT EXISTS jobs_by_booking ON jobs (booking_id) WHERE booking_id IS NOT NULL;
 ALTER TABLE ledger ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings;

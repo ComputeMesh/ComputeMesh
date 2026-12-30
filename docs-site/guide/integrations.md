@@ -49,7 +49,7 @@ An assistant can compare machines before it spends anything. For example: "Test 
 With a Manager or Admin key, an assistant can also [book machines](./bookings), or answer offers and set prices for a provider. For example: "Book machine 12 for 30 days. Offer 50 euros. If that is refused, pay the start price, but not over 65 without asking me."
 
 - It can list offers, make one, accept, decline and end a booking. With a Viewer or Jobs key it can only look.
-- The rules are the same as in the web app: an offer binds your company, and an own price can be tried once in 24 hours for each machine.
+- The rules are the same as in the web app: an offer binds your company, and an own price can be tried once in 24 hours for each type of machine. Several machines of one type can be booked together.
 - The assistant is told to ask you before it commits your company. The server cannot check that it did, so set limits in your instructions, and a [lowest price](./bookings#for-providers) as a provider.
 - The history of offers shows that an access key was used.
 

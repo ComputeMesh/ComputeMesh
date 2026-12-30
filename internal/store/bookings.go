@@ -17,7 +17,8 @@ const (
 	BookingNotice    = 7 * 24 * time.Hour   // to end a booking early
 	bookingWeek      = 7                    // days paid at a time, and the shortest booking with a notice
 	bookingAnswer    = 48 * time.Hour       // to answer an offer
-	bookingTry       = 24 * time.Hour       // until the next own price for the same machine
+	bookingTry       = 24 * time.Hour       // until the next own price for the same kind of machine
+	BookingMaxGroup  = 50                   // machines booked together
 	bookingRequests  = 5                    // new ones a day, from one company for one machine
 	bookingOffline   = 24 * time.Hour       // then the consumer may leave at once
 	bookingAhead     = 365 * 24 * time.Hour // how far away the start may be
@@ -36,7 +37,8 @@ var (
 	ErrBookedOut    = errors.New("another company has booked this machine: choose another")
 	ErrBookingShort = errors.New("the booking ends in a few minutes")
 	ErrOfferOld     = errors.New("there is a newer offer, or this one has ended: look at it again")
-	ErrOneTry       = errors.New("you may name your own price for this machine once in 24 hours: book it at the start price, or try again tomorrow")
+	ErrOneTry       = errors.New("you may name your own price for this type of machine once in 24 hours: book at the start price, or try again tomorrow")
+	ErrFewFree      = errors.New("the provider does not have so many machines of this type free for these days: choose fewer, or other days")
 	ErrRequests     = errors.New("you have asked for this machine often today: try again tomorrow")
 	ErrOneRequest   = errors.New("you already have an open request for this machine: change that one")
 	ErrBuyerFunds   = errors.New("the other company does not have enough credit for the first payment right now. We told them")
@@ -96,6 +98,37 @@ func step(list []BookPrice, days int) (p BookPrice) {
 	return p
 }
 
+// BookTerms are what a machine's owner asks for it.
+type BookTerms struct {
+	Auto   bool        `json:"auto"` // yes or no at once, by the lowest price
+	Prices []BookPrice `json:"prices"`
+	// Whoever books at least GroupFrom machines together pays GroupOff percent
+	// less, and the lowest price falls with it. 0 is no such offer.
+	GroupFrom int `json:"group_from"`
+	GroupOff  int `json:"group_off"`
+}
+
+// CheckTerms says what is wrong with them; "" if nothing.
+func CheckTerms(t BookTerms) string {
+	if t.GroupFrom == 0 && t.GroupOff == 0 {
+		return CheckBookPrices(t.Prices, t.Auto)
+	}
+	if t.GroupFrom < 2 || t.GroupFrom > BookingMaxGroup || t.GroupOff < 1 || t.GroupOff > 90 {
+		return fmt.Sprintf("a group price is for 2 to %d machines and 1 to 90 percent less", BookingMaxGroup)
+	}
+	return CheckBookPrices(t.Prices, t.Auto)
+}
+
+// total is what so many machines cost together at a price a day, in whole cents.
+func (t BookTerms) total(day int64, days, count int) int64 {
+	const cent = Euro / 100
+	all := day * int64(days) * int64(count)
+	if t.GroupFrom > 0 && count >= t.GroupFrom {
+		all = all / 100 * int64(100-t.GroupOff) / cent * cent
+	}
+	return all
+}
+
 // BookingOffer is a consumer's price. Before there was only one round, both
 // sides could make several.
 type BookingOffer struct {
@@ -137,16 +170,18 @@ type Booking struct {
 	MemMB    int            `json:"mem_mb"`
 	GPUs     int            `json:"gpus"`
 	GPUModel string         `json:"gpu_model"`
-	Hourly   int64          `json:"hourly"` // the machine's normal price for the consumer
+	Hourly   int64          `json:"hourly"`   // the machine's normal price for the consumer
+	Group    int64          `json:"group_id"` // booked together with the others that have it; 0: alone
 	Offers   []BookingOffer `json:"offers"`
 }
 
-// BookingAsk is a price for a machine and a time.
+// BookingAsk is a price for a machine, or several of its kind, and a time.
 type BookingAsk struct {
 	Starts  *time.Time
 	Days    int
-	Price   int64
+	Price   int64 // for all of them
 	Message string
+	Count   int // machines; 0 is one
 }
 
 // Period is a time a machine is booked.
@@ -160,7 +195,9 @@ func CheckAsk(a BookingAsk) string {
 	switch {
 	case a.Days < 1 || a.Days > BookingMaxDays:
 		return fmt.Sprintf("a booking is for 1 to %d days", BookingMaxDays)
-	case a.Price < Euro/100 || a.Price > MaxPrice*24*int64(a.Days):
+	case a.Count < 0 || a.Count > BookingMaxGroup:
+		return fmt.Sprintf("a booking is for 1 to %d machines", BookingMaxGroup)
+	case a.Price < Euro/100*int64(max(a.Count, 1)) || a.Price > MaxPrice*24*int64(a.Days)*int64(max(a.Count, 1)):
 		return "the price is out of range"
 	case a.Price%(Euro/100) != 0:
 		return "the price has at most two decimals"
@@ -187,6 +224,43 @@ type deal struct {
 	down                         *time.Time
 	downS                        float64
 	answerBy, now                time.Time
+	group                        int64
+	// For notices about a group: the machines it names, and whether another
+	// booking of the group tells it already.
+	named []int64
+	quiet bool
+}
+
+// what names the machine, or the machines of a group.
+func (d deal) what() string {
+	if len(d.named) < 2 {
+		return fmt.Sprintf("machine #%d", d.node)
+	}
+	list := make([]string, 0, 6)
+	for i, n := range d.named {
+		if i == 5 && len(d.named) > 6 {
+			list = append(list, fmt.Sprintf("%d more", len(d.named)-i))
+			break
+		}
+		list = append(list, fmt.Sprintf("#%d", n))
+	}
+	return fmt.Sprintf("%d machines (%s)", len(d.named), strings.Join(list, ", "))
+}
+
+// What is what at the start of a sentence, with its verb.
+func (d deal) isAre() string {
+	if len(d.named) < 2 {
+		return fmt.Sprintf("Machine #%d is", d.node)
+	}
+	return d.what() + " are"
+}
+
+// together makes the first of these bookings speak for all of them.
+func together(ds []deal) {
+	for i := range ds {
+		ds[0].named = append(ds[0].named, ds[i].node)
+		ds[i].quiet = i > 0
+	}
 }
 
 // nextPaid is the day up to which the next part pays; booking_next in the schema agrees.
@@ -197,12 +271,48 @@ func (d deal) nextPaid() int {
 
 func lockDeal(ctx context.Context, tx pgx.Tx, id int64) (d deal, err error) {
 	err = tx.QueryRow(ctx, `SELECT id, node_id, provider, consumer, state, turn, days, price, starts_at, ends_at, started, ended_by,
-		paid_days, settled_days, warned_days, down_since, down_s, answer_by, now() FROM bookings WHERE id=$1 FOR UPDATE`, id).
+		paid_days, settled_days, warned_days, down_since, down_s, answer_by, now(), COALESCE(group_id, 0) FROM bookings WHERE id=$1 FOR UPDATE`, id).
 		Scan(&d.id, &d.node, &d.provider, &d.consumer, &d.state, &d.turn, &d.days, &d.price, &d.starts, &d.ends, &d.started, &d.endedBy,
-			&d.paid, &d.settled, &d.warned, &d.down, &d.downS, &d.answerBy, &d.now)
+			&d.paid, &d.settled, &d.warned, &d.down, &d.downS, &d.answerBy, &d.now, &d.group)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
+	return d, err
+}
+
+// lockGroup locks a booking and those of its group in the same state.
+func lockGroup(ctx context.Context, tx pgx.Tx, id int64) ([]deal, error) {
+	rows, err := tx.Query(ctx, `SELECT x.id FROM bookings b JOIN bookings x ON x.id=b.id OR (x.group_id=b.group_id AND x.state=b.state)
+		WHERE b.id=$1 ORDER BY x.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, ErrNotFound
+	}
+	ds := make([]deal, len(ids))
+	for i, id := range ids {
+		if ds[i], err = lockDeal(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	return ds, nil
+}
+
+// spokenFor returns d as its notices need it: machines booked together, for the
+// same time, are told about once.
+func spokenFor(ctx context.Context, tx pgx.Tx, d deal) (deal, error) {
+	if d.group == 0 {
+		return d, nil
+	}
+	var first *int64
+	err := tx.QueryRow(ctx, `SELECT min(id), array_agg(node_id ORDER BY id) FROM bookings
+		WHERE group_id=$1 AND state IN ('booked','ended') AND starts_at=$2 AND ends_at=$3`, d.group, d.starts, d.ends).Scan(&first, &d.named)
+	d.quiet = first != nil && *first != d.id
 	return d, err
 }
 
@@ -228,6 +338,9 @@ func other(side string) string {
 
 // tellSide leaves a notice for one company of a booking. It is emailed too.
 func tellSide(ctx context.Context, tx pgx.Tx, d deal, side, title, text string) error {
+	if d.quiet {
+		return nil
+	}
 	to := d.consumer
 	if side == "provider" {
 		to = d.provider
@@ -254,20 +367,100 @@ func dayCount(n int) string {
 func onTime(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }
 
 // lockBookable locks a machine that this company may book.
-func lockBookable(ctx context.Context, tx pgx.Tx, node, consumer int64) (provider int64, prices []BookPrice, auto bool, err error) {
+func lockBookable(ctx context.Context, tx pgx.Tx, node, consumer int64) (provider int64, t BookTerms, err error) {
 	var schedule string
-	err = tx.QueryRow(ctx, `SELECT n.account_id, n.book_prices, n.book_auto, n.schedule FROM nodes n JOIN accounts o ON o.id=n.account_id
+	err = tx.QueryRow(ctx, `SELECT n.account_id, n.book_prices, n.book_auto, n.book_many, n.book_off, n.schedule FROM nodes n JOIN accounts o ON o.id=n.account_id
 		WHERE n.id=$1 AND n.account_id <> $2 AND NOT n.removed AND n.remove_at IS NULL AND NOT n.private AND n.bookable AND n.blocked=''
 		  AND (n.isolated OR n.sandboxed) AND NOT o.suspended
 		  AND EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner=n.account_id AND c.id=$2 AND NOT c.suspended)
-		FOR UPDATE OF n`, node, consumer).Scan(&provider, &prices, &auto, &schedule)
+		FOR UPDATE OF n`, node, consumer).Scan(&provider, &t.Prices, &t.Auto, &t.GroupFrom, &t.GroupOff, &schedule)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotBookable
 	} else if err == nil && schedule != "" {
 		err = ErrBookHours
 	}
-	return provider, prices, auto, err
+	return provider, t, err
+}
+
+// aKind is what makes two machines, n and m, one type. They differ by a few MB
+// in the memory they report.
+const aKind = `(n.cpu, n.arch, n.gpus, n.gpu_model, round(n.mem_mb/1024.0)) = (m.cpu, m.arch, m.gpus, m.gpu_model, round(m.mem_mb/1024.0))`
+
+// choose locks the machines for a request: the one asked for, and others of its
+// owner that are the same in everything that matters to a consumer, are online
+// and are free for these days. It finds all of them or fails.
+func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) (nodes []int64, provider int64, t BookTerms, err error) {
+	// In the order of their numbers, so that two requests cannot block each other.
+	// Those the consumer has until then come first: more days are for the same machines.
+	rows, err := tx.Query(ctx, `SELECT n.id, EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='booked' AND b.ends_at=$4)
+		FROM nodes n, nodes m WHERE m.id=$1 AND (n.id=m.id OR ($2 AND n.account_id=m.account_id AND NOT n.removed AND `+aKind+`
+		AND (n.isolated, n.sandboxed, n.confidential, n.country, n.green, round(n.gpu_mem_mb/1024.0)) = (m.isolated, m.sandboxed, m.confidential, m.country, m.green, round(m.gpu_mem_mb/1024.0))
+		AND (n.book_auto, n.book_prices, n.book_many, n.book_off) = (m.book_auto, m.book_prices, m.book_many, m.book_off)
+		AND NOT n.paused AND NOT `+InMaintenance+` AND n.last_heartbeat > now() - interval '30 seconds'
+		AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='open')))
+		ORDER BY n.id FOR UPDATE OF n`, node, a.Count > 1, consumer, a.Starts)
+	if err != nil {
+		return nil, 0, t, err
+	}
+	var list, others []int64
+	var id int64
+	var had bool
+	if _, err = pgx.ForEachRow(rows, []any{&id, &had}, func() error {
+		if had {
+			list = append(list, id)
+		} else {
+			others = append(others, id)
+		}
+		return nil
+	}); err != nil {
+		return nil, 0, t, err
+	}
+	list = append(list, others...)
+	if provider, t, err = lockBookable(ctx, tx, node, consumer); err != nil {
+		return nil, 0, t, err
+	}
+	from := time.Now()
+	if a.Starts != nil {
+		from = *a.Starts
+	}
+	if err := free(ctx, tx, node, from, a.Days); err != nil {
+		return nil, 0, t, err
+	}
+	nodes = []int64{node}
+	for _, n := range list {
+		if n == node || len(nodes) == a.Count {
+			continue
+		}
+		if _, _, err := lockBookable(ctx, tx, n, consumer); errors.Is(err, ErrNotBookable) || errors.Is(err, ErrBookHours) {
+			continue
+		} else if err != nil {
+			return nil, 0, t, err
+		}
+		// Jobs on it may take two more minutes, which must be free as well.
+		if err := free(ctx, tx, n, from.Add(TakeBackNotice), a.Days); errors.Is(err, ErrBookedThen) {
+			continue
+		} else if err != nil {
+			return nil, 0, t, err
+		}
+		nodes = append(nodes, n)
+	}
+	if len(nodes) < a.Count {
+		return nil, 0, t, ErrFewFree
+	}
+	return nodes, provider, t, nil
+}
+
+// share is the part of a price for machine i of so many. Parts are whole cents
+// and add up to the price.
+func share(price int64, count, i int) int64 {
+	const cent = Euro / 100
+	n, c := price/cent, int64(count)
+	part := n / c
+	if int64(i) < n%c {
+		part++
+	}
+	return part * cent
 }
 
 // free reports whether nobody has the machine for any of that time.
@@ -301,27 +494,31 @@ func (s *Store) canPay(ctx context.Context, tx pgx.Tx, consumer, price int64, da
 
 // Asked is what became of a consumer's price.
 type Asked struct {
-	ID      int64 `json:"id"`
-	Booked  bool  `json:"booked"`
-	Refused bool  `json:"refused"` // automatically; otherwise the provider answers
+	ID      int64   `json:"id"` // of the first machine's booking
+	Booked  bool    `json:"booked"`
+	Refused bool    `json:"refused"` // automatically; otherwise the provider answers
+	Nodes   []int64 `json:"node_ids"`
 }
 
-// AskBooking is a consumer's one offer for a machine. Where the owner accepts
+// AskBooking is a consumer's one offer for a machine, or for several of its
+// kind: then all of them are booked or none. Where the owner accepts
 // automatically, the answer comes at once; otherwise they say yes or no.
 func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a BookingAsk) (out Asked, err error) {
 	if u.ID == nil || !manages(u) || !u.Consumer {
 		return out, ErrNotFound
 	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		provider, prices, auto, err := lockBookable(ctx, tx, node, *u.ID)
+		a.Count = max(a.Count, 1)
+		nodes, provider, terms, err := choose(ctx, tx, node, *u.ID, a)
 		if err != nil {
 			return err
 		}
 		var open, tried bool
 		var today int
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(state='open'), false), count(*) FILTER (WHERE created_at > now() - interval '1 day'),
-			COALESCE(bool_or(state='declined' AND created_at > now() - $3::interval), false)
-			FROM bookings WHERE node_id=$1 AND consumer=$2`, node, u.ID, bookingTry.String()).Scan(&open, &today, &tried); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(b.state='open' AND n.id=m.id), false), count(*) FILTER (WHERE n.id=m.id AND b.created_at > now() - interval '1 day'),
+			COALESCE(bool_or(b.state='declined' AND b.created_at > now() - $3::interval), false)
+			FROM nodes m JOIN nodes n ON n.account_id=m.account_id AND `+aKind+` JOIN bookings b ON b.node_id=n.id
+			WHERE m.id=$1 AND b.consumer=$2`, node, u.ID, bookingTry.String()).Scan(&open, &today, &tried); err != nil {
 			return err
 		}
 		if open {
@@ -330,51 +527,59 @@ func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a
 		if today >= bookingRequests {
 			return ErrRequests
 		}
-		p := step(prices, a.Days)
-		start, least := p.Start*int64(a.Days), p.Least*int64(a.Days)
+		p := step(terms.Prices, a.Days)
+		start, least := terms.total(p.Start, a.Days, a.Count), terms.total(p.Least, a.Days, a.Count)
 		full := start > 0 && a.Price >= start
 		if full {
 			a.Price = start // nobody pays more than the start price
 		}
-		// Trying price after price would find the owner's lowest one.
+		// Trying price after price, or machine after machine, would find the owner's lowest one.
 		if tried && !full {
 			return ErrOneTry
 		}
-		if auto && least == 0 {
+		if terms.Auto && least == 0 {
 			least = start
 		}
 		out.Refused = a.Price < least
-		out.Booked = auto && !out.Refused
-		if err := tx.QueryRow(ctx, `INSERT INTO bookings (node_id, provider, consumer, turn, answer_by, state) VALUES ($1,$2,$3,'provider',
-			LEAST(now() + $4::interval, $5), CASE WHEN $6 THEN 'declined' ELSE 'open' END) RETURNING id`,
-			node, provider, u.ID, bookingAnswer.String(), a.Starts, out.Refused).Scan(&out.ID); err != nil {
+		out.Booked = terms.Auto && !out.Refused
+		out.Nodes = nodes
+		if err := s.canPay(ctx, tx, *u.ID, a.Price, a.Days, false); err != nil {
 			return err
 		}
-		d, err := lockDeal(ctx, tx, out.ID)
-		if err != nil {
-			return err
-		}
-		from := d.now
-		if a.Starts != nil {
-			from = *a.Starts
-		}
-		if err := free(ctx, tx, node, from, a.Days); err != nil {
-			return err
-		}
-		if err := s.canPay(ctx, tx, d.consumer, a.Price, a.Days, false); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO booking_offers (booking_id, side, actor, price, days, starts_at, message, refused) VALUES ($1,'consumer',$2,$3,$4,$5,$6,$7)`,
-			d.id, by, a.Price, a.Days, a.Starts, a.Message, out.Refused); err != nil {
-			return err
+		ds, asks := make([]deal, len(nodes)), make([]BookingAsk, len(nodes))
+		for i, node := range nodes {
+			var id int64
+			if err := tx.QueryRow(ctx, `INSERT INTO bookings (node_id, provider, consumer, turn, answer_by, state) VALUES ($1,$2,$3,'provider',
+				LEAST(now() + $4::interval, $5), CASE WHEN $6 THEN 'declined' ELSE 'open' END) RETURNING id`,
+				node, provider, u.ID, bookingAnswer.String(), a.Starts, out.Refused).Scan(&id); err != nil {
+				return err
+			}
+			if i == 0 {
+				out.ID = id
+			}
+			if len(nodes) > 1 {
+				if _, err := tx.Exec(ctx, `UPDATE bookings SET group_id=$2 WHERE id=$1`, id, out.ID); err != nil {
+					return err
+				}
+			}
+			if ds[i], err = lockDeal(ctx, tx, id); err != nil {
+				return err
+			}
+			asks[i] = a
+			asks[i].Price = share(a.Price, a.Count, i)
+			if _, err := tx.Exec(ctx, `INSERT INTO booking_offers (booking_id, side, actor, price, days, starts_at, message, refused) VALUES ($1,'consumer',$2,$3,$4,$5,$6,$7)`,
+				id, by, asks[i].Price, a.Days, a.Starts, a.Message, out.Refused); err != nil {
+				return err
+			}
 		}
 		if out.Booked {
-			return s.agree(ctx, tx, d, "automatically", a)
+			return s.agree(ctx, tx, ds, "automatically", asks)
 		}
 		if out.Refused {
 			return nil // the owner hears nothing of it
 		}
-		name, err := labelOf(ctx, tx, d.consumer)
+		together(ds)
+		name, err := labelOf(ctx, tx, *u.ID)
 		if err != nil {
 			return err
 		}
@@ -382,31 +587,34 @@ func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a
 		if a.Starts != nil {
 			when = "from " + onTime(*a.Starts)
 		}
-		return tellSide(ctx, tx, d, "provider", fmt.Sprintf("%s wants to book machine #%d", name, node),
-			fmt.Sprintf("%s offers %s for %s of machine #%d, %s. Accept or decline.", name, money(a.Price), dayCount(a.Days), node, when))
+		return tellSide(ctx, tx, ds[0], "provider", fmt.Sprintf("%s wants to book %s", name, ds[0].what()),
+			fmt.Sprintf("%s offers %s for %s of %s, %s. Accept or decline.", name, money(a.Price), dayCount(a.Days), ds[0].what(), when))
 	})
 	return out, err
 }
 
-// negotiate locks the machine and then the open booking of a user, in the order
-// everything else does.
-func (s *Store) negotiate(ctx context.Context, u User, id int64, do func(pgx.Tx, deal, string) error) error {
+// negotiate locks the machines and then the open bookings of a request, in the
+// order everything else does.
+func (s *Store) negotiate(ctx context.Context, u User, id int64, do func(pgx.Tx, []deal, string) error) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM nodes WHERE id=(SELECT node_id FROM bookings WHERE id=$1) FOR UPDATE`, id); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM nodes WHERE id IN (SELECT x.node_id FROM bookings b JOIN bookings x ON x.id=b.id OR x.group_id=b.group_id WHERE b.id=$1)
+			ORDER BY id FOR UPDATE`, id); err != nil {
 			return err
 		}
-		d, err := lockDeal(ctx, tx, id)
+		ds, err := lockGroup(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		side := sideOf(u, d)
+		side := sideOf(u, ds[0])
 		if side == "" {
 			return ErrNotFound
 		}
-		if d.state != "open" || !d.answerBy.After(d.now) {
-			return ErrOfferOld
+		for _, d := range ds {
+			if d.state != "open" || !d.answerBy.After(d.now) {
+				return ErrOfferOld
+			}
 		}
-		return do(tx, d, side)
+		return do(tx, ds, side)
 	})
 }
 
@@ -423,118 +631,143 @@ func newest(ctx context.Context, tx pgx.Tx, booking int64) (o BookingOffer, made
 	return o, made, err
 }
 
-// AcceptBooking agrees to the other side's latest offer, which must be the one the user saw.
+// AcceptBooking agrees to the other side's latest offer, which must be the one
+// the user saw. Machines asked for together are booked together or not at all.
 func (s *Store) AcceptBooking(ctx context.Context, u User, by string, id, offer int64) error {
 	var poor deal
-	err := s.negotiate(ctx, u, id, func(tx pgx.Tx, d deal, side string) error {
-		o, _, err := newest(ctx, tx, id)
-		if err != nil {
-			return err
+	err := s.negotiate(ctx, u, id, func(tx pgx.Tx, ds []deal, side string) error {
+		asks := make([]BookingAsk, len(ds))
+		for i, d := range ds {
+			o, _, err := newest(ctx, tx, d.id)
+			if err != nil {
+				return err
+			}
+			if d.turn != side || (d.id == id && o.ID != offer) || o.Side == side || o.Refused {
+				return ErrOfferOld
+			}
+			if _, _, err := lockBookable(ctx, tx, d.node, d.consumer); err != nil {
+				return err
+			}
+			asks[i] = BookingAsk{Starts: o.Starts, Days: o.Days, Price: o.Price}
 		}
-		if d.turn != side || o.ID != offer || o.Side == side || o.Refused {
-			return ErrOfferOld
-		}
-		if _, _, _, err := lockBookable(ctx, tx, d.node, d.consumer); err != nil {
-			return err
-		}
-		err = s.agree(ctx, tx, d, by, BookingAsk{Starts: o.Starts, Days: o.Days, Price: o.Price})
+		err := s.agree(ctx, tx, ds, by, asks)
 		if errors.Is(err, ErrBookFunds) && side == "provider" {
-			poor, err = d, ErrBuyerFunds
+			together(ds)
+			poor, err = ds[0], ErrBuyerFunds
 		}
 		return err
 	})
 	if poor.id != 0 {
 		// The failed agreement was undone, so this is on its own.
 		err = errors.Join(err, pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-			return tellSide(ctx, tx, poor, "consumer", "Add credit to book machine #"+fmt.Sprint(poor.node),
-				fmt.Sprintf("The provider tried to accept your offer for machine #%d, but your credit does not cover the first payment. Ask your operator to add credit.", poor.node))
+			return tellSide(ctx, tx, poor, "consumer", "Add credit to book "+poor.what(),
+				fmt.Sprintf("The provider tried to accept your offer for %s, but your credit does not cover the first payment. Ask your operator to add credit.", poor.what()))
 		}))
 	}
 	return err
 }
 
-// agree books the machine, which is locked, and closes other requests for the
-// same days.
-func (s *Store) agree(ctx context.Context, tx pgx.Tx, d deal, by string, a BookingAsk) error {
-	from := d.now
-	if a.Starts != nil {
-		from = *a.Starts
+// agree books machines, which are locked, all for the same time, and closes
+// other requests for the same days.
+func (s *Store) agree(ctx context.Context, tx pgx.Tx, ds []deal, by string, asks []BookingAsk) error {
+	nodes, all, days := make([]int64, len(ds)), int64(0), asks[0].Days
+	for i, d := range ds {
+		nodes[i] = d.node
+		all += asks[i].Price
 	}
-	// Jobs on it get the usual notice.
+	from := ds[0].now
+	if asks[0].Starts != nil {
+		from = *asks[0].Starts
+	}
+	// Jobs on them get the usual notice.
 	var busy bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM leases WHERE node_id=$1 AND active)`, d.node).Scan(&busy); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM leases WHERE node_id=ANY($1) AND active)`, nodes).Scan(&busy); err != nil {
 		return err
 	}
-	if soon := d.now.Add(TakeBackNotice); busy && from.Before(soon) {
+	if soon := ds[0].now.Add(TakeBackNotice); busy && from.Before(soon) {
 		from = soon
 	}
-	if err := free(ctx, tx, d.node, from, a.Days); err != nil {
+	from = from.Truncate(time.Millisecond) // what a browser can repeat, to book the days after it
+	to := from.Add(time.Duration(days) * 24 * time.Hour)
+	if err := s.canPay(ctx, tx, ds[0].consumer, all, days, true); err != nil {
 		return err
 	}
-	var guaranteed bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=$1 AND l.active
-		AND NOT j.interruptible AND j.booking_id IS NULL AND j.account_id IS DISTINCT FROM $2
-		AND l.started_at + j.timeout_s * interval '1 second' > $3)`, d.node, d.provider, from).Scan(&guaranteed); err != nil {
-		return err
+	var losers []deal
+	for i, d := range ds {
+		if err := free(ctx, tx, d.node, from, days); err != nil {
+			return err
+		}
+		var guaranteed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=$1 AND l.active
+			AND NOT j.interruptible AND j.booking_id IS NULL AND j.account_id IS DISTINCT FROM $2
+			AND l.started_at + j.timeout_s * interval '1 second' > $3)`, d.node, d.provider, from).Scan(&guaranteed); err != nil {
+			return err
+		}
+		if guaranteed {
+			return ErrOnDemandRuns
+		}
+		if _, err := tx.Exec(ctx, `UPDATE bookings SET state='booked', days=$2, price=$3, agreed_at=now(), agreed_by=$4, starts_at=$5, ends_at=$6 WHERE id=$1`,
+			d.id, days, asks[i].Price, by, from, to); err != nil {
+			return err
+		}
 	}
-	if guaranteed {
-		return ErrOnDemandRuns
-	}
-	if err := s.canPay(ctx, tx, d.consumer, a.Price, a.Days, true); err != nil {
-		return err
-	}
-	to := from.Add(time.Duration(a.Days) * 24 * time.Hour)
-	if _, err := tx.Exec(ctx, `UPDATE bookings SET state='booked', days=$2, price=$3, agreed_at=now(), agreed_by=$4, starts_at=$5, ends_at=$6 WHERE id=$1`,
-		d.id, a.Days, a.Price, by, from, to); err != nil {
-		return err
-	}
-	text := fmt.Sprintf("Machine #%d is booked for %s, from %s to %s, for %s.", d.node, dayCount(a.Days), onTime(from), onTime(to), money(a.Price))
-	title := fmt.Sprintf("Machine #%d is booked", d.node)
-	if err := errors.Join(tellSide(ctx, tx, d, "consumer", title, text), tellSide(ctx, tx, d, "provider", title, text)); err != nil {
-		return err
-	}
-	// Whoever else asked for these days is told now, not when they try to accept.
-	rows, err := tx.Query(ctx, `UPDATE bookings b SET state='taken' WHERE b.node_id=$1 AND b.state='open' AND EXISTS (
-		SELECT 1 FROM (SELECT days, starts_at FROM booking_offers WHERE booking_id=b.id ORDER BY id DESC LIMIT 1) o
-		WHERE COALESCE(o.starts_at, now()) < $3 AND COALESCE(o.starts_at, now()) + o.days * interval '24 hours' > $2) RETURNING b.id`, d.node, from, to)
-	if err != nil {
-		return err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		o, err := lockDeal(ctx, tx, id)
+	for _, d := range ds {
+		// Whoever else asked for these days is told now, not when they try to accept.
+		// A request for several machines ends if one of them is gone.
+		rows, err := tx.Query(ctx, `UPDATE bookings b SET state='taken' WHERE b.state='open' AND EXISTS (
+			SELECT 1 FROM bookings t, LATERAL (SELECT days, starts_at FROM booking_offers WHERE booking_id=t.id ORDER BY id DESC LIMIT 1) o
+			WHERE t.node_id=$1 AND t.state='open' AND (t.id=b.id OR t.group_id=b.group_id)
+			AND COALESCE(o.starts_at, now()) < $3 AND COALESCE(o.starts_at, now()) + o.days * interval '24 hours' > $2) RETURNING b.id`, d.node, from, to)
 		if err != nil {
 			return err
 		}
-		if err := tellSide(ctx, tx, o, "consumer", fmt.Sprintf("Machine #%d is no longer free", o.node),
-			fmt.Sprintf("Another company booked machine #%d for days you asked for. Your request has ended and costs nothing. Ask for other days, or choose another machine.", o.node)); err != nil {
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
 			return err
 		}
+		told := map[int64]bool{}
+		for _, id := range ids {
+			o, err := lockDeal(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if o.group != 0 && told[o.group] {
+				continue
+			}
+			told[o.group] = true
+			o.node = d.node
+			losers = append(losers, o)
+		}
 	}
-	return nil
+	together(ds)
+	text := fmt.Sprintf("%s booked for %s, from %s to %s, for %s.", ds[0].isAre(), dayCount(days), onTime(from), onTime(to), money(all))
+	title := ds[0].isAre() + " booked"
+	err := errors.Join(tellSide(ctx, tx, ds[0], "consumer", title, text), tellSide(ctx, tx, ds[0], "provider", title, text))
+	for _, o := range losers {
+		err = errors.Join(err, tellSide(ctx, tx, o, "consumer", fmt.Sprintf("Machine #%d is no longer free", o.node),
+			fmt.Sprintf("Another company booked machine #%d for days you asked for. Your request has ended and costs nothing. Ask for other days, or choose another machine.", o.node)))
+	}
+	return err
 }
 
-// DeclineBooking ends a negotiation, by whoever's turn it is or not.
+// DeclineBooking ends a request, by whoever's turn it is or not.
 func (s *Store) DeclineBooking(ctx context.Context, u User, id int64) error {
-	return s.negotiate(ctx, u, id, func(tx pgx.Tx, d deal, side string) error {
-		state, words := "declined", "declined your offer"
+	return s.negotiate(ctx, u, id, func(tx pgx.Tx, ds []deal, side string) error {
+		d, state, words := ds[0], "declined", "declined your offer"
 		if d.turn != side {
 			state, words = "withdrawn", "took back their offer"
 		}
-		o, _, err := newest(ctx, tx, id)
+		o, made, err := newest(ctx, tx, d.id)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE bookings SET state=$2 WHERE id=$1`, id, state); err != nil {
-			return err
-		}
-		if o.Refused && o.Side == side { // the other side may never have heard of it
-			if _, made, err := newest(ctx, tx, id); err != nil || made[other(side)] == 0 {
+		for _, d := range ds {
+			if _, err := tx.Exec(ctx, `UPDATE bookings SET state=$2 WHERE id=$1`, d.id, state); err != nil {
 				return err
 			}
+		}
+		if o.Refused && o.Side == side && made[other(side)] == 0 {
+			return nil // the other side has never heard of it
 		}
 		me := d.consumer
 		if side == "provider" {
@@ -544,57 +777,97 @@ func (s *Store) DeclineBooking(ctx context.Context, u User, id int64) error {
 		if err != nil {
 			return err
 		}
-		return tellSide(ctx, tx, d, other(side), fmt.Sprintf("No booking for machine #%d", d.node),
-			fmt.Sprintf("%s %s for machine #%d. Nothing is booked and nothing is paid.", name, words, d.node))
+		together(ds)
+		return tellSide(ctx, tx, ds[0], other(side), "No booking for "+ds[0].what(),
+			fmt.Sprintf("%s %s for %s. Nothing is booked and nothing is paid.", name, words, ds[0].what()))
 	})
 }
 
 // EndBooking ends an agreed booking early: with the notice, or at once if now
-// is set, which only a provider may do, and which breaks the booking.
-func (s *Store) EndBooking(ctx context.Context, u User, id int64, now bool) error {
+// is set, which only a provider may do, and which breaks the booking. With all,
+// it ends the other machines booked with it too, those that still can be.
+func (s *Store) EndBooking(ctx context.Context, u User, id int64, now, all bool) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		d, err := lockDeal(ctx, tx, id)
+		ds := make([]deal, 1)
+		var err error
+		if all {
+			ds, err = lockGroup(ctx, tx, id)
+		} else {
+			ds[0], err = lockDeal(ctx, tx, id)
+		}
 		if err != nil {
 			return err
 		}
-		side := sideOf(u, d)
-		if side == "" || d.state != "booked" || !d.ends.After(d.now) {
-			return ErrNotFound
+		type how struct {
+			by     string
+			at     time.Time
+			broken bool
 		}
-		notice := d.now.Add(BookingNotice)
-		if d.starts.After(notice) {
-			return s.endAt(ctx, tx, d, side, *d.starts, false)
-		}
-		if side == "provider" {
-			if now || d.days < bookingWeek {
-				return s.breakNow(ctx, tx, d)
+		var kinds []how
+		var first error
+		alike := map[how][]deal{}
+		for _, d := range ds {
+			h := how{}
+			h.by, h.at, h.broken, err = ending(d, sideOf(u, d), now)
+			if err != nil {
+				if first == nil {
+					first = err
+				}
+				continue
 			}
-		} else if d.down != nil && d.now.Sub(*d.down) >= bookingOffline {
-			return s.endAt(ctx, tx, d, "offline", d.now, false)
-		} else if d.days < bookingWeek {
-			return ErrPaidInFull
+			if alike[h] == nil {
+				kinds = append(kinds, h)
+			}
+			alike[h] = append(alike[h], d)
 		}
-		if d.endedBy != "" {
-			return ErrNoticeGiven
+		if len(kinds) == 0 {
+			return first
 		}
-		if !notice.Before(*d.ends) {
-			return ErrEndsSooner
+		for _, h := range kinds {
+			if h.by == "" {
+				continue // over before the notice is
+			}
+			together(alike[h])
+			for _, d := range alike[h] {
+				if err := s.endAt(ctx, tx, d, h.by, h.at, h.broken); err != nil {
+					return err
+				}
+			}
 		}
-		return s.endAt(ctx, tx, d, side, notice, false)
+		return nil
 	})
 }
 
-// breakNow is a provider taking a booked machine back without the notice. Jobs
-// on it still get two minutes to save their files.
-func (s *Store) breakNow(ctx context.Context, tx pgx.Tx, d deal) error {
-	at := d.now.Add(TakeBackNotice)
-	if d.starts.After(d.now) {
-		at = *d.starts // it never begins
+// ending says when a booking that one side wants to end does so, and by whom.
+// by is empty if there is nothing left to end.
+func ending(d deal, side string, now bool) (by string, at time.Time, broken bool, err error) {
+	if side == "" || d.state != "booked" || !d.ends.After(d.now) {
+		return "", at, false, ErrNotFound
 	}
-	if at.After(*d.ends) {
-		return nil
+	notice := d.now.Add(BookingNotice)
+	switch {
+	case d.starts.After(notice):
+		return side, *d.starts, false, nil
+	case side == "provider" && (now || d.days < bookingWeek):
+		// Taken back without the notice. Jobs still get two minutes to save their files.
+		at = d.now.Add(TakeBackNotice)
+		if d.starts.After(d.now) {
+			at = *d.starts // it never begins
+		}
+		if at.After(*d.ends) {
+			return "", at, false, nil
+		}
+		return side, at, true, nil
+	case side == "consumer" && d.down != nil && d.now.Sub(*d.down) >= bookingOffline:
+		return "offline", d.now, false, nil
+	case side == "consumer" && d.days < bookingWeek:
+		return "", at, false, ErrPaidInFull
+	case d.endedBy != "":
+		return "", at, false, ErrNoticeGiven
+	case !notice.Before(*d.ends):
+		return "", at, false, ErrEndsSooner
 	}
-	return s.endAt(ctx, tx, d, "provider", at, true)
+	return side, notice, false, nil
 }
 
 // endAt moves the end of a booking. One that ends at its start never happens.
@@ -609,15 +882,15 @@ func (s *Store) endAt(ctx context.Context, tx pgx.Tx, d deal, by string, at time
 	if state == "cancelled" {
 		why := map[string]string{"consumer": "The consumer cancelled it.", "provider": "The provider cancelled it.", "unpaid": "The consumer's credit did not cover the first payment.",
 			"offline": "The machine was offline."}[by]
-		text := fmt.Sprintf("The booking of machine #%d from %s does not take place. %s Nothing is paid for it.", d.node, onTime(*d.starts), why)
-		title := fmt.Sprintf("The booking of machine #%d was cancelled", d.node)
+		text := fmt.Sprintf("The booking of %s from %s does not take place. %s Nothing is paid for it.", d.what(), onTime(*d.starts), why)
+		title := fmt.Sprintf("The booking of %s was cancelled", d.what())
 		return errors.Join(tellSide(ctx, tx, d, "consumer", title, text), tellSide(ctx, tx, d, "provider", title, text))
 	}
 	who := map[string]string{"consumer": "The consumer ended it early.", "provider": "The provider ended it early.",
 		"offline": "The machine was offline for more than 24 hours, so the consumer left.",
 		"unpaid":  "The consumer's credit did not cover the next payment."}[by]
-	title := fmt.Sprintf("The booking of machine #%d ends early", d.node)
-	text := fmt.Sprintf("The booking of machine #%d ends on %s. %s", d.node, onTime(at), who)
+	title := fmt.Sprintf("The booking of %s ends early", d.what())
+	text := fmt.Sprintf("The booking of %s ends on %s. %s", d.what(), onTime(at), who)
 	return errors.Join(tellSide(ctx, tx, d, "consumer", title, text+" Days you paid for and do not get are paid back."),
 		tellSide(ctx, tx, d, "provider", title, text+" You are paid up to then."))
 }
@@ -641,26 +914,25 @@ func (s *Store) BreakBookings(ctx context.Context, u User, node int64, later boo
 		return err
 	}
 	for _, id := range ids {
-		if err := s.EndBooking(ctx, u, id, true); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := s.EndBooking(ctx, u, id, true, false); err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 	}
 	return nil
 }
 
-// SetBooking is how a machine's owner says whether and for how much it can be booked.
-func (s *Store) SetBooking(ctx context.Context, u User, node int64, bookable, auto bool, prices []BookPrice, same bool) error {
+// SetBooking is how a machine's owner says whether and for how much it can be
+// booked: this machine, or with same all of its kind.
+func (s *Store) SetBooking(ctx context.Context, u User, node int64, bookable bool, t BookTerms, same bool) error {
 	if !manages(u) || u.ID == nil {
 		return ErrNotFound
 	}
-	if prices == nil {
-		prices = []BookPrice{}
+	if t.Prices == nil {
+		t.Prices = []BookPrice{}
 	}
-	// Two machines of one kind differ by a few MB in what they report.
-	return s.changed(ctx, `UPDATE nodes n SET bookable=$3, book_auto=$4, book_prices=$5 FROM nodes m
-		WHERE m.id=$1 AND NOT m.removed AND m.account_id=$2 AND NOT n.removed AND n.account_id=$2
-		  AND (n.id=m.id OR $6 AND (n.cpu, n.arch, n.gpus, n.gpu_model, round(n.mem_mb/1024.0)) = (m.cpu, m.arch, m.gpus, m.gpu_model, round(m.mem_mb/1024.0)))`,
-		node, u.ID, bookable, auto, prices, same)
+	return s.changed(ctx, `UPDATE nodes n SET bookable=$3, book_auto=$4, book_prices=$5, book_many=$7, book_off=$8 FROM nodes m
+		WHERE m.id=$1 AND NOT m.removed AND m.account_id=$2 AND NOT n.removed AND n.account_id=$2 AND (n.id=m.id OR $6 AND `+aKind+`)`,
+		node, u.ID, bookable, t.Auto, t.Prices, same, t.GroupFrom, t.GroupOff)
 }
 
 // leavePartner stops a partnership from ending under a booking, and ends the
@@ -693,13 +965,13 @@ func (s *Store) Bookings(ctx context.Context, u User) ([]Booking, error) {
 		b.days, b.price, b.agreed_at, b.starts_at, b.ends_at, b.state='booked' AND b.starts_at <= now() AND b.ends_at > now(), b.ended_by, b.broken,
 		COALESCE((SELECT -sum(amount) FROM ledger l WHERE l.booking_id=b.id AND l.kind='charge'), 0)::bigint,
 		booking_next(b), CASE WHEN booking_next(b) > 0 THEN b.starts_at + b.paid_days * interval '24 hours' END, b.down_since,
-		n.cpu, n.mem_mb, n.gpus, n.gpu_model, price_for(n.id, b.consumer, true),
+		n.cpu, n.mem_mb, n.gpus, n.gpu_model, price_for(n.id, b.consumer, true), COALESCE(b.group_id, 0),
 		(SELECT jsonb_agg(jsonb_build_object('id', o.id, 'side', o.side, 'actor', CASE WHEN (o.side='provider') = (b.provider=$1) THEN o.actor ELSE '' END,
 			'price', o.price, 'days', o.days, 'starts_at', o.starts_at, 'message', o.message, 'refused', o.refused, 'created_at', o.created_at) ORDER BY o.id)
 			FROM booking_offers o WHERE o.booking_id=b.id AND `+seen+`)
 		FROM bookings b JOIN nodes n ON n.id=b.node_id JOIN accounts c ON c.id = CASE WHEN b.provider=$1 THEN b.consumer ELSE b.provider END
 		WHERE (b.provider=$1 OR b.consumer=$1) AND EXISTS (SELECT 1 FROM booking_offers o WHERE o.booking_id=b.id AND `+seen+`)
-		ORDER BY 7 DESC, b.state='open' DESC, b.state='booked' DESC, b.id DESC LIMIT 200`, u.ID)
+		ORDER BY 7 DESC, b.state='open' DESC, b.state='booked' DESC, b.id DESC LIMIT 500`, u.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -727,10 +999,12 @@ func (s *Store) NoticeMails(ctx context.Context) ([]Mail, error) {
 // whether booked machines can be used, takes each payment and ends what is over.
 func (s *Store) RunBookings(ctx context.Context) error {
 	if _, err := s.DB.Exec(ctx, `WITH late AS (UPDATE bookings SET state='expired' WHERE state='open' AND answer_by <= now()
-			RETURNING id, node_id, consumer, provider)
+			RETURNING id, node_id, consumer, group_id),
+		named AS (SELECT min(id) AS id, consumer, CASE WHEN count(*) = 1 THEN format('machine #%s', min(node_id)) ELSE format('%s machines', count(*)) END AS what
+			FROM late GROUP BY COALESCE(group_id, id), consumer)
 		INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
-		SELECT consumer, node_id, 'booking', format('Your request for machine #%s has ended', node_id),
-			format('Nobody accepted in time, so the request for machine #%s has ended. It costs nothing. You can ask again.', node_id), false FROM late`); err != nil {
+		SELECT n.consumer, l.node_id, 'booking', format('Your request for %s has ended', what),
+			format('Nobody accepted in time, so the request for %s has ended. It costs nothing. You can ask again.', what), false FROM named n JOIN late l ON l.id=n.id`); err != nil {
 		return err
 	}
 	// Its agent paused, blocked, in maintenance, or its owner suspended: the consumer cannot use it either.
@@ -780,8 +1054,12 @@ func (s *Store) runBooking(ctx context.Context, tx pgx.Tx, id int64) error {
 		if _, err := tx.Exec(ctx, `UPDATE bookings SET started=true WHERE id=$1`, id); err != nil {
 			return err
 		}
-		if err := tellSide(ctx, tx, d, "consumer", fmt.Sprintf("Your booking of machine #%d has started", d.node),
-			fmt.Sprintf("Machine #%d is yours until %s. Choose it when you deploy a job: jobs on it cost nothing more.", d.node, onTime(*d.ends))); err != nil {
+		g, err := spokenFor(ctx, tx, d)
+		if err != nil {
+			return err
+		}
+		if err := tellSide(ctx, tx, g, "consumer", fmt.Sprintf("Your booking of %s has started", g.what()),
+			fmt.Sprintf("%s yours until %s. Choose what you booked when you deploy a job: such jobs cost nothing more.", g.isAre(), onTime(*d.ends))); err != nil {
 			return err
 		}
 	}
@@ -825,9 +1103,13 @@ func (s *Store) runBooking(ctx context.Context, tx pgx.Tx, id int64) error {
 		if err := s.closeJobs(ctx, tx, d); err != nil {
 			return err
 		}
-		title := fmt.Sprintf("The booking of machine #%d is over", d.node)
-		return errors.Join(tellSide(ctx, tx, d, "consumer", title, fmt.Sprintf("Your booking of machine #%d is over. Volumes stay in your storage.", d.node)),
-			tellSide(ctx, tx, d, "provider", title, fmt.Sprintf("Machine #%d is yours again and takes other jobs, as you set it.", d.node)))
+		g, err := spokenFor(ctx, tx, d)
+		if err != nil {
+			return err
+		}
+		title := fmt.Sprintf("The booking of %s is over", g.what())
+		return errors.Join(tellSide(ctx, tx, g, "consumer", title, fmt.Sprintf("Your booking of %s is over. Volumes stay in your storage.", g.what())),
+			tellSide(ctx, tx, g, "provider", title, fmt.Sprintf("%s yours again, for other jobs as you set it.", g.isAre())))
 	}
 	if d.warned < d.paid && day(d.paid).Before(*d.ends) && day(d.paid).Before(d.now.Add(bookingWarnFirst)) {
 		if _, err := tx.Exec(ctx, `UPDATE bookings SET warned_days=$2 WHERE id=$1`, id, d.paid); err != nil {
@@ -840,9 +1122,18 @@ func (s *Store) runBooking(ctx context.Context, tx pgx.Tx, id int64) error {
 		if err != nil || balance >= reserved {
 			return err // the next part is among what is reserved
 		}
-		return tellSide(ctx, tx, d, "consumer", fmt.Sprintf("Add credit to keep machine #%d", d.node),
-			fmt.Sprintf("%s for machine #%d is due on %s, and your credit may not cover it. Without it the booking ends then.",
-				money(partCost(d, d.paid, d.nextPaid())), d.node, onTime(day(d.paid))))
+		g, err := spokenFor(ctx, tx, d)
+		if err != nil {
+			return err
+		}
+		due := partCost(d, d.paid, d.nextPaid())
+		if len(g.named) > 1 {
+			if err := tx.QueryRow(ctx, `SELECT sum(booking_next(b))::bigint FROM bookings b WHERE group_id=$1 AND state='booked' AND ends_at=$2`, d.group, d.ends).Scan(&due); err != nil {
+				return err
+			}
+		}
+		return tellSide(ctx, tx, g, "consumer", "Add credit to keep "+g.what(),
+			fmt.Sprintf("%s for %s is due on %s, and your credit may not cover it. Machines it does not cover end then.", money(due), g.what(), onTime(day(d.paid))))
 	}
 	return nil
 }
@@ -867,10 +1158,17 @@ func (s *Store) closeJobs(ctx context.Context, tx pgx.Tx, d deal) error {
 		WHERE b.id=$1 AND j.booking_id=b.id AND j.state IN ('pending','assigned','running')`, d.id); err != nil {
 		return err
 	}
-	// Running ones are taken off by the scheduler.
-	_, err := tx.Exec(ctx, `UPDATE jobs SET state='cancelled' WHERE booking_id=$1 AND state='pending'`, d.id)
+	// Running ones are taken off by the scheduler. Jobs for any machine of a group
+	// wait for the others, and end with the last one.
+	_, err := tx.Exec(ctx, `UPDATE jobs SET state='cancelled' WHERE state='pending' AND NOT `+GroupGoesOn+`
+		AND (booking_id=$1 OR (spread AND booking_id IN (SELECT id FROM bookings WHERE group_id=NULLIF($2::bigint, 0))))`, d.id, d.group)
 	return err
 }
+
+// GroupGoesOn: this row of jobs may run on any machine of a group booking, and
+// one of them is booked for longer still.
+const GroupGoesOn = `(spread AND EXISTS (SELECT 1 FROM bookings b JOIN bookings x ON x.group_id=b.group_id
+	WHERE b.id=booking_id AND x.state='booked' AND x.ends_at > now() + interval '2 minutes'))`
 
 // settleBooking pays the provider for the part that is over, and pays the
 // consumer back for time the machine was offline or no longer theirs.
