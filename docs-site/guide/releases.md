@@ -14,7 +14,6 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **New**
 - [Download your company's data](./data-protection#download-your-data) as one file
-- [Gaia-X readiness](./gaia-x): what is prepared and what is missing
 - [Pods with SSH](./pods), straight to the machine
 - [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
 - [Interruptible jobs](./run-jobs#interruptible-jobs) at a lower price, and taking a machine back

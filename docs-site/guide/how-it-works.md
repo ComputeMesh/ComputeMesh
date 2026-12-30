@@ -39,7 +39,7 @@ The provider can add a written note, for conditions that software cannot check.
 - Terms are checked when a job starts. A job that is running is not stopped.
 - A job that waits because of an agreement says which limit holds it back.
 
-The agreement records these terms. It does not replace a contract between the two companies, and it is not legal advice. For other frameworks, see [Gaia-X readiness](./gaia-x).
+The agreement records these terms. It does not replace a contract between the two companies, and it is not legal advice.
 
 ## What happens during a job
 

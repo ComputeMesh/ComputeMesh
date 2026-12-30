@@ -101,7 +101,7 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [How it works](docs-site/guide/how-it-works.md) and [a complete example](docs-site/guide/example.md)
 - [Run a job](docs-site/guide/run-jobs.md)
 - [Share your hardware](docs-site/guide/providers.md)
-- [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md), [shared responsibility](docs-site/guide/responsibilities.md) and [Gaia-X readiness](docs-site/guide/gaia-x.md)
+- [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)
 - [API reference](docs-site/guide/api.md)
 - [Host your own](docs-site/guide/hosting.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built

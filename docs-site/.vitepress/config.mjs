@@ -53,7 +53,6 @@ export default defineConfig({
         { text: "Data protection", link: "/guide/data-protection" },
         { text: "Shared responsibility", link: "/guide/responsibilities" },
         { text: "Roles and access", link: "/guide/roles" },
-        { text: "Gaia-X readiness", link: "/guide/gaia-x" },
         { text: "Confidential jobs", link: "/guide/confidential" },
         { text: "Pricing and billing", link: "/guide/pricing" },
       ] },

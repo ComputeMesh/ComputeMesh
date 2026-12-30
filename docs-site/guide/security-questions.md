@@ -14,7 +14,7 @@ Short answers for a security or purchasing review. They describe the software. W
 | Is it ready for production? | No. It is an [early preview](./status), not meant for sensitive or regulated data |
 | Has it had an outside security review? | No |
 | Is it certified, for example to ISO 27001 or SOC 2? | No |
-| Is it Gaia-X compliant? | Not today. It is being prepared: see [Gaia-X readiness](./gaia-x) |
+| Is it Gaia-X compliant? | No |
 | Can we read the source code? | Yes, it is open source under Apache 2.0 |
 | Can we run it ourselves? | Yes. See [Host your own server](./hosting) |
 

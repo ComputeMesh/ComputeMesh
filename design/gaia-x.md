@@ -1,5 +1,7 @@
 # Design: preparing for Gaia-X
 
+> **An idea for later.** ComputeMesh is not Gaia-X compliant, has not applied, and has no Gaia-X credential or label.
+
 ## Goal
 
 Obtain Standard Compliance for one service offering: ComputeMesh itself, run by one legal entity. Member companies can later add their own credentials. Catena-X is out of scope.
