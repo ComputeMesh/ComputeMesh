@@ -13,5 +13,8 @@ var GPU embed.FS
 //go:embed extra/Dockerfile extra/more.py
 var Extra embed.FS
 
+//go:embed data/Dockerfile data/sql.py
+var Data embed.FS
+
 //go:embed notebook/Dockerfile
 var Notebook embed.FS

@@ -13,6 +13,8 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
 - [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
+- S3 storage, tested with two S3 servers. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
+- [SQL on files](./data-tools#run-sql-on-files)
 - Renting a cluster
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts

@@ -421,7 +421,10 @@ async function clone(id) {
   f.image.value = job.type ? "" : job.image;
   const shell = cmd.length === 3 && cmd[0] === "sh" && cmd[1] === "-c";
   f.command.value = shell ? cmd[2] : "";
-  f.env.value = (job.env ?? []).join("\n");
+  const mine = name => job.type === "sql" ? job.env?.find(e => e.startsWith(name + "="))?.slice(name.length + 1) : undefined;
+  f.sql.value = mine("SQL") ?? "";
+  f.sqlformat.value = mine("FORMAT") || "csv";
+  f.env.value = (job.env ?? []).filter(e => job.type !== "sql" || !/^(SQL|FORMAT)=/.test(e)).join("\n");
   f.cpu.value = job.cpu; f.mem.value = job.mem_mb; f.disk.value = job.disk_mb;
   f.gpu.value = job.gpus; f.timeout.value = job.timeout_s; pick("size", "");
   pick("node", String(job.node_id || 0));
@@ -1525,7 +1528,7 @@ const ACTIONS = [
   [/^POST \/v1\/enroll-tokens/, "Started adding a machine"], [/^POST \/v1\/jobs\/(\d+)\/cancel/, "Cancelled job #"],
   [/^POST \/v1\/jobs\/(\d+)\/rerun/, "Ran again job #"], [/^POST \/v1\/jobs/, "Deployed a job"], [/^POST \/v1\/clusters/, "Rented a cluster"],
   [/^POST \/v1\/keys/, "Created an access key"], [/^DELETE \/v1\/keys\//, "Revoked an access key"],
-  [/^POST \/v1\/storage/, "Connected storage"], [/^DELETE \/v1\/storage/, "Disconnected storage"], [/^POST \/v1\/webhook/, "Changed notifications"],
+  [/^POST \/v1\/storage\/check/, "Tested the storage connection"], [/^POST \/v1\/storage/, "Connected storage"], [/^DELETE \/v1\/storage/, "Disconnected storage"], [/^POST \/v1\/webhook/, "Changed notifications"],
   [/^POST \/v1\/ci/, "Connected a repository"], [/^DELETE \/v1\/ci\//, "Disconnected a repository"],
   [/^POST \/v1\/billing\/credit/, "Added credit"], [/^POST \/v1\/me\/roles/, "Changed their own role"],
   [/^POST \/v1\/export/, "Downloaded the company’s data"], [/^POST \/v1\/market\/logo$/, "Changed the company logo"], [/^POST \/v1\/market\//, "Changed the marketplace"], [/^POST \/v1\/accounts/, "Created an account"]];
@@ -1561,15 +1564,108 @@ function drawFiles() {
   rows($("files"), paged("filePager", "files", [...folders.values(), ...list], 25, drawFiles), f => f.dir ? [
     cell(button(f.dir.slice(folder.length), () => open(f.dir), "link folder"), "name"), el("td", `${plural(f.files, "file")} · ${fileSize(f.size)}`, "right muted"), el("td")]
     : [el("td", q ? f.key : f.key.slice(folder.length), "name"), el("td", fileSize(f.size), "right"), cell(button("Use in a job", () => openDeploy(0, 0, f.key)), "right")],
-    filesNote || (bucketFiles.length ? "No file matches your search." : blank("The bucket is empty", "Upload files with your usual S3 tool. They appear here when you open this page again.")));
+    filesNote || (bucketFiles.length ? "No file matches your search." : blank("The bucket is empty", "Upload files with your usual tool. They appear here when you open this page again.")));
 }
 $("fileSearch").oninput = () => { at.files = 1; drawFiles(); };
+// What each service calls its keys, and what is needed there.
+const SERVICE = {
+  aws: ["Bucket name", "Access key", "Secret key", ""],
+  google: ["Bucket name", "Access key", "Secret key", "In the Google Cloud console, open Cloud Storage, Settings, Interoperability, and create an HMAC key for a service account that can use only this bucket."],
+  azure: ["Container name", "Storage account name", "Account access key", "This key opens the whole storage account. Create a storage account that holds nothing else."],
+  other: ["Bucket name", "Access key", "Secret key", ""],
+};
+const GOOGLE = "https://storage.googleapis.com", azureAccount = /^https:\/\/([^.]+)\.blob\.core\.windows\.net$/i;
+const serviceOf = c => !c?.endpoint ? "aws" : c.endpoint === GOOGLE ? "google" : azureAccount.test(c.endpoint) ? "azure" : "other";
 const pickService = () => {
-  const f = $("storageForm").elements, other = f.service.value === "other";
-  $("storageAddress").hidden = !other;
-  f.endpoint.required = other;
+  const f = $("storageForm").elements, kind = f.service.value;
+  [$("bucketLabel").textContent, $("accessLabel").textContent, $("secretLabel").textContent, $("storageHint").textContent] = SERVICE[kind];
+  $("storageHint").hidden = !SERVICE[kind][3];
+  $("storageAddress").hidden = kind !== "other";
+  f.endpoint.required = kind === "other";
+  $("regionBox").hidden = kind === "google" || kind === "azure";
 };
 $("storageForm").addEventListener("change", pickService);
+function storageTyped() {
+  const f = $("storageForm").elements, kind = f.service.value, name = f.access_key.value.trim();
+  return { bucket: f.bucket.value, access_key: name, secret_key: f.secret_key.value,
+    region: kind === "google" ? "auto" : kind === "azure" ? "azure" : f.region.value,
+    endpoint: { aws: "", google: GOOGLE, azure: `https://${name.toLowerCase()}.blob.core.windows.net`, other: f.endpoint.value }[kind] };
+}
+
+// The tests to choose from, with what each found. Used before and after connecting.
+const TESTS = [["list", "List", "See the names of the files"], ["write", "Write", "Add one small test file"], ["read", "Read", "Open the test file. Without Write: the first file found"], ["delete", "Delete", "Remove the test file again. Needs Write"]];
+function storageTests(box) {
+  const all = el("input"), ticks = {}, said = {}, list = el("div", "", "testList"), folder = el("input");
+  const row = (input, name, text) => {
+    const label = el("label", "", "check"), words = el("span");
+    input.type = "checkbox";
+    words.append(el("strong", name), el("small", text));
+    label.append(input, words);
+    return label;
+  };
+  const sync = () => { const on = TESTS.filter(([id]) => ticks[id].checked).length; all.checked = on === TESTS.length; all.indeterminate = on > 0 && on < TESTS.length; };
+  list.append(row(all, "All tests", "List, write, read and delete"));
+  for (const [id, name, text] of TESTS) {
+    const line = row(ticks[id] = el("input"), name, text);
+    line.append(said[id] = el("em", "", "said"));
+    ticks[id].onchange = () => {
+      if (id === "delete" && ticks.delete.checked) ticks.write.checked = true;
+      if (id === "write" && !ticks.write.checked) ticks.delete.checked = false;
+      sync();
+    };
+    list.append(line);
+  }
+  all.onchange = () => { for (const [id] of TESTS) ticks[id].checked = all.checked; sync(); };
+  ticks.list.checked = true;
+  sync();
+  folder.placeholder = "Empty: the whole bucket";
+  folder.maxLength = 200;
+  const where = el("label", "Folder (optional)");
+  where.append(folder);
+  box.replaceChildren(el("p", "Write, read and delete use one small file that the test adds itself, named computemesh-test-… None of your own files is changed or deleted.", "muted"), list, where);
+  const clear = () => { for (const [id] of TESTS) { said[id].textContent = ""; said[id].className = "said"; } };
+  clear();
+  return {
+    chosen: () => TESTS.some(([id]) => ticks[id].checked),
+    // Runs what is ticked and says if all of it works.
+    run: async connection => {
+      clear();
+      const ask = { ...connection, folder: folder.value };
+      for (const [id] of TESTS) { ask[id] = ticks[id].checked; if (ask[id]) said[id].textContent = "Testing…"; }
+      try {
+        const found = await (await api("/v1/storage/check", { method: "POST", body: JSON.stringify(ask) })).json();
+        clear();
+        for (const r of found) { said[r.check].textContent = (r.ok ? "✓ " : "✗ ") + r.text; said[r.check].className = "said " + (r.ok ? "works" : "fails"); }
+        if (ask.write && !ask.delete && found.some(r => r.check === "write" && r.ok)) said.write.textContent += ". It stays there";
+        return found.every(r => r.ok);
+      } catch (e) { clear(); throw e; }
+    },
+  };
+}
+const formTests = storageTests(document.querySelector("#storageForm .tests"));
+let dialogTests;
+$("storageTest").onclick = async () => {
+  if (!$("storageForm").reportValidity()) return;
+  $("storageTest").disabled = true;
+  $("storageMessage").textContent = "";
+  try { $("storageMessage").textContent = !formTests.chosen() ? "Choose at least one test." : await formTests.run(storageTyped()) ? "Everything you chose works. Now choose Connect." : "Some of it does not work. Check the key's rights, then try again."; }
+  catch (e) { $("storageMessage").textContent = e.message; }
+  $("storageTest").disabled = false;
+};
+$("storageTry").onclick = () => {
+  dialogTests = storageTests(document.querySelector("#storageDialog .tests"));
+  $("storageDialogError").textContent = "";
+  $("storageDialog").showModal();
+};
+document.querySelector("#storageDialog form").onsubmit = async e => {
+  e.preventDefault();
+  const go = e.submitter;
+  $("storageDialogError").textContent = dialogTests.chosen() ? "" : "Choose at least one test.";
+  if (!dialogTests.chosen()) return;
+  if (go) go.disabled = true;
+  try { await dialogTests.run({ saved: true }); } catch (err) { $("storageDialogError").textContent = err.message; }
+  if (go) go.disabled = false;
+};
 
 function showSetup(show, connected) {
   $("storageSetup").hidden = !show;
@@ -1581,7 +1677,7 @@ async function loadStorage() {
   const c = await (await api("/v1/storage")).json(), f = $("storageForm");
   for (const k of ["bucket", "region", "access_key", "endpoint"]) f.elements[k].value = c?.[k] ?? "";
   f.elements.secret_key.value = "";
-  f.elements.service.value = c?.endpoint ? "other" : "aws";
+  f.elements.service.value = serviceOf(c);
   pickService();
   $("bucketCard").hidden = $("filesCard").hidden = !c;
   $("bucketActions").hidden = !canStorage();
@@ -1591,7 +1687,7 @@ async function loadStorage() {
   $("storageCancel").onclick = () => run(loadStorage);
   if (!c) return;
   $("bucketTitle").textContent = c.bucket;
-  facts($("bucketFacts"), [["Service", c.endpoint || "Amazon S3"], ["Region", c.region], ["Access key", c.access_key]]);
+  facts($("bucketFacts"), [["Service", { aws: "Amazon S3", google: "Google Cloud Storage", azure: "Azure Blob Storage", other: c.endpoint }[serviceOf(c)]], ["Region", ["aws", "other"].includes(serviceOf(c)) ? c.region : ""], [SERVICE[serviceOf(c)][1], c.access_key]]);
   bucketFiles = []; folder = ""; filesNote = "Loading files…"; drawFiles();
   try {
     bucketFiles = await (await api("/v1/storage/files")).json() ?? [];
@@ -1603,9 +1699,13 @@ async function loadStorage() {
 $("storageForm").onsubmit = async e => {
   e.preventDefault();
   $("storageMessage").textContent = "Checking the connection…";
-  const { service, ...body } = Object.fromEntries(new FormData(e.target));
-  if (service === "aws") body.endpoint = "";
+  const body = storageTyped();
   try {
+    // An open test panel is part of connecting: what fails there would fail in a job.
+    if ($("storageTests").open && formTests.chosen() && !await formTests.run(body)) {
+      $("storageMessage").textContent = "Not connected: a test failed. Fix it, or untick that test.";
+      return;
+    }
     await api("/v1/storage", { method: "POST", body: JSON.stringify(body) });
     await loadStorage();
   } catch (err) { $("storageMessage").textContent = err.message; }
@@ -3053,6 +3153,8 @@ function pickType() {
   const t = types.find(t => t.id === f.type.value);
   $("custom").hidden = !!t;
   f.image.required = f.command.required = !t;
+  $("sqlBox").hidden = t?.id !== "sql";
+  f.sql.required = t?.id === "sql";
   f.file.accept = t ? t.accept : "";
   f.file.required = !!t && !t.port && !cloneFrom;
   $("fileLabel").textContent = cloneFrom ? `New input file (leave empty to reuse job #${cloneFrom}'s)` :
@@ -3070,7 +3172,7 @@ function setYaml(on) {
   setTimeout(summarise);
   // Hidden fields must not block submission.
   if (on) {
-    f.image.required = f.command.required = f.file.required = false;
+    f.image.required = f.command.required = f.file.required = f.sql.required = false;
     $("fileLabel").textContent = cloneFrom ? `New input file (leave empty to reuse job #${cloneFrom}'s)` : "Input file (optional)";
   } else pickType();
 }
@@ -3219,6 +3321,7 @@ const TEMPLATES = { // id: [group, title, what you get]
   "resize-zip": ["Data and media", "Resize images", "Zip in, smaller JPGs out"],
   "audio-mp3": ["Data and media", "Extract audio", "MP3 from video or audio"],
   "evaluate": ["Text and AI", "Compare model outputs", "Score answers against expected"],
+  "sql": ["Data and media", "Run SQL on files", "CSV, Parquet, JSON or a zip"],
   "csv-to-jsonl": ["Data and media", "Clean CSV data", "Deduplicated JSON Lines"],
   "video-720p": ["Data and media", "Convert video", "720p MP4"],
   "notebook": ["Developer", "Notebook", "JupyterLab in your browser"],
@@ -3430,7 +3533,7 @@ $("submitForm").onsubmit = async e => {
     await api("/v1/jobs", { method: "POST", body: JSON.stringify(yamlMode ? { ...extra, network: f.network.checked, always: f.always.checked, from: cloneFrom, yaml: f.yaml.value, input, node_id: +f.node.value, name: f.name.value, public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6) } : { network: f.network.checked, always: f.always.checked, max_price: Math.round((+f.maxprice.value || 0) * 1e6), public: f.public.checked, allow_standard: f.isolation.value === "standard", country: f.country.value, green: f.green.checked, ...extra,
       from: cloneFrom, node_id: +f.node.value, name: f.name.value,
       type: f.type.value, image: f.image.value.trim(), command: !f.command.value.trim() && me.web_apps && +f.webport.value ? [] : ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? `sleep ${runFor}` : f.command.value], input,
-      cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: runFor,
+      cpu: +f.cpu.value, mem_mb: +f.mem.value, env: [...(f.type.value === "sql" ? ["SQL=" + f.sql.value, "FORMAT=" + f.sqlformat.value] : []), ...f.env.value.split("\n").filter(l => l.trim())], disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: runFor,
       arch: nodes[0]?.arch ?? "amd64" }) });
     const key = f.sshkey.value.trim();
     // The job runs either way; a key that is saved already is no problem.

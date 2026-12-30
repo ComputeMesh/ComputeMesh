@@ -1,5 +1,6 @@
 // Package s3 signs links to a customer's S3-compatible storage and lists it.
-// It is the small part of AWS Signature Version 4 that needs no SDK.
+// It is the small part of AWS Signature Version 4 that needs no SDK, and the same
+// for Azure Blob Storage. Google Cloud Storage accepts the former.
 package s3
 
 import (
@@ -8,7 +9,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,6 +25,8 @@ type Bucket struct {
 	Name     string
 	Key      string
 	Secret   string
+
+	azure bool // tests only: an Azure container at any address
 }
 
 // Object is one file in a bucket.
@@ -55,6 +57,9 @@ func mac(key []byte, s string) []byte {
 
 // sign returns a link allowing one request until ttl passes.
 func (b Bucket) sign(method, key string, query map[string]string, ttl time.Duration, now time.Time) string {
+	if b.Azure() {
+		return b.azureLink(method, key, query, ttl, now)
+	}
 	var scheme, host, path string
 	if b.Endpoint == "" {
 		host = b.Name + ".s3." + b.Region + ".amazonaws.com"
@@ -93,7 +98,7 @@ func (b Bucket) sign(method, key string, query map[string]string, ttl time.Durat
 	return scheme + "://" + host + path + "?" + enc + "&X-Amz-Signature=" + sig
 }
 
-// Link signs a GET or PUT of one object.
+// Link signs a GET, PUT or DELETE of one object.
 func (b Bucket) Link(method, key string, ttl time.Duration) string {
 	return b.sign(method, key, nil, ttl, time.Now())
 }
@@ -104,28 +109,39 @@ const maxList = 16 << 20
 
 // List returns up to 1000 objects whose key starts with prefix.
 func (b Bucket) List(ctx context.Context, client *http.Client, prefix string) ([]Object, error) {
-	link := b.sign("GET", "", map[string]string{"list-type": "2", "prefix": prefix}, time.Minute, time.Now())
+	query := map[string]string{"list-type": "2", "prefix": prefix}
+	if b.Azure() {
+		query = map[string]string{"restype": "container", "comp": "list", "maxresults": "1000", "prefix": prefix}
+	}
+	link := b.sign("GET", "", query, time.Minute, time.Now())
 	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
 	if err != nil {
 		return nil, err
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		// The error carries the signed link; keep only the cause.
-		var e *url.Error
-		if errors.As(err, &e) {
-			err = e.Err
-		}
-		return nil, fmt.Errorf("cannot reach the storage: %w", err)
+		return nil, unreachable(err)
 	}
 	defer res.Body.Close()
+	if b.Azure() {
+		var out azureList
+		err := xml.NewDecoder(io.LimitReader(res.Body, maxList)).Decode(&out)
+		if res.StatusCode != http.StatusOK {
+			return nil, refused(res, out.Code)
+		}
+		list := []Object{}
+		for _, o := range out.Blobs {
+			list = append(list, Object{Key: o.Name, Size: o.Size, ETag: o.ETag})
+		}
+		return list, err
+	}
 	var out struct {
 		Code     string   `xml:"Code"`
 		Contents []Object `xml:"Contents"`
 	}
 	decodeErr := xml.NewDecoder(io.LimitReader(res.Body, maxList)).Decode(&out)
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the storage refused: %s %s", res.Status, out.Code)
+		return nil, refused(res, out.Code)
 	}
 	return out.Contents, decodeErr
 }

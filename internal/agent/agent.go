@@ -25,6 +25,7 @@ import (
 	"computemesh/internal/api"
 	"computemesh/internal/firewall"
 	"computemesh/internal/runtime"
+	"computemesh/internal/s3"
 	"computemesh/internal/scheduler"
 )
 
@@ -650,6 +651,9 @@ func (a *Agent) upload(ctx context.Context, link, path string, limit int64) (int
 		return 0, err
 	}
 	req.ContentLength = info.Size()
+	if k, v := s3.UploadHeader(full); k != "" && external(link) {
+		req.Header.Set(k, v)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return 0, quiet(err)

@@ -362,6 +362,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /healthz", s.health)
 	m.HandleFunc("GET /v1/storage", s.consumer(s.getStorage))
 	m.HandleFunc("POST /v1/storage", s.consumer(s.saveStorage))
+	m.HandleFunc("POST /v1/storage/check", s.consumer(s.checkStorage))
 	m.HandleFunc("DELETE /v1/storage", s.consumer(s.removeStorage))
 	m.HandleFunc("GET /v1/storage/files", s.consumer(s.storageFiles))
 	m.HandleFunc("GET /v1/batches/{id}/result", s.owned(s.batchResult))
@@ -874,6 +875,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		t, ok := jobtypes.Find(req.Type)
 		if !ok {
 			http.Error(w, "unknown job type", http.StatusBadRequest)
+			return
+		}
+		if t.ID == jobtypes.SQL && !slices.ContainsFunc(j.Env, func(e string) bool { return strings.HasPrefix(e, "SQL=") && strings.TrimSpace(e[4:]) != "" }) {
+			http.Error(w, "give the query in env, such as \"SQL=SELECT count(*) FROM input\"", http.StatusBadRequest)
 			return
 		}
 		j.Image, j.Command, approved = t.ImageName(), []string{"sh", "-c", t.Command}, true

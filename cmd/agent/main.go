@@ -363,6 +363,11 @@ func cacheImages(ctx context.Context, rt runtime.Runtime, jobTypes bool, preload
 			return nil, err
 		}
 		builds = append(builds, runtime.Build{Image: jobtypes.ExtraImage, Files: extra}) // after Image, which it extends
+		data, err := fs.Sub(tools.Data, "data")
+		if err != nil {
+			return nil, err
+		}
+		builds = append(builds, runtime.Build{Image: jobtypes.DataImage, Files: data})
 		notebook, err := fs.Sub(tools.Notebook, "notebook")
 		if err != nil {
 			return nil, err

@@ -83,7 +83,9 @@ func main() {
 		f := flag.NewFlagSet("submit", flag.ExitOnError)
 		var j store.Job
 		f.StringVar(&j.Image, "image", "", "image pinned by digest")
-		kind := f.String("type", "", "embeddings, pdf-text, ocr, python, csv-to-jsonl, classify, evaluate or video-720p")
+		kind := f.String("type", "", "embeddings, pdf-text, ocr, python, sql, csv-to-jsonl, classify, evaluate or video-720p")
+		query := f.String("sql", "", "query for -type sql; the input file is the table \"input\"")
+		format := f.String("format", "csv", "result of -type sql: csv, json or parquet")
 		input := f.String("input", "", "input file")
 		f.IntVar(&j.CPU, "cpu", 1, "CPUs")
 		f.IntVar(&j.MemMB, "mem", 512, "memory MB")
@@ -95,6 +97,9 @@ func main() {
 		f.StringVar(&j.Arch, "arch", goruntime.GOARCH, "node architecture")
 		_ = f.Parse(args)
 		j.Command = f.Args()
+		if *query != "" {
+			j.Env = append(j.Env, "SQL="+*query, "FORMAT="+*format)
+		}
 		var data []byte
 		if *input != "" {
 			var err error

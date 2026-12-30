@@ -635,6 +635,9 @@ func TestAttacks(t *testing.T) {
 			if code, out := call(mallory, "POST", "/v1/storage", map[string]any{"endpoint": address, "bucket": "bucket", "access_key": "a", "secret_key": "b"}); code < 300 || code >= 500 {
 				t.Error("storage ", a, ": ", code, out)
 			}
+			if _, out := call(mallory, "POST", "/v1/storage/check", map[string]any{"endpoint": address, "bucket": "bucket", "access_key": "a", "secret_key": "b", "list": true, "write": true}); strings.Contains(out, `"ok":true`) {
+				t.Error("storage check ", a, ": ", out)
+			}
 			if code, out := call(mallory, "POST", "/v1/ci", map[string]any{"provider": "gitlab", "url": address, "repo": "g/p", "token": "t", "cpu": 1, "mem_mb": 1024, "arch": "amd64"}); code < 300 || code >= 500 {
 				t.Error("gitlab ", a, ": ", code, out)
 			}

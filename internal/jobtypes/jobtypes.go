@@ -8,6 +8,12 @@ const Image = "mesh.local/tools:v2"
 // ExtraImage adds more types on top of Image.
 const ExtraImage = "mesh.local/tools-extra:v1"
 
+// DataImage runs SQL on files.
+const DataImage = "mesh.local/data:v1"
+
+// SQL is the type that needs a query in the variable SQL.
+const SQL = "sql"
+
 var extra = map[string]bool{"search": true, "duplicates": true, "redact": true, "ocr-zip": true, "pdf-pages": true, "resize-zip": true, "audio-mp3": true}
 
 // NotebookImage holds JupyterLab.
@@ -38,6 +44,9 @@ func (t Type) ImageName() string {
 	if t.Port > 0 {
 		return NotebookImage
 	}
+	if t.ID == SQL {
+		return DataImage
+	}
 	if extra[t.ID] {
 		return ExtraImage
 	}
@@ -52,6 +61,7 @@ var All = []Type{
 		// A script may write /out/result itself; otherwise its output is the result.
 		"python /in/input > /out/stdout; s=$?; cat /out/stdout; [ $s = 0 ] && { [ -e /out/result ] || cp /out/stdout /out/result; }", 1024, 0, 0},
 	{"csv-to-jsonl", "Clean a CSV and convert to JSON Lines", ".csv", "python /tools.py csv2jsonl", 512, 0, 0},
+	{SQL, "Run SQL on a file (CSV, Parquet, JSON, or a zip of them)", ".csv,.tsv,.json,.jsonl,.ndjson,.parquet,.zip", "python /sql.py", 1024, 0, 0},
 	{"classify", "Classify text (line 1: labels, then one text per line)", ".txt", "python /tools.py classify", 1024, 0, 0},
 	{"evaluate", "Compare model outputs (JSONL: expected, actual)", ".jsonl", "python /tools.py evaluate", 1024, 0, 0},
 	{"search", "Search documents by meaning (line 1: question)", ".txt", "python /more.py search", 1024, 0, 0},

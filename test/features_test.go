@@ -226,6 +226,23 @@ func operations(t *testing.T, st *store.Store, blobs *blob.Store, sched schedule
 	if code, out := call(key, "POST", "/v1/webhook", map[string]string{"url": hook.URL}); code != 200 {
 		t.Fatal("webhook: ", code, out)
 	}
+	// A storage check tries only what is asked, and nothing is saved.
+	bucket := map[string]any{"endpoint": hook.URL, "bucket": "bucket", "access_key": "a", "secret_key": "very-secret", "folder": "/in/"}
+	if code, out := call(key, "POST", "/v1/storage/check", bucket); code != 400 {
+		t.Fatal("no check chosen: ", code, out)
+	}
+	bucket["write"], bucket["delete"] = true, true
+	if code, out := call(key, "POST", "/v1/storage/check", bucket); code != 200 || strings.Count(out, `"ok":true`) != 2 || strings.Contains(out, "list") ||
+		!strings.Contains(out, "Added in/computemesh-test-") || strings.Contains(out, "secret") || strings.Contains(out, "X-Amz") {
+		t.Fatal("storage check: ", code, out)
+	}
+	if code, out := call(key, "POST", "/v1/storage/check", map[string]any{"saved": true, "list": true}); code < 400 || code >= 500 {
+		t.Fatal("check without a connected bucket: ", code, out)
+	}
+	query := map[string]any{"type": "sql", "cpu": 1, "mem_mb": 64, "disk_mb": 1, "timeout_s": 30, "arch": "amd64", "env": []string{"SQL= "}}
+	if code, out := call(key, "POST", "/v1/jobs", query); code != 400 || !strings.Contains(out, "query") {
+		t.Fatal("SQL without a query: ", code, out)
+	}
 	job := map[string]any{"image": "a@sha256:" + strings.Repeat("a", 64), "command": []string{"x"}, "cpu": 1, "mem_mb": 64, "disk_mb": 1, "timeout_s": 30, "arch": "amd64"}
 	if code, out := call(key, "POST", "/v1/jobs", job); code != 200 {
 		t.Fatal(code, out)

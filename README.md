@@ -104,7 +104,7 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 
 | | |
 |---|---|
-| **Run jobs** | Ready-made tasks for documents, text, AI and media, or your own container |
+| **Run jobs** | Ready-made tasks for documents, text, AI, media and SQL on files, or your own container |
 | **Use GPUs** | Speech to text, prompts and video conversion, or your own image. Tested on one card, an NVIDIA Tesla T4 |
 | **Work interactively** | Pods with your own `ssh`, and web apps opened in the browser. Both connect straight to the machine |
 | **Choose where it runs** | By country, EU only, latency and highest price |

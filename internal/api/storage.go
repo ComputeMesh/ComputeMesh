@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"computemesh/internal/ci"
 	"computemesh/internal/s3"
@@ -65,43 +67,107 @@ func (s *Server) getStorage(w http.ResponseWriter, r *http.Request, u store.User
 	reply(w, c)
 }
 
-func (s *Server) saveStorage(w http.ResponseWriter, r *http.Request, u store.User) {
+// storageAsk is a connection as it is typed in.
+type storageAsk struct {
+	store.Storage
+	SecretKey string `json:"secret_key"`
+}
+
+// bucket tidies the connection and says what is wrong with it.
+func (a storageAsk) bucket() (b s3.Bucket, wrong string) {
+	b = s3.Bucket{Endpoint: strings.TrimRight(strings.TrimSpace(a.Endpoint), "/"), Region: strings.TrimSpace(a.Region),
+		Name: strings.TrimSpace(a.Bucket), Key: strings.TrimSpace(a.AccessKey), Secret: strings.TrimSpace(a.SecretKey)}
+	if b.Region == "" {
+		b.Region = "us-east-1"
+	}
+	host := ""
+	if b.Endpoint != "" {
+		e, err := url.Parse(b.Endpoint)
+		if err != nil || e.Scheme != "https" || e.Hostname() == "" || e.User != nil || e.Path != "" || e.RawQuery != "" {
+			return b, "the service address must look like https://host, or be empty for Amazon S3"
+		}
+		host = strings.ToLower(e.Hostname())
+	}
+	if !bucketName.MatchString(b.Name) || !regionName.MatchString(b.Region) || b.Key == "" || b.Secret == "" {
+		return b, "give a bucket name, region, access key and secret key"
+	}
+	if b.Azure() {
+		if !strings.HasPrefix(host, strings.ToLower(b.Key)+".") {
+			return b, "the storage account must be the first part of the service address"
+		}
+		if _, err := base64.StdEncoding.DecodeString(b.Secret); err != nil {
+			return b, "that is not an access key of an Azure storage account"
+		}
+	}
+	return b, ""
+}
+
+// checkStorage tries a connection, typed in or saved, and says what works. Only
+// what is asked for is tried, because writing adds a file to the bucket.
+func (s *Server) checkStorage(w http.ResponseWriter, r *http.Request, u store.User) {
 	if u.Company && !u.CompanyAdmin {
 		http.Error(w, errStorageRole, http.StatusForbidden)
 		return
 	}
 	var req struct {
-		store.Storage
-		SecretKey string `json:"secret_key"`
+		storageAsk
+		s3.Checks
+		Saved bool `json:"saved"` // the connected bucket, not the one in this request
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	c := req.Storage
-	c.Endpoint = strings.TrimRight(strings.TrimSpace(c.Endpoint), "/")
-	c.Region, c.Bucket, c.AccessKey = strings.TrimSpace(c.Region), strings.TrimSpace(c.Bucket), strings.TrimSpace(c.AccessKey)
-	if c.Region == "" {
-		c.Region = "us-east-1"
-	}
-	if c.Endpoint != "" {
-		e, err := url.Parse(c.Endpoint)
-		if err != nil || e.Scheme != "https" || e.Hostname() == "" || e.User != nil || e.Path != "" || e.RawQuery != "" {
-			http.Error(w, "the service address must look like https://host, or be empty for Amazon S3", http.StatusBadRequest)
-			return
-		}
-	}
-	if !bucketName.MatchString(c.Bucket) || !regionName.MatchString(c.Region) || c.AccessKey == "" || req.SecretKey == "" {
-		http.Error(w, "give a bucket name, region, access key and secret key", http.StatusBadRequest)
+	folder := strings.Trim(strings.TrimSpace(req.Folder), "/")
+	if len(folder) > 200 || strings.ContainsFunc(folder, unicode.IsControl) {
+		http.Error(w, "that folder name is not valid", http.StatusBadRequest)
 		return
 	}
+	if req.Checks.Folder = folder; folder != "" {
+		req.Checks.Folder += "/"
+	}
+	if !req.List && !req.Read && !req.Write && !req.Delete {
+		http.Error(w, "choose at least one check", http.StatusBadRequest)
+		return
+	}
+	b, wrong := s3.Bucket{}, ""
+	if req.Saved {
+		var err error
+		if b, err = s.bucket(r.Context(), u.ID); err != nil {
+			fail(w, err)
+			return
+		}
+	} else if b, wrong = req.bucket(); wrong != "" {
+		http.Error(w, wrong, http.StatusBadRequest)
+		return
+	}
+	// Finish also when the page is closed, so that the test file is deleted.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
+	reply(w, b.Check(ctx, s.storageClient(b), req.Checks, "computemesh-test-"+Token()[:12]+".txt"))
+}
+
+func (s *Server) saveStorage(w http.ResponseWriter, r *http.Request, u store.User) {
+	if u.Company && !u.CompanyAdmin {
+		http.Error(w, errStorageRole, http.StatusForbidden)
+		return
+	}
+	var req storageAsk
+	if !decode(w, r, &req) {
+		return
+	}
+	b, wrong := req.bucket()
+	if wrong != "" {
+		http.Error(w, wrong, http.StatusBadRequest)
+		return
+	}
+	c := store.Storage{Endpoint: b.Endpoint, Region: b.Region, Bucket: b.Name, AccessKey: b.Key}
 	// Try the keys now, so a mistake shows here and not in a failed job.
-	b := s3.Bucket{Endpoint: c.Endpoint, Region: c.Region, Name: c.Bucket, Key: c.AccessKey, Secret: req.SecretKey}
 	if _, err := b.List(r.Context(), s.storageClient(b), ""); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	var err error
-	if c.Secret, err = s.seal(req.SecretKey); err == nil {
+	if c.Secret, err = s.seal(b.Secret); err == nil {
 		err = s.Sched.SaveStorage(r.Context(), u.ID, c)
 	}
 	if err != nil {

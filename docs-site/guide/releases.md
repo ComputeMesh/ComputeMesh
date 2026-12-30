@@ -23,6 +23,9 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **New**
 - [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
+- Connect [Google Cloud Storage and Azure Blob Storage](./storage#connect-your-storage), as well as S3
+- [Test a storage connection](./storage#test-the-connection): list, write, read and delete
+- [Run SQL on files](./data-tools), and how to work with Snowflake, Databricks, BigQuery and Airflow
 - [Company logos](./providers#show-your-logo) in the marketplace and on machines, once the operator has approved them
 - [Download your company's data](./data-protection#download-your-data) as one file
 - [A local server with one Docker command](./try-it#a-real-server-with-docker)

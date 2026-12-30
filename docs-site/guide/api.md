@@ -41,7 +41,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `cpu`, `mem_mb`, `disk_mb`, `gpus` | Size |
 | `timeout_s` | Time limit in seconds, 24 hours at most. On a machine you have [booked](./bookings), until the booking ends |
 | `arch` | `amd64` or `arm64` |
-| `env` | Variables, each as `KEY=VALUE` |
+| `env` | Variables, each as `KEY=VALUE`. The task `sql` needs [`SQL` and takes `FORMAT`](./data-tools#run-sql-on-files) |
 | `input_object`, `output_object` | Files in your connected storage |
 | `input_url`, `output_url` | Signed links, instead of connected storage |
 | `node_id` | A particular machine. Leave it out for any that fits |
@@ -84,6 +84,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
 | `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only | Manager |
 | `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, and its `book_day` and `book_min` prices | Manager |
+| `POST /v1/storage/check` | [Tests a storage connection](./storage#test-the-connection): `list`, `write`, `read`, `delete` and `folder`, with `"saved": true` for the connected one or the fields of a new one. Answers with `ok` and `text` for each test | Admin |
 | `POST /v1/market/logo` | Sets the company's logo: `image` as base64 PNG or JPEG. Empty removes it | Admin |
 | `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |
 

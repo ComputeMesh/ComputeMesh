@@ -30,6 +30,7 @@ export default defineConfig({
         { text: "Run a job", link: "/guide/run-jobs" },
         { text: "Book a machine", link: "/guide/bookings" },
         { text: "Storage and data", link: "/guide/storage" },
+        { text: "Data platforms and SQL", link: "/guide/data-tools" },
         { text: "Location, latency and energy", link: "/guide/placement" },
         { text: "Pods with SSH", link: "/guide/pods" },
         { text: "Web apps", link: "/guide/web-apps" },

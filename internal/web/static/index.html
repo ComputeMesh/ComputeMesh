@@ -357,27 +357,31 @@
         <div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th class="right">Machines</th><th class="right">Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
     </section>
     <section id="page-storage" hidden>
-      <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Your own S3 bucket. Jobs read their input from it and write results back.</p></div></div>
+      <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Your own cloud storage. Jobs read their input from it and write results back.</p></div></div>
       <p class="error" id="storageError" role="alert"></p>
       <div class="card" id="bucketCard" hidden>
         <div class="head"><div class="title"><h2 id="bucketTitle"></h2><span class="badge online">connected</span></div>
-          <div class="toolbar-actions" id="bucketActions"><button type="button" id="storageEdit" class="ghost">Change connection</button><button type="button" id="storageRemove" class="ghost danger">Disconnect</button></div></div>
+          <div class="toolbar-actions" id="bucketActions"><button type="button" id="storageTry" class="ghost">Test connection</button><button type="button" id="storageEdit" class="ghost">Change connection</button><button type="button" id="storageRemove" class="ghost danger">Disconnect</button></div></div>
         <dl id="bucketFacts" class="across"></dl>
       </div>
       <div class="split" id="storageSetup" hidden>
         <form class="card" id="storageForm">
           <h2>Connect a bucket</h2>
-          <div class="cards two">
+          <div class="cards pairs">
             <label class="choice"><input type="radio" name="service" value="aws" checked><strong>Amazon S3</strong><span>A bucket in your AWS account</span></label>
-            <label class="choice"><input type="radio" name="service" value="other"><strong>Other S3 storage</strong><span>MinIO, Ceph or another compatible service</span></label>
+            <label class="choice"><input type="radio" name="service" value="google"><strong>Google Cloud Storage</strong><span>With an HMAC key of a service account</span></label>
+            <label class="choice"><input type="radio" name="service" value="azure"><strong>Azure Blob Storage</strong><span>A container in a storage account</span></label>
+            <label class="choice"><input type="radio" name="service" value="other"><strong>Other S3 storage</strong><span>Cloudflare R2, MinIO, Ceph or another compatible service</span></label>
           </div>
           <div class="two">
-            <label>Bucket name<input name="bucket" required autocomplete="off" placeholder="my-company-data"></label>
-            <label>Region<input name="region" autocomplete="off" placeholder="us-east-1"></label>
-            <label>Access key<input name="access_key" required autocomplete="off"></label>
-            <label>Secret key<input name="secret_key" type="password" required autocomplete="new-password"></label>
+            <label><span id="bucketLabel">Bucket name</span><input name="bucket" required autocomplete="off" placeholder="my-company-data"></label>
+            <label id="regionBox">Region<input name="region" autocomplete="off" placeholder="us-east-1"></label>
+            <label><span id="accessLabel">Access key</span><input name="access_key" required autocomplete="off"></label>
+            <label><span id="secretLabel">Secret key</span><input name="secret_key" type="password" required autocomplete="new-password"></label>
           </div>
           <label id="storageAddress" hidden>Service address<input name="endpoint" type="url" autocomplete="off" placeholder="https://storage.example.com"></label>
+          <p class="muted" id="storageHint"></p>
+          <details id="storageTests"><summary>Test the connection (advanced)</summary><div class="tests"></div><div class="toolbar-actions"><button type="button" class="ghost" id="storageTest">Run test</button></div></details>
           <p id="storageMessage" class="muted" role="status"></p>
           <div class="toolbar-actions"><button>Connect</button><button type="button" id="storageCancel" class="ghost" hidden>Cancel</button></div>
         </form>
@@ -389,7 +393,7 @@
             <li>Files up to 5 GB</li>
             <li>The secret key is stored encrypted and is never sent to a machine</li>
           </ul>
-          <p class="muted">Use a key that can only read, write and list this bucket.</p>
+          <p class="muted">Use a key that can only read, write and list this bucket. ComputeMesh does not need the right to delete.</p>
         </div>
       </div>
       <p class="card muted" id="storageNone" hidden>No bucket is connected yet. Ask your company admin to connect one.</p>
@@ -643,6 +647,11 @@
       <div id="formBox">
         <section><h3><b>1</b> What do you want to run?</h3>
           <div id="typeCards" class="cards"></div>
+          <div id="sqlBox" hidden>
+            <label>SQL query<textarea name="sql" class="mono" rows="5" spellcheck="false" placeholder="SELECT country, sum(amount) AS total FROM input GROUP BY country"></textarea></label>
+            <p class="muted">Your file is the table <code>input</code>. In a zip, each file is a table with the file's name. The query uses DuckDB's SQL. The machine's owner can read it.</p>
+            <label>Result<select name="sqlformat"><option value="csv">CSV</option><option value="json">JSON Lines</option><option value="parquet">Parquet</option></select></label>
+          </div>
           <div id="custom">
             <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
             <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
@@ -949,6 +958,15 @@
       </details>
     </div>
     <footer><p id="bookingError" class="error" role="alert"></p><div class="actions" id="bookingActions"><button type="button" class="ghost" id="bookingClose">Close</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="storageDialog" class="modal" aria-labelledby="storageDialogTitle">
+  <form>
+    <h2 id="storageDialogTitle">Test the connection</h2>
+    <div class="tests"></div>
+    <p class="error" id="storageDialogError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button>Run test</button></div>
   </form>
 </dialog>
 
