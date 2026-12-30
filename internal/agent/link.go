@@ -31,7 +31,6 @@ const (
 	linkOpen  = 2 * time.Minute // as long as the server waits for results
 	linkWait  = 3 * time.Second // for a connection or an answer
 	linkSpeed = time.Second     // the speed test sends for so long
-	linkPeers = 32              // connections answered at once
 )
 
 type links struct {
@@ -53,16 +52,6 @@ func privateIPs() []netip.Addr {
 		}
 	}
 	return found
-}
-
-// listenPrivate opens the port machines of a group use with each other, the only
-// one a firewall between them has to allow. Any other if that one is taken.
-func listenPrivate(ip netip.Addr) (net.Listener, error) {
-	l, err := net.Listen("tcp", netip.AddrPortFrom(ip, api.GroupPort).String())
-	if err != nil {
-		l, err = net.Listen("tcp", netip.AddrPortFrom(ip, 0).String())
-	}
-	return l, err
 }
 
 // link does what is new in the server's order. It never holds up a heartbeat.
@@ -103,33 +92,11 @@ func (a *Agent) link(ctx context.Context, o *api.LinkOrder) {
 func (a *Agent) openLink(ctx context.Context, word string) {
 	ctx, stop := context.WithTimeout(ctx, linkOpen)
 	defer stop()
-	addresses := []string{}
-	places := make(chan struct{}, linkPeers)
-	for _, ip := range privateIPs() {
-		l, err := listenPrivate(ip)
-		if err != nil {
-			continue
-		}
-		defer l.Close()
-		addresses = append(addresses, l.Addr().String())
-		go func() {
-			for {
-				c, err := l.Accept()
-				if err != nil {
-					return
-				}
-				select {
-				case places <- struct{}{}:
-					go func() {
-						defer func() { c.Close(); <-places }()
-						_ = answerLink(c, []byte(word), a.ID)
-					}()
-				default:
-					c.Close()
-				}
-			}
-		}()
-	}
+	addresses, leave := a.door.answer(&a.door.check, func(c net.Conn) {
+		defer c.Close()
+		_ = answerLink(c, []byte(word), a.ID)
+	})
+	defer leave()
 	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/link", a.ID), map[string]any{"word": word, "addresses": addresses}, nil); err != nil {
 		log.Printf("the check of the private network failed: %v", err)
 		return

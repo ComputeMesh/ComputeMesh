@@ -87,7 +87,7 @@ If all of them reach each other, partners see that when they [book several machi
 
 **If a machine is not reached:** is it online, with an up-to-date agent? Allow TCP port 26170 between these machines in their own firewall, for your private network only. An agent that runs in a container cannot take part, because it does not see the machine's network.
 
-**What jobs can do with it.** A partner who booked several of these machines can run [one job on them together](./teams). Its parts talk over an encrypted network that the agents make between them, through the same port. The job never sees your network, your addresses or your other machines, and different partners cannot reach each other, even in the same group. This needs Linux with Docker and gVisor; the agent tests at its start whether it works.
+**What jobs can do with it.** A partner who booked several of these machines can run [one job on them together](./teams). Its parts talk over an encrypted network that the agents make between them, through the same port 26170. If a firewall blocks it, the job waits, and after a minute the agent's log says so. The job never sees your network, your addresses or your other machines, and different partners cannot reach each other, even in the same group. This needs Linux with Docker and gVisor; the agent tests at its start whether it works.
 
 ::: tip Keep these machines apart
 A sandbox is a strong wall, not a perfect one. Put machines that run other companies' jobs in their own network, away from your office and other systems, and let them reach each other through port 26170 only.

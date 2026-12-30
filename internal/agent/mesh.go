@@ -46,7 +46,6 @@ const (
 	meshAlive  = 30 * time.Second
 	meshQueue  = 256 // packets on their way to one machine
 	meshFrame  = 14  // bytes before a packet
-	meshHello  = 32  // connections proven at once
 	ipv4, arps = 0x0800, 0x0806
 )
 
@@ -341,34 +340,6 @@ func (m *mesh) meet(ctx context.Context, now api.MeshPeers) bool {
 	return len(m.lines)+1+len(now.Done) >= now.Nodes
 }
 
-// listen answers the machines of this job on private addresses.
-func (m *mesh) listen(ctx context.Context) (addresses []string) {
-	places := make(chan struct{}, meshHello)
-	for _, ip := range privateIPs() {
-		l, err := listenPrivate(ip)
-		if err != nil {
-			continue
-		}
-		context.AfterFunc(ctx, func() { l.Close() })
-		addresses = append(addresses, l.Addr().String())
-		go func() {
-			for {
-				c, err := l.Accept()
-				if err != nil {
-					return
-				}
-				select {
-				case places <- struct{}{}:
-					go func() { _ = m.prove(ctx, c, 0); <-places }()
-				default:
-					c.Close()
-				}
-			}
-		}()
-	}
-	return addresses
-}
-
 func (m *mesh) close() {
 	m.card.Close()
 	m.mu.Lock()
@@ -403,14 +374,18 @@ func (a *Agent) joinTeam(ctx context.Context, c api.ClaimResponse, scratch strin
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	stop = func() { cancel(); m.close(); unmake() }
+	addresses, leave := a.door.answer(&a.door.job, func(c net.Conn) { _ = m.prove(ctx, c, 0) })
+	stop = func() { cancel(); leave(); m.close(); unmake() }
 	go m.pump()
-	addresses := m.listen(ctx)
 	if len(addresses) == 0 {
 		stop()
 		return nil, errors.New("this machine has no private address")
 	}
 	ready := make(chan struct{})
+	slow := time.AfterFunc(time.Minute, func() {
+		log.Printf("still waiting for the other machines of this job. Do they run, and does the firewall between them allow TCP port %d?", api.GroupPort)
+	})
+	defer slow.Stop()
 	go func() {
 		all := false
 		for ctx.Err() == nil {

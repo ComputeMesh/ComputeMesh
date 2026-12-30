@@ -81,6 +81,7 @@ func TestMesh(t *testing.T) {
 	type side struct {
 		*mesh
 		card *fakeCard
+		door *door
 		at   []string
 	}
 	start := func(node int) side {
@@ -90,7 +91,10 @@ func TestMesh(t *testing.T) {
 			t.Fatal(err)
 		}
 		go m.pump()
-		return side{m, card, m.listen(ctx)}
+		d := &door{}
+		at, leave := d.answer(&d.job, func(c net.Conn) { _ = m.prove(ctx, c, 0) })
+		t.Cleanup(leave)
+		return side{m, card, d, at}
 	}
 	a1, a2, b1, b2 := start(1), start(2), start(1), start(2)
 	peer := func(s side) store.MeshPeer { return store.MeshPeer{Node: s.node, Cert: s.print, Addresses: s.at} }
@@ -205,5 +209,50 @@ func TestMeshStaysPrivate(t *testing.T) {
 	case <-called:
 		t.Fatal("it called an address that is not private")
 	default:
+	}
+}
+
+// A job starts while the check of the network still goes on. Both use the one
+// port that the firewall allows, and neither gets the other's connections.
+func TestDoorIsShared(t *testing.T) {
+	if len(privateIPs()) == 0 {
+		t.Skip("this computer has no private address")
+	}
+	ctx, word, d := context.Background(), []byte("a word for this check"), &door{}
+	at, endCheck := d.answer(&d.check, func(c net.Conn) { defer c.Close(); _ = answerLink(c, word, 1) })
+	one, err := newMesh(1, newCard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := newMesh(2, newCard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer one.close()
+	defer two.close()
+	also, endJob := d.answer(&d.job, func(c net.Conn) { _ = one.prove(ctx, c, 0) })
+	if also[0] != at[0] {
+		t.Fatalf("the job got another port: %s, not %s", also[0], at[0])
+	}
+	one.meet(ctx, api.MeshPeers{Nodes: 2, Peers: []store.MeshPeer{{Node: 2, Cert: two.print}}})
+	join := func() bool {
+		return two.meet(ctx, api.MeshPeers{Nodes: 2, Peers: []store.MeshPeer{{Node: 1, Cert: one.print, Addresses: at}}})
+	}
+	check := func() error { _, _, err := askLink(ctx, at[0], word, 2, 1, false); return err }
+	if err := check(); err != nil || !join() || check() != nil {
+		t.Fatal("not both at the same time: ", err)
+	}
+	endCheck()
+	if check() == nil {
+		t.Fatal("a check is answered after its end")
+	}
+	two.meet(ctx, api.MeshPeers{Nodes: 2})
+	if !join() {
+		t.Fatal("the job's door closed with the check")
+	}
+	endJob()
+	if c, err := net.DialTimeout("tcp", at[0], time.Second); err == nil {
+		c.Close()
+		t.Fatal("the port stays open")
 	}
 }

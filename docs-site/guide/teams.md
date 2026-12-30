@@ -49,4 +49,4 @@ To look around, give the job your [SSH key](./pods). You get a shell on each mac
 
 ## How fast it is
 
-The provider's network sets the limit, and encryption and the sandbox take a part of it. Expect clearly less than the speed shown when you book, and measure it with your own program first. Special network cards for clusters, such as InfiniBand, are not used, so this does not suit training that sends very much between machines all the time.
+The provider's network sets the limit, and encryption and the sandbox take a part of it. In our test on two cloud servers with 4 processors each, a network of 9.5 Gbit/s left about 6 Gbit/s for the job. PyTorch training on their processors worked; training on graphics cards across machines is not tested yet. Measure it with your own program first. Special network cards for clusters, such as InfiniBand, are not used, so this does not suit training that sends very much between machines all the time.

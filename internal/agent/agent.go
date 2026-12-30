@@ -57,6 +57,7 @@ type Agent struct {
 	unclean atomic.Bool // files of a finished job could not be deleted
 	network network
 	links   links
+	door    door
 	wires   atomic.Bool  // jobs here can get a closed network
 	ping    atomic.Int64 // last heartbeat's round trip, ms
 	probes  probes
