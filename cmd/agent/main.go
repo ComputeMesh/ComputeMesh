@@ -53,6 +53,13 @@ func main() {
 	if os.Getpid() == 1 && os.Args[0] == "/.mesh/init" {
 		guest.MicroVM()
 	}
+	// Or it makes the network card of a job: see runtime.Wire.
+	if len(os.Args) > 1 && os.Args[1] == "wire" {
+		if err := runtime.RunWire(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	server := flag.String("server", "http://127.0.0.1:8080", "API address")
 	caHash := flag.String("ca-hash", "", "fingerprint of the server's certificate authority, for an https agent port")
 	jobTypes := flag.Bool("job-types", false, "build the ready-made job images, with their models, on this machine")
@@ -306,6 +313,7 @@ func main() {
 	if hosts := os.Getenv("MESH_STORAGE_ALLOW_HOSTS"); hosts != "" {
 		a.StorageHosts = strings.Split(strings.ToLower(hosts), ",")
 	}
+	a.TryWire(ctx)
 	builds, pull, err := jobImages(rt, *jobTypes, *preload)
 	if err != nil {
 		log.Fatal(err)

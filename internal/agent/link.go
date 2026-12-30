@@ -55,6 +55,16 @@ func privateIPs() []netip.Addr {
 	return found
 }
 
+// listenPrivate opens the port machines of a group use with each other, the only
+// one a firewall between them has to allow. Any other if that one is taken.
+func listenPrivate(ip netip.Addr) (net.Listener, error) {
+	l, err := net.Listen("tcp", netip.AddrPortFrom(ip, api.GroupPort).String())
+	if err != nil {
+		l, err = net.Listen("tcp", netip.AddrPortFrom(ip, 0).String())
+	}
+	return l, err
+}
+
 // link does what is new in the server's order. It never holds up a heartbeat.
 func (a *Agent) link(ctx context.Context, o *api.LinkOrder) {
 	if o == nil || len(o.Word) < 16 {
@@ -96,7 +106,7 @@ func (a *Agent) openLink(ctx context.Context, word string) {
 	addresses := []string{}
 	places := make(chan struct{}, linkPeers)
 	for _, ip := range privateIPs() {
-		l, err := net.Listen("tcp", netip.AddrPortFrom(ip, 0).String())
+		l, err := listenPrivate(ip)
 		if err != nil {
 			continue
 		}

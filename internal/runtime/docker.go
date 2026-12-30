@@ -40,6 +40,9 @@ func args(s Spec) []string {
 		a = append(a, "-v", relayVolume+":"+relayDir+":ro")
 	}
 	a = append(a, lockdown(s.Network, s.GPUs)...)
+	if s.Wired != "" {
+		a = wireNetwork(a, s.Wired)
+	}
 	// What a job prints is read as it comes; a copy kept by Docker could fill the disk.
 	a = append(a, "--log-driver", "none")
 	if s.DiskMB > 0 && !s.Network {

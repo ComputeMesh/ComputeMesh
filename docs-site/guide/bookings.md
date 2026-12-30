@@ -49,7 +49,7 @@ If a provider has several machines of the same type, you can book up to 50 of th
 
 If the provider has [checked a private network](./providers#group-machines-in-one-private-network) between the machines, you see its speed when you book, and these machines are chosen together first.
 
-The machines do not form one computer: jobs on different machines cannot reach each other.
+Jobs on different machines cannot reach each other, with one exception: [one job on several machines](./teams), which you start as a team.
 
 ## Use your booking
 

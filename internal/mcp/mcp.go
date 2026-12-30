@@ -173,7 +173,7 @@ func (c *client) submit(p params) (string, error) {
 	}
 	j.InputObject, j.KeepLogs, j.Interruptible = p.Object, p.KeepLogs, p.Interrupt
 	j.GPUs, j.GPUMemMB = p.GPUs, int(p.GPUMemGB*1024)
-	j.Volume = p.Volume
+	j.Volume, j.Nodes = p.Volume, p.Machines
 	body, err := json.Marshal(api.SubmitRequest{Job: j, Type: p.Type, YAML: p.YAML, Input: input, InputFolder: p.Folder})
 	if err != nil {
 		return "", err
@@ -654,6 +654,7 @@ func tools() []any {
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
 				"input_folder":       str("or a folder in assistant/ of that storage: one job for each file, up to 100, on every free machine. Each is charged at least one minute on other companies' machines, so tell the user how many files there are first. job_status of the returned id lists all parts"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),
+				"machines":           num("with a machine_id you own or have booked: run on so many machines at once, as one team. They reach each other as node-1, node-2 and so on"),
 				"max_price_per_hour": map[string]any{"type": "number", "description": "highest price in euros per hour; default: any"},
 				"allow_standard":     map[string]any{"type": "boolean", "description": "also allow gVisor machines, which isolate less than a VM. Ask the user first."},
 				"arch":               str("amd64 (default) or arm64"),

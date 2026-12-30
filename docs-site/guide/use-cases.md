@@ -22,7 +22,7 @@ Work that takes an input, runs, and produces an output:
 - Public websites or APIs that must stay up
 - Databases and other services that keep data
 - Highly sensitive or regulated data on another company's machine
-- Training large models
+- Training one very large model across many machines. Fine-tuning, and training that fits on one machine, work well
 
 ## Example scenarios
 

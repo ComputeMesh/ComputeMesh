@@ -324,6 +324,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/groups/check", s.user(s.checkGroup))
 	m.HandleFunc("POST /v1/nodes/{id}/claim", s.node(s.claim))
 	m.HandleFunc("POST /v1/leases/{id}/renew", s.node(s.renew))
+	m.HandleFunc("POST /v1/leases/{id}/mesh", s.node(s.joinMesh))
 	m.HandleFunc("POST /v1/leases/{id}/release", s.node(s.release))
 	m.HandleFunc("POST /v1/leases/{id}/complete", s.node(s.complete))
 	m.HandleFunc("POST /v1/jobs", s.consumer(s.submit))
@@ -532,6 +533,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		Web      bool    `json:"web"`      // and for a web app
 		Firewall bool    `json:"firewall"` // and keep out addresses a job does not allow
 		Finishes bool    `json:"finishes"` // and end a pod early, saving its files
+		Wires    bool    `json:"wires"`    // and connect jobs that work together
 		GPU      *struct {
 			Model string `json:"model"`
 			MemMB int    `json:"mem_mb"`
@@ -577,7 +579,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	if err := s.Sched.SetFirewall(r.Context(), node, req.Firewall, req.Finishes); err != nil {
+	if err := s.Sched.SetFirewall(r.Context(), node, req.Firewall, req.Finishes, req.Wires); err != nil {
 		fail(w, err)
 		return
 	}
@@ -792,6 +794,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	always, webPort := j.Always, j.WebPort
 	allowIPs, keepModel := j.AllowIPs, j.KeepModel
 	country, green, spread := j.Country, j.Green, j.Spread
+	together := j.Nodes
 	latencyTarget, maxLatency := j.LatencyTarget, j.MaxLatency
 	if req.YAML != "" {
 		var err error
@@ -808,6 +811,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.AccountID = u.ID
 	j.Target = target
 	j.Spread = spread
+	j.Nodes, j.TeamNode = together, 0
+	if j.Nodes == 1 {
+		j.Nodes = 0
+	}
 	j.Public = public
 	j.AllowStandard = standard
 	j.MaxPrice = maxPrice
@@ -1080,7 +1087,13 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "checking needs any available machine, so a second one can be used", http.StatusBadRequest)
 		return
 	}
-	more := max(req.Split, len(files), 1)
+	if j.Nodes != 0 {
+		if err := checkTeam(j, req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	more := max(req.Split, len(files), j.Nodes, 1)
 	if req.Verify {
 		more = 2
 	}
@@ -1112,6 +1125,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		j.InputKey = old.InputKey
 	} else if err := s.Blobs.Put(j.InputKey, strings.NewReader(string(req.Input))); err != nil {
 		fail(w, err)
+		return
+	}
+	if j.Nodes > 1 {
+		s.submitTeam(w, r, j)
 		return
 	}
 	id, err := s.Sched.CreateJob(r.Context(), j)
@@ -1342,6 +1359,9 @@ func envErased(j store.Job) bool { return len(j.Env) == 1 && j.Env[0] == store.E
 
 // notAgain says why a job cannot run again as it is; "" if it can.
 func (s *Server) notAgain(j store.Job) string {
+	if j.Nodes > 1 {
+		return store.ErrTeamEnded.Error()
+	}
 	if j.Cluster {
 		return "rent a new cluster from the Marketplace"
 	}

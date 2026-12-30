@@ -80,6 +80,8 @@ type Spec struct {
 	// Network is for CI builds on the owner's own machine: network access and a
 	// writable filesystem, as the image's own user.
 	Network bool
+	// Wired names the helper whose closed network the job joins: see Docker.Wire.
+	Wired string
 	// Cluster runs Kubernetes instead of a container, until ctx ends. VM only.
 	Cluster bool
 	// Ready hands over the cluster's kubeconfig.

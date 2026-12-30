@@ -57,6 +57,7 @@ type Agent struct {
 	unclean atomic.Bool // files of a finished job could not be deleted
 	network network
 	links   links
+	wires   atomic.Bool  // jobs here can get a closed network
 	ping    atomic.Int64 // last heartbeat's round trip, ms
 	probes  probes
 	recent  recent
@@ -168,7 +169,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		// The owner wants to know whether the group's machines reach each other.
 		Link *api.LinkOrder `json:"link"`
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "wires": a.wires.Load(), "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -499,6 +500,13 @@ func (a *Agent) execute(ctx context.Context, c api.ClaimResponse, say *orders) (
 		}
 		defer stop()
 		spec.Serve, spec.Web = true, c.Job.WebPort > 0 // a scratch /tmp, and a way to the app
+	}
+	if c.Job.Nodes > 1 {
+		leave, err := a.joinTeam(ctx, c, scratch, &spec)
+		if err != nil {
+			return "", err
+		}
+		defer leave()
 	}
 	if c.Job.Endpoint > 0 {
 		box, ok := a.Runtime.(execer)

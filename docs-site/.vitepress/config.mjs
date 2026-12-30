@@ -56,6 +56,7 @@ export default defineConfig({
       { text: "For consumers", items: [
         { text: "Run a job", link: "/guide/run-jobs" },
         { text: "Book a machine", link: "/guide/bookings" },
+        { text: "One job on several machines", link: "/guide/teams" },
         { text: "Storage and data", link: "/guide/storage" },
         { text: "Data platforms and SQL", link: "/guide/data-tools" },
         { text: "Location, latency and energy", link: "/guide/placement" },

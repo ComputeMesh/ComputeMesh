@@ -83,11 +83,15 @@ Each machine's agent then connects to all the others at their private addresses.
 
 If all of them reach each other, partners see that when they [book several machines](./bookings#book-several-machines-together), and machines of one group are chosen together first. Partners never see the group's name or your private addresses.
 
-**What happens on your network.** For up to 2 minutes, each machine opens one random port on its private addresses only. Whoever connects must prove that they belong to this check, with a secret that is new each time. Only test data is sent, directly between your machines. Nothing has to be open to the internet. The server passes the private addresses on and deletes them within minutes after the check.
+**What happens on your network.** For up to 2 minutes, each machine opens TCP port 26170 on its private addresses only. Whoever connects must prove that they belong to this check, with a secret that is new each time. Only test data is sent, directly between your machines. Nothing has to be open to the internet. The server passes the private addresses on and deletes them within minutes after the check.
 
-**If a machine is not reached:** is it online, with an up-to-date agent? Allow TCP between these machines in their own firewall, for your private network only. An agent that runs in a container cannot take part, because it does not see the machine's network.
+**If a machine is not reached:** is it online, with an up-to-date agent? Allow TCP port 26170 between these machines in their own firewall, for your private network only. An agent that runs in a container cannot take part, because it does not see the machine's network.
 
-Jobs still have no access to your network, and jobs on different machines cannot reach each other.
+**What jobs can do with it.** A partner who booked several of these machines can run [one job on them together](./teams). Its parts talk over an encrypted network that the agents make between them, through the same port. The job never sees your network, your addresses or your other machines, and different partners cannot reach each other, even in the same group. This needs Linux with Docker and gVisor; the agent tests at its start whether it works.
+
+::: tip Keep these machines apart
+A sandbox is a strong wall, not a perfect one. Put machines that run other companies' jobs in their own network, away from your office and other systems, and let them reach each other through port 26170 only.
+:::
 
 ## Your company profile
 

@@ -47,6 +47,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `input_url`, `output_url` | Signed links, instead of connected storage |
 | `node_id` | A particular machine. Leave it out for any that fits |
 | `any_in_group` | With a booked `node_id`: run on whichever machine [booked together](./bookings#book-several-machines-together) with it is free |
+| `nodes` | With a `node_id` you booked or own: run on so many machines [together](./teams), as `node-1`, `node-2` and so on. The answer's `id` is node-1's job |
 | `max_price` | Highest hourly price |
 | `country`, `max_latency` | Two-letter country code; longest latency in milliseconds |
 | `allow_standard` | `true` also allows partners' gVisor machines |

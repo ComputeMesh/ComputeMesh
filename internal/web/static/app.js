@@ -305,7 +305,8 @@ async function downloadBatch(first) {
 function jobNotes(job) {
   const notes = [];
   if (job.external) notes.push("The result goes to your own storage.");
-  if (job.parts && !job.input_object) notes.push(`Part of a split job: ${job.parts.filter(p => p.state === "succeeded").length} of ${job.parts.length} parts succeeded (jobs ${job.parts.map(p => "#" + p.id).join(", ")}).`);
+  if (job.nodes) notes.push(`This is node-${job.team_node} of a job on ${job.nodes} machines together: ${(job.parts ?? []).map((p, i) => `node-${i + 1} is job #${p.id}${p.machine ? ` on ${p.machine}` : ""}, ${p.state}`).join("; ")}.`);
+  else if (job.parts && !job.input_object) notes.push(`Part of a split job: ${job.parts.filter(p => p.state === "succeeded").length} of ${job.parts.length} parts succeeded (jobs ${job.parts.map(p => "#" + p.id).join(", ")}).`);
   if (job.check_of) notes.push(`This is the second run that checks job #${job.check_of}.`);
   const c = job.check;
   if (c) notes.push(c.verdict === "match" ? `Checked: job #${c.id} ran on another machine and got the same result.`
@@ -414,7 +415,7 @@ async function clone(id) {
   const job = await (await api("/v1/jobs/" + id)).json();
   await openDeploy(id);
   const f = $("submitForm").elements, cmd = job.command ?? [];
-  f.name.value = job.name;
+  f.name.value = job.nodes ? job.name.replace(/ \(node-\d+\)$/, "") : job.name;
   if (job.country && ![...f.country.options].some(o => o.value === job.country)) f.country.add(new Option(countryName(job.country), job.country));
   f.country.value = job.country ?? "";
   f.green.checked = !!job.green;
@@ -443,6 +444,8 @@ async function clone(id) {
   f.gpu.value = job.gpus; f.timeout.value = job.timeout_s; pick("size", "");
   pick("node", String(job.node_id || 0));
   if (!f.node.value) pick("node", "0"); // that machine is no longer available
+  f.team.checked = !!job.nodes;
+  if (job.nodes) f.nodes.value = job.nodes;
   pickType();
   checkFit();
   // The form only builds shell commands; anything else is edited as YAML.
@@ -1649,7 +1652,7 @@ async function drawJob(id) {
   run(() => drawJobLatency(job));
   const actions = job.cluster ? [] : [button("Clone and edit", () => clone(id))];
   if (job.cluster && job.state === "running") actions.push(button("Download kubeconfig", () => kubeconfig(id), ""));
-  if (!active(job) && !job.network && !job.cluster) actions.unshift(button("Run again", () => rerun(id), ""));
+  if (!active(job) && !job.network && !job.cluster && !job.nodes) actions.unshift(button("Run again", () => rerun(id), ""));
   if (job.state === "succeeded" && !job.cluster && !job.external) actions.push(button("Download result", () => download(id)));
   if (!job.input_object && job.parts?.every(p => p.state === "succeeded")) actions.push(button("Download all parts", () => downloadBatch(job.batch_id), ""));
   if (active(job)) actions.push(job.cluster ? button("Release cluster", () => release(id), "ghost danger") : button("Cancel job", () => cancelJobs([id]), "ghost danger"));
@@ -2764,7 +2767,7 @@ function offerTyped() {
   $("countFree").textContent = `of ${most} free`;
   const net = offer.connected, linked = net ? alike(offer).filter(o => o.connected?.group === net.group && (o.id === offer.id || freeThen(o, from, days))).length : 0;
   $("netNote").hidden = linked < 2;
-  if (linked > 1) $("netNote").textContent = `${linked} of them stand in one private network and are chosen first. Their agents checked it on ${when(net.at)}: ${[net.mbps && `at least ${speedText(net.mbps)}`, `answers within ${answerText(net.ms)}`].filter(Boolean).join(", ")}. Your jobs cannot use this network yet.`;
+  if (linked > 1) $("netNote").textContent = `${linked} of them stand in one private network and are chosen first. Their agents checked it on ${when(net.at)}: ${[net.mbps && `at least ${speedText(net.mbps)}`, `answers within ${answerText(net.ms)}`].filter(Boolean).join(", ")}. ${net.jobs ? "One job can run on several of them together." : "Your jobs cannot use this network yet."}`;
   $("countNote").textContent = `You get all of them or none.${offer.group_from ? ` From ${offer.group_from} machines you pay ${offer.group_off}% less.` : ""}`;
   const count = $("countBox").hidden ? 1 : Math.floor(+f.count.value) || 0, start = startPrice(offer, days, count), each = count > 1 ? `${count} machines, ` : "";
   $("startDayBox").hidden = f.when.value !== "date";
@@ -3872,6 +3875,13 @@ function checkFit() {
   if (booked) $("bookedText").textContent = `You have booked this machine until ${when(booked.ends_at)}. This job costs nothing more.`;
   const group = booked?.group_id ? bookings.filter(b => b.group_id === booked.group_id && b.active).length : 0;
   $("bookedAny").hidden = group < 2 || !!f.volume.value.trim() || !!f.sshkey.value.trim() || !!+f.webport.value;
+  const most = teamOf(+f.node.value);
+  $("teamBox").hidden = most < 2 || yamlMode && !f.node.value || f.network.checked || !!f.folder.value || !!f.volume.value.trim() || !!+f.endpoint.value;
+  if ($("teamBox").hidden) f.team.checked = false;
+  $("teamMore").hidden = !f.team.checked;
+  f.nodes.max = most;
+  $("teamMost").textContent = `of ${most}`;
+  if (f.team.checked) $("bookedAny").hidden = true;
   $("bookedAnyText").textContent = `Run on whichever of my ${group} booked machines is free`;
   markRows(f);
   summarise();
@@ -4108,6 +4118,12 @@ function markRows(f) {
 }
 
 const chosenBooking = () => { const o = chosenOffer(); return o?.booking_id ? bookings.find(b => b.id === o.booking_id) : null; };
+// How many machines a job on this one could use together: those of its private
+// network that are the company's own, or booked by it now.
+function teamOf(id) {
+  const own = nodes.some(n => n.id === id), list = own ? nodes : offers.filter(o => o.booking_id), net = list.find(m => m.id === id)?.connected;
+  return net?.jobs ? list.filter(m => m.connected?.jobs && m.connected.group === net.group).length : 0;
+}
 const chosenOffer = () => offers.find(o => o.id && o.id === +$("submitForm").elements.node.value);
 
 function fitSize() {
@@ -4177,7 +4193,7 @@ $("submitForm").onsubmit = async e => {
     const from = source(), limit = +f.maxlat.value, booked = chosenBooking();
     // The server ends the job a little before the booking, whatever is asked here.
     const runFor = booked && f.bookedtime.checked && !yamlMode ? Math.max(60, Math.ceil((new Date(booked.ends_at) - Date.now()) / 1000)) : +f.timeout.value;
-    const extra = { any_in_group: !!booked && !$("bookedAny").hidden && f.bookedany.checked, keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), allow_ips: $("allowBox").hidden ? [] : addresses(f.allowips.value), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { nodes: f.team.checked ? Math.floor(+f.nodes.value) || 0 : 0, any_in_group: !!booked && !$("bookedAny").hidden && f.bookedany.checked, keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), allow_ips: $("allowBox").hidden ? [] : addresses(f.allowips.value), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, keep_model: !!f.model.value && f.keepmodel.checked, endpoint: +f.endpoint.value || 0, input_folder: f.folder.value, output_folder: f.folder.value ? f.outobject.value.trim() : "", input_object: f.object.value, output_object: f.folder.value ? "" : f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];

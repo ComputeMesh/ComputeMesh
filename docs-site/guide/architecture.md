@@ -69,6 +69,7 @@ In production, notebooks need [their own domain](./hosting#notebooks-in-producti
 ![Jobs, notebooks and pods reach nothing by default. AI agents and CI builds, on your own machines only, have full access. Rented clusters reach the internet but not private networks. Only pods with SSH accept incoming connections.](/arch-network.svg)
 
 - **Jobs and notebooks** run with networking switched off. The agent moves files in and out for them. The machine itself still downloads the container image.
+- **Jobs on [several machines together](./teams)** get one network card that leads to the agent only. The agents carry its packets over TLS 1.3, directly between the machines of that job. Each run has new keys, which never leave the machine; the server passes on their fingerprints.
 - **Pods with SSH** accept connections on one port that the machine's owner opens, with the job's key only.
 - **Web apps in pods** use that same port, over HTTPS and only for people the job's company allows.
 - **AI agents and CI builds** can reach everything the machine can, so they are limited to your own machines.

@@ -632,6 +632,12 @@ ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_asked     timestamptz;
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_word      text NOT NULL DEFAULT '';
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_addresses text[];
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS links          jsonb; -- id, ok, ms and mbps for each other machine
+-- One job on several machines together: one row of jobs for each, in one batch.
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS wires          boolean NOT NULL DEFAULT false; -- its agent can connect them
+ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS team_size      int NOT NULL DEFAULT 0;
+ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS team_node      int NOT NULL DEFAULT 0;
+ALTER TABLE leases ADD COLUMN IF NOT EXISTS mesh_cert      text NOT NULL DEFAULT ''; -- a fingerprint, while the job runs
+ALTER TABLE leases ADD COLUMN IF NOT EXISTS mesh_addresses text[];
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS spread boolean NOT NULL DEFAULT false; -- on any machine booked together with its own
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings; -- runs only on that booking's machine
 CREATE INDEX IF NOT EXISTS jobs_by_booking ON jobs (booking_id) WHERE booking_id IS NOT NULL;

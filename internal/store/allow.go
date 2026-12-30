@@ -15,8 +15,8 @@ var ErrNeedsAllow = errors.New("this machine's owner requires at least one allow
 
 // SetFirewall records whether a machine's agent enforces a job's
 // allowed addresses, and whether it can finish a pod early.
-func (s *Store) SetFirewall(ctx context.Context, node int64, can, finishes bool) error {
-	_, err := s.DB.Exec(ctx, `UPDATE nodes SET firewall=$2, finishes=$3 WHERE id=$1 AND (firewall<>$2 OR finishes<>$3)`, node, can, finishes)
+func (s *Store) SetFirewall(ctx context.Context, node int64, can, finishes, wires bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET firewall=$2, finishes=$3, wires=$4 WHERE id=$1 AND (firewall<>$2 OR finishes<>$3 OR wires<>$4)`, node, can, finishes, wires)
 	return err
 }
 

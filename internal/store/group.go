@@ -152,11 +152,12 @@ type Connected struct {
 	MS    float64   `json:"ms"`   // the slowest
 	Mbps  float64   `json:"mbps"` // the slowest
 	At    time.Time `json:"at"`
+	Jobs  bool      `json:"jobs"` // this machine can connect jobs with others over it
 }
 
 // connected is that for a machine n: every machine of its group reached every
 // other one in the last check. NULL otherwise. No name and no address is told.
-const connected = `(SELECT jsonb_build_object('group', min(m.id), 'size', count(*), 'ms', max(x.ms), 'mbps', min(x.mbps), 'at', max(m.link_asked))
+const connected = `(SELECT jsonb_build_object('group', min(m.id), 'size', count(*), 'ms', max(x.ms), 'mbps', min(x.mbps), 'at', max(m.link_asked), 'jobs', n.wires)
 	FROM nodes m, LATERAL (SELECT count(*) FILTER (WHERE (l->>'ok')::boolean) AS good, max((l->>'ms')::float8) AS ms, min(NULLIF((l->>'mbps')::float8, 0)) AS mbps
 		FROM jsonb_array_elements(COALESCE(m.links, '[]')) l) x
 	WHERE n.pool<>'' AND m.pool=n.pool AND m.account_id IS NOT DISTINCT FROM n.account_id AND NOT m.removed

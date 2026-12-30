@@ -814,6 +814,11 @@
         <div class="runNow" id="bookedBox" hidden><strong id="bookedText"></strong>
           <label class="check"><input type="checkbox" name="bookedtime"> Let this job run until the booking ends</label>
           <label class="check" id="bookedAny" hidden><input type="checkbox" name="bookedany" checked> <span id="bookedAnyText"></span></label></div>
+        <div class="runNow" id="teamBox" hidden><strong>Work together on several machines</strong>
+          <label class="check"><input type="checkbox" name="team"> Run this job on several machines at once, as one team</label>
+          <div id="teamMore" hidden><label>How many machines<span class="unit"><input name="nodes" type="number" min="2" step="1" value="2"><em id="teamMost"></em></span></label>
+            <p class="muted">Your program starts on each of them when all are connected. They reach each other as <code>node-1</code>, <code>node-2</code> and so on, over an encrypted network that only this job can use. If one fails, all of them stop.</p>
+            <p class="muted">PyTorch and similar tools read <code>MASTER_ADDR</code>, <code>MASTER_PORT</code>, <code>NNODES</code> and <code>NODE_RANK</code>, which are set for you.</p></div></div>
         <p class="muted" id="giveWay">On another company's machine, the provider can take it back at any time. You see a 2 minute countdown, your volume is saved, and the job starts again on another machine. You pay nothing for that run.</p>
         <div class="field" id="planField"><p class="fieldName">On other companies' machines</p>
           <div class="cards two">

@@ -42,6 +42,9 @@ func (s Scheduler) Expire(ctx context.Context) error {
 	if err := s.FinishRemovals(ctx); err != nil {
 		return err
 	}
+	if err := s.EndTeams(ctx); err != nil {
+		return err
+	}
 	// There is nothing to compare with if the first run never finished.
 	_, err = s.DB.Exec(ctx, `UPDATE jobs c SET state='cancelled' FROM jobs o
 		WHERE c.check_of=o.id AND c.state='pending' AND o.state IN ('failed','cancelled')`)
@@ -183,9 +186,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 }
 
 func (s Scheduler) jobIn(ctx context.Context, tx pgx.Tx, id int64) (j store.Job, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential, web_port, allow_ips, keep_model
+	err = tx.QueryRow(ctx, `SELECT id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, attempts, gpus, env, network, cluster, input_url, output_url, account_id, input_object, output_object, model_object, model_id, endpoint, volume, ssh_key, confidential, web_port, allow_ips, keep_model, team_size, team_node
 		FROM jobs WHERE id=$1`, id).Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB,
-		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential, &j.WebPort, &j.AllowIPs, &j.KeepModel)
+		&j.TimeoutS, &j.Arch, &j.InputKey, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Network, &j.Cluster, &j.InputURL, &j.OutputURL, &j.AccountID, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Volume, &j.SSHKey, &j.Confidential, &j.WebPort, &j.AllowIPs, &j.KeepModel, &j.Nodes, &j.TeamNode)
 	if err != nil {
 		return j, err
 	}

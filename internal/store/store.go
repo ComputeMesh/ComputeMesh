@@ -75,6 +75,8 @@ type Job struct {
 	AccountID    *int64   `json:"-"`
 	Booking      int64    `json:"booking_id,omitempty"`   // the job is part of it, runs only on its machine and costs nothing
 	Spread       bool     `json:"any_in_group,omitempty"` // booked with others: may run on any of them
+	Nodes        int      `json:"nodes,omitempty"`        // runs on so many machines together, one job each
+	TeamNode     int      `json:"team_node,omitempty"`    // which of them this is; the first is 1
 	Room         int      `json:"-"`                      // most unfinished jobs the account may have, this one included; 0: any
 	Target       int64    `json:"node_id,omitempty"`      // 0 picks any machine that fits
 	Public       bool     `json:"public"`                 // public data: community machines may run it, when they are on
@@ -238,20 +240,20 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id, trial_node, spread)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0),CASE WHEN $44::boolean THEN NULLIF($12::bigint,0) END,$45) RETURNING id`,
-			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking, j.Trial, j.Spread && j.Booking != 0).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id, trial_node, spread, team_size, team_node)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0),CASE WHEN $44::boolean THEN NULLIF($12::bigint,0) END,$45,$46,$47) RETURNING id`,
+			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking, j.Trial, j.Spread && j.Booking != 0, j.Nodes, j.TeamNode).Scan(&id)
 	})
 	return id, err
 }
 
-const jobCols = `id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, output_key, logs, state, attempts, gpus, env, name, account_id, COALESCE(target_node, 0), public, allow_standard, network, cluster, input_url, output_url, COALESCE(batch_id, 0), COALESCE(check_of, 0), input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, restarts, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, ssh_host, ssh_port, ssh_fingerprint, confidential, web_port, web_ready, max_price, allow_ips, keep_model, COALESCE(booking_id, 0), spread`
+const jobCols = `id, image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, output_key, logs, state, attempts, gpus, env, name, account_id, COALESCE(target_node, 0), public, allow_standard, network, cluster, input_url, output_url, COALESCE(batch_id, 0), COALESCE(check_of, 0), input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, restarts, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, ssh_host, ssh_port, ssh_fingerprint, confidential, web_port, web_ready, max_price, allow_ips, keep_model, COALESCE(booking_id, 0), spread, team_size, team_node`
 
 func (s *Store) scanJob(row pgx.Row) (Job, error) {
 	var j Job
 	err := row.Scan(&j.ID, &j.Image, &j.Command, &j.CPU, &j.MemMB, &j.DiskMB, &j.TimeoutS,
 		&j.Arch, &j.InputKey, &j.OutputKey, &j.Logs, &j.State, &j.Attempts, &j.GPUs, &j.Env, &j.Name, &j.AccountID, &j.Target, &j.Public, &j.AllowStandard, &j.Network, &j.Cluster,
-		&j.InputURL, &j.OutputURL, &j.BatchID, &j.CheckOf, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Country, &j.Green, &j.LatencyTarget, &j.MaxLatency, &j.Always, &j.Restarts, &j.KeepLogs, &j.Interruptible, &j.GPUMemMB, &j.Volume, &j.SSHKey, &j.SSHHost, &j.SSHPort, &j.SSHFingerprint, &j.Confidential, &j.WebPort, &j.WebReady, &j.MaxPrice, &j.AllowIPs, &j.KeepModel, &j.Booking, &j.Spread)
+		&j.InputURL, &j.OutputURL, &j.BatchID, &j.CheckOf, &j.InputObject, &j.OutputObject, &j.ModelObject, &j.ModelID, &j.Endpoint, &j.Country, &j.Green, &j.LatencyTarget, &j.MaxLatency, &j.Always, &j.Restarts, &j.KeepLogs, &j.Interruptible, &j.GPUMemMB, &j.Volume, &j.SSHKey, &j.SSHHost, &j.SSHPort, &j.SSHFingerprint, &j.Confidential, &j.WebPort, &j.WebReady, &j.MaxPrice, &j.AllowIPs, &j.KeepModel, &j.Booking, &j.Spread, &j.Nodes, &j.TeamNode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, ErrNotFound
 	}

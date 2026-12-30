@@ -11,6 +11,9 @@ import (
 // LinkAddresses is the most private addresses a machine tells its group.
 const LinkAddresses = 8
 
+// GroupPort is where machines of a group answer each other, if it is free.
+const GroupPort = 26170
+
 // LinkOrder tells a machine to check its group's private network.
 type LinkOrder struct {
 	Word  string     `json:"word"` // the same for all of them, new for each check
@@ -76,6 +79,15 @@ func (s *Server) checkGroup(w http.ResponseWriter, r *http.Request, u store.User
 	}
 }
 
+func privateAddresses(list []string) bool {
+	ok := len(list) <= LinkAddresses
+	for _, a := range list {
+		p, err := netip.ParseAddrPort(a)
+		ok = ok && err == nil && PrivateAddress(p.Addr()) && p.Port() >= 1024
+	}
+	return ok
+}
+
 func (s *Server) linkOrder(r *http.Request, node int64) (*LinkOrder, error) {
 	word, peers, err := s.Sched.GroupOrder(r.Context(), node)
 	if err != nil || word == "" {
@@ -101,12 +113,7 @@ func (s *Server) linkOpen(w http.ResponseWriter, r *http.Request, node int64) {
 	if !decode(w, r, &req) {
 		return
 	}
-	ok := len(req.Addresses) <= LinkAddresses
-	for _, a := range req.Addresses {
-		p, err := netip.ParseAddrPort(a)
-		ok = ok && err == nil && PrivateAddress(p.Addr()) && p.Port() >= 1024
-	}
-	if !ok {
+	if !privateAddresses(req.Addresses) {
 		http.Error(w, "bad addresses", http.StatusBadRequest)
 		return
 	}

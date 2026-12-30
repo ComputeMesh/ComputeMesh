@@ -159,6 +159,7 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [Run a job](docs-site/guide/run-jobs.md), or [compare job, pod and booking](docs-site/guide/compare.md)
 - Guides: [speech to text on a GPU](docs-site/guide/guide-speech.md), [your Python script](docs-site/guide/guide-script.md), [long work that survives a stop](docs-site/guide/guide-resume.md)
 - [Book a machine](docs-site/guide/bookings.md)
+- [One job on several machines](docs-site/guide/teams.md)
 - [Share your hardware](docs-site/guide/providers.md)
 - [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)
 - [API reference](docs-site/guide/api.md)
