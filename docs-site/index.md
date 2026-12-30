@@ -101,6 +101,12 @@ See [How it works](/guide/how-it-works) and [Architecture and networking](/guide
 
 The ready-made GPU jobs were tested on one card, an NVIDIA Tesla T4. See [AI workloads](/guide/ai).
 
+## Room for new ideas
+
+- **Try it before you buy.** Test an idea on a real GPU and pay only for the time used.
+- **Small teams, serious hardware.** Rent for an hour, or book for months at a price you agree on.
+- **Get more from what is already built.** Use idle machines before buying new ones.
+
 ## Where the project stands
 
 ComputeMesh is an early preview for invited companies. Online payments are not built yet. A machine's owner can technically read job data, so do not send sensitive data to another company's machine.
