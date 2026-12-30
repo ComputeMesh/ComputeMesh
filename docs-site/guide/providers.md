@@ -31,7 +31,9 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 ## Take a machine back
 
-You choose for each machine how you lend it, in **Manage**:
+You can have your machine back at any time, 2 minutes after you choose **Take back**. Partners' jobs then move to other machines, and your own jobs go on.
+
+Where the operator has switched on [On demand jobs](./run-jobs#on-demand-and-spot), you also choose for each machine how you lend it, in **Manage**:
 
 - **On demand:** jobs run to their end when you take the machine back. The machine also takes Spot jobs, which give way. You can set a lower price for them.
 - **Spot:** the machine takes Spot jobs only, so you can always have the machine back in 2 minutes.
@@ -50,7 +52,7 @@ Nothing disappears without warning. You and the companies that use the machine s
 
 ## See what is running
 
-**Hardware** shows which machines are in use, by which partner, whether the job is On demand or Spot, and when it ends at the latest. **Take back** and **Remove machine** tell you first what happens to that job and whether you are paid for it. You do not see a job's name, command or files in the app.
+**Hardware** shows which machines are in use, by which partner, and when the job ends at the latest. **Take back** and **Remove machine** tell you first what happens to that job and whether you are paid for it. You do not see a job's name, command or files in the app.
 
 ## Offer SSH
 

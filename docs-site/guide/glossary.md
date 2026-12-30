@@ -14,7 +14,7 @@
 | Lease | The time-limited right of a machine to run a job |
 | Marketplace | Where companies find each other's machines |
 | MCP | Model Context Protocol, which connects AI assistants |
-| On demand | A job that runs to its end when the provider takes the machine back |
+| On demand | A job that runs to its end when the provider takes the machine back. Off unless the operator switches it on |
 | Operator | The organisation that runs the ComputeMesh server, and admits companies and their offers |
 | Partner | A company you have an accepted agreement with |
 | Platform fee | The operator's share of each paid job |

@@ -49,6 +49,10 @@ Set `MESH_SIGNAL_ONLY=1` in `.env` to keep job data off the server, which then o
 
 The server still holds names, sizes, times, prices, environment variables and the keys of connected storage. The web page hides these choices.
 
+## On demand jobs
+
+By default, every job on another company's machine gives way when its provider takes the machine back. Set `MESH_ON_DEMAND=1` in `.env` to let consumers choose [On demand](./run-jobs#on-demand-and-spot) jobs too, which run to their end, and providers set a second price. Providers who shared a machine while this was off keep lending it for Spot jobs only, until they choose otherwise.
+
 ## Web apps
 
 [Web apps in pods](./web-apps) need a domain of their own. The server answers DNS for it, so each app gets a name that leads straight to its machine, and gets each machine a certificate from Let's Encrypt.

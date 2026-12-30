@@ -121,6 +121,9 @@ func (s *Store) Suspended(ctx context.Context, account int64) (on bool, err erro
 // revokeKeysOf revokes the keys a person made. Older keys made with another key
 // name the company instead of a person, so they go too.
 func (s *Store) revokeKeysOf(ctx context.Context, account int64, username string) error {
+	if _, err := s.DB.Exec(ctx, `DELETE FROM ssh_keys WHERE account_id=$1 AND owner=$2`, account, username); err != nil {
+		return err
+	}
 	_, err := s.DB.Exec(ctx, `DELETE FROM access_keys WHERE account_id=$1 AND (created_by=$2
 		OR created_by=(SELECT name FROM accounts WHERE id=$1))`, account, username)
 	return err

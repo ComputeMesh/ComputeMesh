@@ -22,7 +22,9 @@ The input appears in the job as `/in/input`. Write the output to `/out/result`. 
 
 ## On demand and Spot
 
-On another company's machine, a job runs in one of two ways. You choose when you deploy it.
+On another company's machine, every job is a **Spot** job: the provider can take the machine back at any time, after a countdown of 2 minutes. Your own machines are not affected. That is why idle machines can be lent at all: their owners get them back when they need them.
+
+An [operator](./hosting#on-demand-jobs) can also switch on **On demand** jobs. You then choose when you deploy. This is off on computemesh.io.
 
 | | On demand | Spot |
 |---|---|---|
@@ -30,7 +32,7 @@ On another company's machine, a job runs in one of two ways. You choose when you
 | The provider takes the machine back | The job runs to its end | It stops after 2 minutes |
 | The provider removes the machine | It stops after 2 minutes | It stops after 2 minutes |
 | The machine fails or loses its connection | No warning is possible | No warning is possible |
-| Good for | SSH sessions, web apps, long training | Work that can start again |
+| Good for | Long work that cannot start again | Everything else |
 
 **You see it coming.** When a provider takes back or removes a machine your job runs on, a 120 second countdown appears on every page, and you get a notification. The machine stays in your list until it is over.
 

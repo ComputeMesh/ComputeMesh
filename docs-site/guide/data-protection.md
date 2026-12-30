@@ -20,6 +20,7 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Job logs | Shown to the consumer | Yes. In signal-only mode, kept only if you ask |
 | Input and result files | Default mode only | No |
 | A machine's public address, and whether it can be reached | Shown to its owner, to offer SSH. The address is deleted when the machine is removed | No |
+| Public SSH keys and their names | Choosing one when you deploy | No. They are not secret |
 | Addresses you allow to connect to a job | Given to the machine that runs it | No |
 | Addresses a job's machine turned away | Shown to the job's company for 15 minutes, in memory only | Not stored |
 | Storage keys, CI tokens, webhook addresses | Features you connect | Yes |

@@ -14,6 +14,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Only a company admin can change a machine's sharing and location, and a Viewer key no longer shows a job's variables.
 - The limit on unfinished jobs also counts jobs that are run again, and a job run again keeps its highest price.
 - A job that writes more disk than it asked for is stopped.
+- Jobs on other companies' machines are now all [Spot](./run-jobs#on-demand-and-spot) jobs with one price for each machine: the provider can take it back after 2 minutes. Operators can switch On demand jobs on.
 - Taking a machine back now has a notice of 2 minutes instead of 10. Removing a machine has the same notice and can be undone during it. Providers and consumers see the countdown.
 - A model file is deleted from the machine when its job ends. Choose to keep it if the next job should start faster.
 - A [volume](./storage#volumes-keep-files-between-runs) is now also saved at the time limit, and before a provider takes the machine back.
@@ -25,9 +26,9 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [A local server with one Docker command](./try-it#a-real-server-with-docker)
 - [Pods with SSH](./pods), straight to the machine
 - [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
-- [On demand and Spot](./run-jobs#on-demand-and-spot) jobs, and machines lent for Spot only. Interruptible jobs are now called Spot
 - A [check from the internet](./providers#offer-ssh) that shows whether a machine can offer SSH
 - [Choose which addresses can connect](./pods#who-can-connect) to a job. Providers can require it
+- [Saved SSH keys](./pods#your-keys): add your public key once and choose it when you deploy
 - [Finish a pod early](./pods#finish-early) and keep its files
 - Providers see [which machines are in use](./providers#see-what-is-running), by whom, and until when
 - [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs

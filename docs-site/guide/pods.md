@@ -11,14 +11,22 @@ Give a job your **SSH public key** and it becomes a pod: it runs until its time 
 
 ## Start a pod
 
-1. Choose **Custom container** with an image that has `sh`, and paste the line from `~/.ssh/id_ed25519.pub`. Leave the command empty.
-2. When the pod is running, its page shows the command and the machine's host key:
+1. **Once:** save your public key under **Settings**, **SSH keys**. It is the line in `~/.ssh/id_ed25519.pub`. If you have none, make one with `ssh-keygen -t ed25519`. You can also add it while deploying your first pod.
+2. Choose **Custom container** with an image that has `sh`, and pick your key under **SSH**. Leave the command empty.
+3. When the pod is running, its page shows the command and the machine's host key:
 
 ```sh
 ssh -p 22001 pod@203.0.113.10
 ```
 
-3. The first time, `ssh` shows a fingerprint. Accept it only if it matches the one on the job's page.
+4. The first time, `ssh` shows a fingerprint. Accept it only if it matches the one on the job's page.
+
+## Your keys
+
+- A key opens only the jobs you chose it for, and only while they run. It is never added to the provider's machine.
+- Only you see and use your saved keys, up to 10. Your company gets a notification when one is added. When a person is removed from the company, their keys are deleted.
+- After you delete a key, it cannot be chosen for new jobs. A job that already has it keeps it until it ends.
+- Never paste your private key, the file without `.pub`. ComputeMesh refuses it.
 
 ## Finish early
 

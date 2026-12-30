@@ -48,7 +48,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `max_price` | Highest hourly price |
 | `country`, `max_latency` | Two-letter country code; longest latency in milliseconds |
 | `allow_standard` | `true` also allows partners' gVisor machines |
-| `interruptible` | `true` makes it a [Spot](./run-jobs#on-demand-and-spot) job. Otherwise it is On demand |
+| `interruptible` | `true` makes it a [Spot](./run-jobs#on-demand-and-spot) job. Otherwise it is On demand, where the operator offers that. Elsewhere every job is a Spot job |
 | `volume` | Name of a [volume](./storage#volumes-keep-files-between-runs) |
 | `ssh_key` | Your public key, to make the job a [pod](./pods) |
 | `web_port` | The port of a [web app](./web-apps) in the job, from 1024 to 65535 |

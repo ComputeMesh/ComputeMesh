@@ -412,6 +412,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/ci", s.ciManager(s.listCI))
 	m.HandleFunc("POST /v1/ci", s.ciManager(s.connectCI))
 	m.HandleFunc("DELETE /v1/ci/{id}", s.ciManager(s.disconnectCI))
+	m.HandleFunc("GET /v1/ssh-keys", s.consumer(s.listSSHKeys))
+	m.HandleFunc("POST /v1/ssh-keys", s.consumer(s.addSSHKey))
+	m.HandleFunc("DELETE /v1/ssh-keys/{id}", s.consumer(s.deleteSSHKey))
 	m.HandleFunc("GET /v1/keys", s.user(s.listKeys))
 	m.HandleFunc("POST /v1/keys", s.user(s.createKey))
 	m.HandleFunc("DELETE /v1/keys/{id}", s.user(s.revokeKey))
@@ -702,7 +705,7 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	j.BatchID, j.CheckOf = 0, 0
 	target, name, public, standard := j.Target, strings.TrimSpace(j.Name), j.Public, j.AllowStandard
 	maxPrice, network := j.MaxPrice, j.Network
-	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible, j.GPUMemMB
+	keepLogs, interruptible, gpuMem := j.KeepLogs, j.Interruptible || s.Sched.SpotOnly, j.GPUMemMB
 	volume, sshKey := strings.TrimSpace(j.Volume), strings.TrimSpace(j.SSHKey)
 	always, webPort := j.Always, j.WebPort
 	allowIPs, keepModel := j.AllowIPs, j.KeepModel
@@ -912,8 +915,8 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	external := inURL != "" || outURL != "" || stored
 	if j.SSHKey != "" {
-		if _, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(j.SSHKey)); err != nil || len(rest) > 0 || len(j.SSHKey) > 4096 {
-			http.Error(w, "give one SSH public key, such as the line in id_ed25519.pub", http.StatusBadRequest)
+		if j.SSHKey, _, err = readSSHKey(j.SSHKey); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 	}
@@ -1218,7 +1221,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil, "on_demand": !s.Sched.SpotOnly})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.

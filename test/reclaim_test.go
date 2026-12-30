@@ -217,4 +217,11 @@ func TestReclaim(t *testing.T) {
 	first = machine("third")
 	must(t, st.Heartbeat(ctx, first, false, nil, 1))
 	alerts(t, st, sched, owner, store.User{ID: &buyer}, first)
+
+	// A server without On demand makes every job give way, whatever was asked.
+	st.SpotOnly = true
+	id = create(false)
+	if j, err := st.Job(ctx, id); err != nil || !j.Interruptible {
+		t.Fatalf("On demand on a Spot-only server: %+v %v", j, err)
+	}
 }

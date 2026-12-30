@@ -418,6 +418,21 @@
         </div>
       </div>
       </div>
+      <div data-set="ssh">
+      <div class="card">
+        <h2>SSH keys</h2>
+        <p class="muted">Save your public key once, then choose it whenever you deploy a job you want to open with <code>ssh</code>. It opens only the jobs you choose it for, never a provider's machine. Only you see your keys.</p>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Fingerprint</th><th>Added</th><th></th></tr></thead><tbody id="sshList"></tbody></table></div>
+      </div>
+      <form class="card" id="sshForm">
+        <h2>Add a key</h2>
+        <label class="short">Name<input name="name" maxlength="60" required placeholder="Work laptop"></label>
+        <label>Public key<input name="key" class="mono" maxlength="4096" required autocomplete="off" placeholder="ssh-ed25519 AAAA…"></label>
+        <p class="muted">Show it with <code>cat ~/.ssh/id_ed25519.pub</code>. No key yet? Make one with <code>ssh-keygen -t ed25519</code>. Never paste the file without <code>.pub</code>: that is your private key.</p>
+        <p id="sshMessage" role="status"></p>
+        <div class="toolbar-actions"><button>Save key</button></div>
+      </form>
+      </div>
       <div data-set="notifications">
       <div class="card">
         <h2>Email</h2>
@@ -630,8 +645,12 @@
 
       <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
         <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
-        <label>SSH public key, to make this a pod<input name="sshkey" class="mono" placeholder="ssh-ed25519 AAAA… (from ~/.ssh/id_ed25519.pub)"></label>
-        <p class="muted">A pod runs until its time limit and you open a shell in it with <code>ssh</code>, straight to the machine. Only machines that offer SSH can run it. It has no internet unless you turn network access on, which works on your own machines only.</p>
+        <label>SSH, to open a shell in this job<select name="sshpick"></select></label>
+        <div id="sshNew" class="field" hidden>
+          <label>Your public key<input name="sshkey" class="mono" maxlength="4096" autocomplete="off" placeholder="ssh-ed25519 AAAA… (from ~/.ssh/id_ed25519.pub)"></label>
+          <label class="check" id="sshSaveRow"><input type="checkbox" name="sshsave" checked> Save it in my settings for next time</label>
+        </div>
+        <p class="muted">With a key the job is a <b>pod</b>: it runs until its time limit or until you finish it, and you open a shell in it with <code>ssh</code>, straight to the machine. Only machines that offer SSH can run it. It has no internet unless you turn network access on, which works on your own machines only.</p>
         <div id="webBox" hidden>
           <label>Web app port, to open it in your browser<input name="webport" type="number" min="1024" max="65535" placeholder="None, or a port such as 8080"></label>
           <p class="muted">When it runs, <b>Open app</b> on the job's page opens it over HTTPS, straight on the machine. Only you and people in your company who run jobs can open it. The machine's owner can read its data.</p>
@@ -687,7 +706,8 @@
           <button type="button" class="ghost placesButton">Add a place…</button>
         </div>
         <div id="machineCards" class="picker" role="radiogroup" aria-label="Machine"></div>
-        <div class="field"><p class="fieldName">On other companies' machines</p>
+        <p class="muted" id="giveWay">On another company's machine, the provider can take it back at any time. You see a 2 minute countdown, your volume is saved, and the job starts again on another machine. You pay nothing for that run.</p>
+        <div class="field" id="planField"><p class="fieldName">On other companies' machines</p>
           <div class="cards two">
             <label class="choice"><input type="radio" name="plan" value="ondemand" checked><strong>On demand</strong><span>Keeps running to its end when the provider takes the machine back</span></label>
             <label class="choice"><input type="radio" name="plan" value="spot"><strong>Spot</strong><span>Often cheaper. The provider can take the machine back: you see a 2 minute countdown, then the job starts again elsewhere</span></label>

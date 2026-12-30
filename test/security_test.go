@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
@@ -23,6 +24,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"computemesh/internal/api"
 	"computemesh/internal/blob"
@@ -408,6 +411,64 @@ func TestAttacks(t *testing.T) {
 			if code, _ := call(key, "GET", "/v1/jobs", nil); code != 401 {
 				t.Errorf("a removed admin's %s still works: %d", name, code)
 			}
+		}
+	})
+
+	t.Run("SSH keys stay with their person", func(t *testing.T) {
+		public := func() string {
+			key, _, err := ed25519.GenerateKey(rand.Reader)
+			must(t, err)
+			k, err := ssh.NewPublicKey(key)
+			must(t, err)
+			return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k)))
+		}
+		ann, colleague := person("ann", "victim", "consumer"), person("bob", "victim", "consumer")
+		line := public()
+		add := func(who, name, key string) (int, string) {
+			return call(who, "POST", "/v1/ssh-keys", map[string]any{"name": name, "key": key})
+		}
+		if code, out := add(ann, "laptop", line+" ann@SECRETcomputer"); code != 200 {
+			t.Fatal(code, out)
+		}
+		var mine []store.SSHKey
+		_, out := call(ann, "GET", "/v1/ssh-keys", nil)
+		if json.Unmarshal([]byte(out), &mine) != nil || len(mine) != 1 || mine[0].Key != line {
+			t.Fatal("saved as ", out)
+		}
+		for name, who := range map[string]string{"a colleague": colleague, "the company's admin": vera, "another company": mallory} {
+			if _, out := call(who, "GET", "/v1/ssh-keys", nil); strings.Contains(out, line) {
+				t.Error(name, " reads it")
+			}
+			if code, _ := call(who, "DELETE", fmt.Sprintf("/v1/ssh-keys/%d", mine[0].ID), nil); code != 404 {
+				t.Error(name, " deletes it: ", code)
+			}
+		}
+		// A stolen access key must not plant one.
+		if code, _ := add(keyFor(vera, "admin"), "x", public()); code != 403 {
+			t.Error("an access key added an SSH key: ", code)
+		}
+		short, err := rsa.GenerateKey(rand.Reader, 1024)
+		must(t, err)
+		weak, err := ssh.NewPublicKey(&short.PublicKey)
+		must(t, err)
+		for name, key := range map[string]string{"the same again": line, "a private key": "-----BEGIN OPENSSH PRIVATE KEY-----", "two keys": public() + "\n" + public(),
+			"nonsense": "ssh-ed25519 AAAA", "a short RSA key": string(ssh.MarshalAuthorizedKey(weak))} {
+			if code, _ := add(ann, "x", key); code < 400 || code >= 500 {
+				t.Error("saved ", name, ": ", code)
+			}
+		}
+		for range store.MaxSSHKeys + 2 {
+			_, _ = add(ann, "x", public())
+		}
+		var n, told int
+		must(t, st.DB.QueryRow(ctx, `SELECT count(*), (SELECT count(*) FROM notices WHERE account_id=$1 AND kind='sshkey') FROM ssh_keys WHERE owner='ann'`, victim).Scan(&n, &told))
+		if n != store.MaxSSHKeys || told != n {
+			t.Error(n, " keys, ", told, " notices")
+		}
+		must(t, st.Block(ctx, victim, "id-ann", "ann", true))
+		must(t, st.DB.QueryRow(ctx, `SELECT count(*) FROM ssh_keys WHERE owner='ann'`).Scan(&n))
+		if n != 0 {
+			t.Error("a removed person's keys stay: ", n)
 		}
 	})
 

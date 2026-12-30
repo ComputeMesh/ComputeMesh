@@ -550,3 +550,15 @@ CREATE INDEX IF NOT EXISTS leases_by_node ON leases (node_id);
 -- The consumer ends a running pod and keeps its files. The machine hears it with its next renewal.
 ALTER TABLE jobs  ADD COLUMN IF NOT EXISTS finish boolean NOT NULL DEFAULT false;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS finishes boolean NOT NULL DEFAULT false; -- its agent can do that
+
+-- People's public SSH keys, to choose from when deploying a pod. A job keeps its own copy.
+CREATE TABLE IF NOT EXISTS ssh_keys (
+  id          bigserial PRIMARY KEY,
+  account_id  bigint REFERENCES accounts,
+  owner       text NOT NULL, -- the person's username
+  name        text NOT NULL,
+  key         text NOT NULL,
+  fingerprint text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ssh_key_once ON ssh_keys ((COALESCE(account_id, 0)), owner, fingerprint);

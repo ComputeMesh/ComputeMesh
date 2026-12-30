@@ -140,6 +140,9 @@ type Store struct {
 	TTL     time.Duration // lease lifetime
 	Pricing *Pricing      // nil turns billing off
 	Secret  []byte        // 32 bytes; encrypts job variables, links and logs
+	// SpotOnly makes every job give way when another company takes its machine back.
+	// Without it, a consumer may choose On demand.
+	SpotOnly bool
 }
 
 func Open(ctx context.Context, url string, ttl time.Duration) (*Store, error) {
@@ -185,6 +188,7 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 	if j.Env == nil {
 		j.Env = []string{}
 	}
+	j.Interruptible = j.Interruptible || s.SpotOnly
 	if j.AllowIPs == nil {
 		j.AllowIPs = []string{}
 	}

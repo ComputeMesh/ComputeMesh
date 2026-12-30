@@ -204,8 +204,12 @@ const leaving = n => n.remove_at ? { at: n.remove_at, removing: true } : n.recla
 const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : !n.online ? "offline" : n.run ? "busy" : "online";
 // Who uses a machine now, as far as its owner may know.
 const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "another company";
+// On demand jobs are off on most servers. Then every job gives way, and nobody has to tell the two apart.
+const twoKinds = r => me.on_demand || (r && !r.own && !r.spot);
+// Such a server has one price for each machine: the one Spot jobs pay.
+const onePrice = m => me.on_demand ? m : { ...m, price: m.spot_price || m.price, spot_price: 0, last_price: m.last_spot_price || m.last_price, last_spot_price: 0 };
 const runKind = r => r.own ? "" : r.spot ? "Spot" : "On demand";
-const runNow = r => `In use by ${runBy(r)}${runKind(r) ? ` · ${runKind(r)}` : ""}`;
+const runNow = r => `In use by ${runBy(r)}${runKind(r) && twoKinds(r) ? ` · ${runKind(r)}` : ""}`;
 const runTime = r => `Since ${when(r.started_at)}, until ${when(r.ends_by)} at the latest`;
 const badge = s => el("span", s, "badge " + s);
 
@@ -378,7 +382,7 @@ async function clone(id) {
   if (job.country && ![...f.country.options].some(o => o.value === job.country)) f.country.add(new Option(countryName(job.country), job.country));
   f.country.value = job.country ?? "";
   f.green.checked = !!job.green;
-  pick("plan", job.interruptible ? "spot" : "ondemand");
+  pick("plan", job.interruptible || !me.on_demand ? "spot" : "ondemand");
   if (job.max_latency) {
     if (job.latency_target) setSource(job.latency_target);
     const limit = job.latency_target ? job.max_latency : job.max_latency + myPing;
@@ -878,10 +882,10 @@ const canCI = () => me.consumer && (!me.company || me.company_admin);
 const canManage = () => me.admin || !me.company || me.company_admin;
 
 // What an owner should know before ending a job.
-const endsRun = r => r.own ? "Your company's job is running on it." : `${r.spot ? "A Spot" : "An On demand"} job of ${runBy(r)} is running on it, until ${when(r.ends_by)} at the latest.`;
+const endsRun = r => r.own ? "Your company's job is running on it." : `${!twoKinds(r) ? "A" : r.spot ? "A Spot" : "An On demand"} job of ${runBy(r)} is running on it, until ${when(r.ends_by)} at the latest.`;
 async function removeNode(n) {
   if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It leaves ComputeMesh in 2 minutes.", ok: "Remove machine", danger: true,
-    points: [...n.run ? [`${endsRun(n.run)} It stops in 2 minutes${n.run.own ? "" : ", and you are not paid for this run"}.`] : ["Nobody is using it now."], "Everyone using it sees the countdown.", "Jobs still running then stop, On demand ones too. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
+    points: [...n.run ? [`${endsRun(n.run)} It stops in 2 minutes${n.run.own ? "" : ", and you are not paid for this run"}.`] : ["Nobody is using it now."], "Everyone using it sees the countdown.", "Jobs still running then stop. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
   await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: "{}" });
   await refresh();
 }
@@ -908,7 +912,7 @@ function drawEndings() {
     if (!l || !left(l.at)) continue;
     const name = `${short(n.owner)} #${n.id}`;
     if (l.removing) bar(l.at, `${name} is removed`, "Its jobs run on until then. New ones do not start.", canManage() ? button("Keep machine", () => keepNode(n)) : "");
-    else bar(l.at, `${name} is yours again`, "Partners' Spot jobs stop then. On demand jobs finish first.", canManage() ? button("Keep sharing", () => reclaim(n, { cancel: true })) : "");
+    else bar(l.at, `${name} is yours again`, me.on_demand ? "Partners' Spot jobs stop then. On demand jobs finish first." : "Partners' jobs stop then and move to other machines.", canManage() ? button("Keep sharing", () => reclaim(n, { cancel: true })) : "");
   }
   for (const j of allJobs) {
     if (active(j) && j.ends_at && left(j.ends_at)) bar(j.ends_at, `Job #${j.id} “${title(j)}” stops`,
@@ -1028,7 +1032,7 @@ function drawShare() {
   if (!$("shareForm").dataset.edited) {
     const price = n.price || n.last_price, spot = n.price ? n.spot_price : n.last_spot_price;
     f.who.value = n.private || !capable ? "own" : "market";
-    f.plan.value = n.spot_only ? "spot" : "both";
+    f.plan.value = n.spot_only || !me.on_demand ? "spot" : "both";
     f.price.value = price ? (price / 1e6).toFixed(4) : "";
     f.spot.value = spot ? (spot / 1e6).toFixed(4) : "";
     f.sshhost.value = n.ssh_host;
@@ -1124,26 +1128,27 @@ $("reachCheck").onclick = async () => {
 function drawControl(n, l) {
   const back = l && !l.removing, over = l && !left(l.at), box = (id, ...parts) => $(id).replaceChildren(...parts);
   $("takeText").textContent = l?.removing ? "This machine is being removed."
-    : back ? over ? "The machine is yours: only your company's jobs start here. A partner's On demand job that was running finishes first."
-      : "Partners see the countdown. Their Spot jobs stop at the end, On demand jobs finish first." : "Partners see a 2 minute countdown. Then their Spot jobs stop, On demand jobs finish, and no new ones start until you share it again.";
+    : back ? over ? `The machine is yours: only your company's jobs start here.${n.run && !n.run.own ? " A partner's On demand job finishes first." : ""}`
+      : !me.on_demand ? "Partners see the countdown. Their jobs stop at the end and move to other machines." : "Partners see the countdown. Their Spot jobs stop at the end, On demand jobs finish first."
+      : !me.on_demand ? "Partners see a 2 minute countdown. Then their jobs stop and move to other machines, and no new ones start until you share it again. Your own jobs go on." : "Partners see a 2 minute countdown. Then their Spot jobs stop, On demand jobs finish, and no new ones start until you share it again.";
   box("takeAct", ...l?.removing ? [] : back ? [...over ? [] : [countdown(l.at)], button(over ? "Share again" : "Keep sharing", () => reclaim(n, { cancel: true }))] : [button("Take back", () => askReclaim(n))]);
   $("removeText").textContent = l?.removing ? "All its jobs stop at the end of the countdown and move to other machines."
-    : "The machine leaves ComputeMesh after a 2 minute countdown. All jobs on it stop then, On demand ones too.";
+    : "The machine leaves ComputeMesh after a 2 minute countdown. All jobs on it stop then.";
   box("removeAct", ...l?.removing ? [countdown(l.at), button("Keep machine", () => keepNode(n))] : [button("Remove machine", () => removeNode(n), "ghost danger")]);
 }
 
 // What the form shows follows what is chosen in it, saved or not.
 function drawShareFields(n) {
   const f = $("shareForm").elements, market = f.who.value === "market", spot = f.plan.value === "spot";
-  $("planBox").hidden = !market;
+  $("planBox").hidden = !market || !me.on_demand;
   $("priceBox").hidden = !market || !me.pricing || !canManage();
-  $("priceLabel").textContent = spot ? "Spot" : "On demand";
+  $("priceLabel").textContent = !me.on_demand ? "Price" : spot ? "Spot" : "On demand";
   $("spotField").hidden = spot;
   $("podsBox").hidden = n.batch_only || !canManage() || (n.online && !n.pods && !n.ssh_host);
   $("partnerShell").hidden = !market;
   $("netFields").hidden = f.netmode.value === "private";
   $("oldAgent").hidden = f.netmode.value !== "restricted" || n.firewall;
-  $("clusterBox").hidden = !market || spot || !n.isolated || n.batch_only || !canManage() || me.signal_only;
+  $("clusterBox").hidden = !market || (spot && me.on_demand) || !n.isolated || n.batch_only || !canManage() || me.signal_only;
   $("shareSave").hidden = !canManage() || shareTab === "control";
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
   drawEarnings();
@@ -1169,10 +1174,11 @@ $("shareForm").onsubmit = e => {
   e.preventDefault();
   const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
   if (!n || shareTab === "control") return;
-  const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6), spotOnly = f.plan.value === "spot";
+  const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6), spotOnly = f.plan.value === "spot"
+    && (me.on_demand || $("clusterBox").hidden || !f.clusters.checked); // clusters are not lent on Spot-only machines
   const post = (what, body) => api(`/v1/nodes/${n.id}/${what}`, { method: "POST", body: JSON.stringify(body) });
   const stop = (tab, text, field) => { shareTab = tab; drawShare(); $("shareError").textContent = text; field.focus(); };
-  const price = micros(f.price.value), spot = spotOnly ? 0 : micros(f.spot.value);
+  const price = micros(f.price.value), spot = f.plan.value === "spot" ? 0 : micros(f.spot.value);
   if (market && me.pricing && !me.admin && !price) return stop("sharing", "Enter a price per hour first.", f.price);
   if (market && me.pricing && spot > price) return stop("sharing", "The Spot price cannot be higher than the On demand price.", f.spot);
   const reachable = f.netmode.value !== "private";
@@ -1215,7 +1221,7 @@ async function askReclaim(n) {
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_KINDS = { sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -1263,7 +1269,7 @@ async function acceptPrice(p) {
 $("readAll").onclick = () => run(async () => { await api("/v1/notices/read", { method: "POST", body: "{}" }); await refresh(); });
 $("noticeSettings").onclick = () => { settingsTab = "notifications"; location.hash = "#/settings"; };
 
-const offerPrice = o => o.spot_only ? `Spot ${hourly(o.price)}` : hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : "");
+const offerPrice = o => !me.on_demand ? hourly(o.price) : o.spot_only ? `Spot ${hourly(o.price)}` : hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : "");
 // A machine its provider takes away stays in view until it is gone.
 const leavesIn = o => left(o.ends_at) ? words("sub ending-text", "Leaves in ", countdown(o.ends_at)) : el("span", "Taken back. Your On demand job finishes first.", "sub ending-text");
 
@@ -1302,7 +1308,7 @@ function drawHardware() {
     size.append(el("span", `${amount(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
     const sharing = cell(el("span", s.label, "badge " + s.tone));
-    if (!n.private && n.price) sharing.append(el("span", n.spot_only ? `Spot only ${price2(n.price)}/h` : `On demand ${price2(n.price)}/h · Spot ${price2(n.spot_price || n.price)}/h`, "sub price"));
+    if (!n.private && n.price) sharing.append(el("span", !me.on_demand ? `${price2(n.price)} per hour` : n.spot_only ? `Spot only ${price2(n.price)}/h` : `On demand ${price2(n.price)}/h · Spot ${price2(n.spot_price || n.price)}/h`, "sub price"));
     sharing.append(el("span", s.text, "sub wide"));
     const where = el("td", n.country ? whereText(n) : "");
     if (n.country) where.append(el("span", whereFrom(n), "sub"));
@@ -1413,7 +1419,7 @@ async function drawJob(id) {
   const facts = [["Image", job.image], ["Size", `${job.cpu} CPU · ${amount(job.mem_mb)} memory · ${amount(job.disk_mb)} disk${job.gpus ? ` · ${job.gpus} GPU` : ""}`],
     ["Processor", job.arch], ["Time limit", duration(job.timeout_s)],
     ["Run on", job.node_id ? "Machine #" + job.node_id : "Any available machine"],
-    ...(job.network ? [] : [["Runs as", job.interruptible ? "Spot: the provider can take the machine back with 2 minutes' notice" : "On demand: it runs to its end when the provider takes the machine back"]]),
+    ...(job.network ? [] : [["Runs as", !me.on_demand && job.interruptible ? "Gives way when another company takes its machine back, after a 2 minute countdown" : job.interruptible ? "Spot: the provider can take the machine back with 2 minutes' notice" : "On demand: it runs to its end when the provider takes the machine back"]]),
     ...(job.country ? [["Location", countryName(job.country)]] : []),
     ...(job.green ? [["Power", "Prefers renewable"]] : []),
     ...footprint(job)];
@@ -1458,6 +1464,7 @@ let settingsShown = false, settingsTab = "profile";
 const ACTIONS = [
   [/^POST \/v1\/admin\/signups\//, "Decided a company request"], [/^POST \/v1\/admin\/companies\/(.+)/, "Changed company "],
   [/^POST \/v1\/team$/, "Added a person"], [/^POST \/v1\/team\//, "Changed a person’s access"],
+  [/^POST \/v1\/ssh-keys/, "Added an SSH key"], [/^DELETE \/v1\/ssh-keys/, "Deleted an SSH key"],
   [/^POST \/v1\/jobs\/(\d+)\/finish/, "Finished job #"], [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
   [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed or kept machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
@@ -1625,10 +1632,11 @@ function drawSettings() {
   const boss = canStorage();
   $("hookForm").hidden = $("activityCard").hidden = !boss;
   $("exportCard").hidden = !boss || me.admin;
-  if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); }
-  tabs($("setTabs"), [["profile", "Profile and security"], ["notifications", "Notifications"], ...(boss ? [["activity", "Activity and data"]] : []), ["appearance", "Appearance"]],
+  if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); run(loadSSHKeys); }
+  tabs($("setTabs"), [["profile", "Profile and security"], ...(me.consumer && !me.key_role ? [["ssh", "SSH keys"]] : []), ["notifications", "Notifications"], ...(boss ? [["activity", "Activity and data"]] : []), ["appearance", "Appearance"]],
     settingsTab, t => { settingsTab = t; drawSettings(); });
   document.querySelectorAll("[data-set]").forEach(p => p.hidden = p.dataset.set !== settingsTab);
+  if (settingsTab === "ssh") drawSSHKeys();
   $("sInitials").textContent = initials();
   $("sName").textContent = displayName();
   $("sEmail").textContent = me.email || "";
@@ -1643,6 +1651,42 @@ function drawSettings() {
   $("password").hidden = !sso;
   $("sSecurity").textContent = sso ? "You are signed in with your ComputeMesh account." : "You are signed in with an API key.";
 }
+
+// ---- SSH keys ----
+let sshKeys = [];
+async function loadSSHKeys() {
+  sshKeys = me.consumer && !me.key_role ? await (await api("/v1/ssh-keys")).json() ?? [] : [];
+  drawSSHKeys();
+}
+function drawSSHKeys() {
+  rows($("sshList"), sshKeys, k => [el("td", k.name, "name"), el("td", k.fingerprint, "mono wrap"), cell(since(k.created_at)), actions(button("Delete", () => run(async () => {
+    if (!await ask({ title: `Delete "${k.name}"?`, text: "You can no longer choose it for new jobs. Jobs that already have it keep it until they end.", ok: "Delete key", danger: true })) return;
+    await api(`/v1/ssh-keys/${k.id}`, { method: "DELETE" });
+    await loadSSHKeys();
+  }), "ghost danger"))], "No keys yet.");
+}
+const saveSSHKey = (name, key) => api("/v1/ssh-keys", { method: "POST", body: JSON.stringify({ name, key }) }).then(loadSSHKeys);
+$("sshForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, note = $("sshMessage");
+  try {
+    await saveSSHKey(f.elements.name.value.trim(), f.elements.key.value.trim());
+    f.reset();
+    [note.className, note.textContent] = ["done", "Saved. Choose it under SSH when you deploy a job."];
+  } catch (err) { [note.className, note.textContent] = ["error", err.message]; }
+};
+// The saved keys in the job form. The chosen one is copied into the job.
+function fillSSH() {
+  $("submitForm").elements.sshpick.replaceChildren(new Option("No SSH", ""), ...sshKeys.map(k => new Option(k.name, k.key)), new Option(sshKeys.length ? "Another key…" : "Add my public key…", "new"));
+}
+$("submitForm").elements.sshpick.onchange = () => {
+  const f = $("submitForm").elements, pick = f.sshpick.value;
+  f.sshkey.value = pick === "new" ? "" : pick;
+  $("sshNew").hidden = pick !== "new";
+  $("sshSaveRow").hidden = !!me.key_role;
+  if (pick === "new") f.sshkey.focus();
+  checkFit();
+};
 
 $("rolesForm").onchange = () => { $("rolesForm").dataset.edited = "1"; $("rolesMessage").textContent = ""; };
 $("rolesForm").onsubmit = async e => {
@@ -2567,14 +2611,14 @@ async function refresh() {
       if (p === "/v1/jobs") jobCounts = JSON.parse(r.headers.get("X-Counts") || "{}");
       return r.json();
     }));
-  nodes = list ?? [];
+  nodes = (list ?? []).map(onePrice);
   if (me.company || me.admin) market = await (await api("/v1/market")).json();
   if (me.pricing) bill = await (await api("/v1/billing")).json();
   if ($("hardware").open) watchConnect();
   if ($("share").open) drawShare();
   allJobs = newest ?? [];
   if (me.consumer && route().page === "jobs") await loadJobs();
-  offers = shared ?? [];
+  offers = (shared ?? []).map(onePrice);
   inbox = await (await api("/v1/notices")).json();
   drawNotices();
   drawEndings();
@@ -2922,7 +2966,7 @@ function pickRow(m, title, from, best) {
   distance.append(m.offline ? el("span", "–", "muted") : meter(m, best));
   const price = el("span", "", "price");
   const spot = $("submitForm").elements.plan.value === "spot", cost = (spot && m.spot_price) || m.price;
-  price.append(el("strong", m.mine ? "Free" : cost ? price2(cost) : "–"), el("span", m.mine ? "yours" : m.spot_only ? "per hour, Spot only" : "per hour", "sub"));
+  price.append(el("strong", m.mine ? "Free" : cost ? price2(cost) : "–"), el("span", m.mine ? "yours" : m.spot_only && me.on_demand ? "per hour, Spot only" : "per hour", "sub"));
   label.append(size, distance, price);
   return label;
 }
@@ -2996,10 +3040,15 @@ async function openDeploy(from = 0, node = 0, file = "") {
     drawMachineCards();
     pick("node", String(node));
     if (chosenOffer()?.standard) $("submitForm").elements.isolation.value = "standard";
-    if (chosenOffer()?.spot_only) pick("plan", "spot");
+    if (chosenOffer()?.spot_only || !me.on_demand) pick("plan", "spot");
     fitSize();
   checkFit();
+  $("sshNew").hidden = true;
+  fillSSH();
+  run(async () => { const before = sshKeys.length; await loadSSHKeys(); if (sshKeys.length !== before && !$("submitForm").elements.sshpick.value) fillSSH(); });
   $("webBox").hidden = !me.web_apps;
+  $("planField").hidden = !me.on_demand;
+  $("giveWay").hidden = me.on_demand;
   $("submit").showModal();
   document.querySelector("#submit .body").scrollTop = 0;
   run(async () => {
@@ -3029,6 +3078,9 @@ $("submitForm").onsubmit = async e => {
       type: f.type.value, image: f.image.value.trim(), command: !f.command.value.trim() && me.web_apps && +f.webport.value ? [] : ["sh", "-c", f.sshkey.value.trim() && !f.command.value.trim() ? "sleep 86400" : f.command.value], input,
       cpu: +f.cpu.value, mem_mb: +f.mem.value, env: f.env.value.split("\n").filter(l => l.trim()), disk_mb: +f.disk.value, gpus: +f.gpu.value, timeout_s: +f.timeout.value,
       arch: nodes[0]?.arch ?? "amd64" }) });
+    const key = f.sshkey.value.trim();
+    // The job runs either way; a key that is saved already is no problem.
+    if (f.sshpick.value === "new" && key && f.sshsave.checked && !me.key_role) await saveSSHKey(`Key from ${new Date().toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}`, key).catch(() => {});
     $("submit").close();
     await refresh();
   } catch (err) { $("submitError").textContent = err.message; }

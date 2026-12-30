@@ -793,3 +793,7 @@ td .sub.price{color:var(--text)}
 .turned{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;max-width:640px}
 .turned li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .turned li:last-child{border-bottom:0}
+.wrap{overflow-wrap:anywhere}
+[data-set]{min-width:0;grid-template-columns:minmax(0,1fr)}
+.tabs button{white-space:nowrap;flex:none}
+#sshForm label+label{margin-top:12px}
