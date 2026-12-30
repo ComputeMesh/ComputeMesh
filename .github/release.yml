@@ -1,0 +1,19 @@
+# Sorts the notes that GitHub writes for a release by the labels of its pull requests.
+changelog:
+  exclude:
+    labels: [ignore-for-release-notes]
+  categories:
+    - title: Breaking changes
+      labels: [breaking change]
+    - title: Security
+      labels: [security]
+    - title: New
+      labels: [enhancement]
+    - title: Fixed
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ["*"]

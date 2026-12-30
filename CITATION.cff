@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: If you use ComputeMesh in your work, please cite it.
+title: "ComputeMesh: the open-source marketplace for computing power between companies"
+type: software
+authors:
+  - name: The ComputeMesh contributors
+url: https://computemesh.io
+repository-code: https://github.com/ComputeMesh/ComputeMesh
+license: Apache-2.0
+keywords: [compute marketplace, GPU sharing, job scheduler, isolation]

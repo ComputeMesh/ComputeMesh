@@ -72,6 +72,8 @@ cd docs-site && npm ci && npm run dev
 - Update the documentation in the same pull request. Say plainly what is not tested.
 - Never commit keys, passwords, `.env` files, or names and data of real companies.
 
+AI coding assistants can read the short version of these rules in [AGENTS.md](AGENTS.md). You are responsible for what you submit, however it was written.
+
 ## Open a pull request
 
 1. Fork the repository and create a branch.
