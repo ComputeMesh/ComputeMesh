@@ -110,8 +110,13 @@ type params struct {
 	AtOnce    bool           `json:"at_once"`
 	Break     bool           `json:"break_booking"`
 	Bookable  bool           `json:"bookable"`
-	BookDay   float64        `json:"book_now_per_day"`
-	BookMin   float64        `json:"lowest_per_day"`
+	Auto      bool           `json:"accept_automatically"`
+	SameType  bool           `json:"same_type"`
+	Prices    []struct {
+		Days  int     `json:"days"`
+		Start float64 `json:"start_per_day"`
+		Least float64 `json:"lowest_per_day"`
+	} `json:"prices"`
 }
 
 // cents turns euros into millionths of a euro, in whole cents.
@@ -248,8 +253,11 @@ func (c *client) machines() (string, error) {
 		booking := ""
 		if o.Bookable {
 			booking = "send an offer with request_booking"
-			if o.BookDay > 0 {
-				booking += fmt.Sprintf("; %.2f EUR a day books at once", float64(o.BookDay)/1e6)
+			for _, p := range o.BookPrices {
+				booking += fmt.Sprintf("; from %d days %.2f EUR a day", p.Days, float64(p.Start)/1e6)
+			}
+			if o.BookAuto {
+				booking += "; answered at once, and these prices always book it"
 			}
 		}
 		if o.Mine != 0 {
@@ -450,23 +458,24 @@ func (c *client) run(name string, p params) (string, error) {
 			case "accept":
 				return c.post(path+"accept", body, "Accepted: the machine is booked.")
 			case "decline":
-				return c.post(path+"decline", map[string]any{}, "The negotiation has ended. Nothing is booked.")
-			case "offer":
-				path += "offer"
-			default:
-				return "", errors.New("action is accept, offer or decline")
+				return c.post(path+"decline", map[string]any{}, "The offer has ended. Nothing is booked.")
 			}
+			return "", errors.New("action is accept or decline")
 		}
 		data, err := json.Marshal(body)
 		if err != nil {
 			return "", err
 		}
 		out, err := c.call("POST", path, data)
-		return inline(out) + "\nIf booked is true the machine is booked now. Otherwise look at list_bookings: my_turn with your own refused offer means that the price is too low for the provider.", err
+		return inline(out) + "\nIf booked is true the machine is booked now. If refused is true the price was too low: there is one own price a day for each machine, so book it at the price in list_machines or tell the user. If both are false the provider answers within 48 hours.", err
 	case "end_booking":
 		return c.post(fmt.Sprintf("/v1/bookings/%d/end", p.BookingID), map[string]any{"now": p.AtOnce}, "Done. list_bookings shows when it ends.")
 	case "set_machine_booking":
-		return c.post(fmt.Sprintf("/v1/nodes/%d/booking", p.MachineID), map[string]any{"bookable": p.Bookable, "book_day": cents(p.BookDay), "book_min": cents(p.BookMin)}, "Changed.")
+		prices := []map[string]any{}
+		for _, x := range p.Prices {
+			prices = append(prices, map[string]any{"days": x.Days, "start": cents(x.Start), "least": cents(x.Least)})
+		}
+		return c.post(fmt.Sprintf("/v1/nodes/%d/booking", p.MachineID), map[string]any{"bookable": p.Bookable, "auto": p.Auto, "prices": prices, "same_type": p.SameType}, "Changed.")
 	case "reclaim_machine":
 		body := map[string]any{"cancel": p.Cancel, "break_booking": p.Break}
 		if p.Minutes != 0 {
@@ -612,7 +621,7 @@ func tools() []any {
 	euros := func(d string) map[string]any { return map[string]any{"type": "number", "description": "euros, " + d} }
 	id := map[string]any{"job_id": num("job number")}
 	const (
-		binding = "An offer binds the company: once the other side accepts, the machine is booked and the whole time is paid for. Act only within limits the user gave (highest or lowest price, days, dates); otherwise ask first. Each side can make 5 offers."
+		binding = "An offer binds the company: once it is accepted, which can be at once, the machine is booked and the whole time is paid for. Act only within limits the user gave (highest or lowest price, days, dates); otherwise ask first."
 		starts  = "a day such as 2030-01-31, or a time with its zone; leave it out for as soon as it is accepted"
 		breaks  = "Set it only if the user agreed to break a booking: it ends at once, and the company's profile shows it."
 	)
@@ -670,16 +679,19 @@ func tools() []any {
 			map[string]any{"company_id": num("id from list_partners")}),
 		tool("remove_machine", "Remove one of your machines for good. All its jobs stop after 2 minutes and move elsewhere. give_back keeps the machine if the 2 minutes are not over. Confirm with the user first.", []string{"machine_id"},
 			map[string]any{"machine_id": num("your own machine"), "give_back": map[string]any{"type": "boolean"}, "break_booking": map[string]any{"type": "boolean", "description": breaks}}),
-		tool("list_bookings", "Bookings and booking requests of your company, as consumer and as provider, with every offer made. my_turn says that your answer is awaited.", []string{}, map[string]any{}),
-		tool("request_booking", "Offer a price to have a partner's machine for your company alone, for days or months. "+binding, []string{"machine_id", "days", "total_price"},
+		tool("list_bookings", "Bookings and booking requests of your company, as consumer and as provider, with the offer made. my_turn says that your answer is awaited.", []string{}, map[string]any{}),
+		tool("request_booking", "Offer a price to have a partner's machine for your company alone, for days or months. There is one round: the answer is yes or no, and an own price can be tried once a day for each machine. "+binding, []string{"machine_id", "days", "total_price"},
 			map[string]any{"machine_id": num("from list_machines"), "days": num("1 to 365"), "total_price": euros("for the whole time"), "start": str(starts), "message": str("a short note to the provider")}),
-		tool("answer_booking", "Answer the other company's latest offer: accept it, make another offer, or decline. Declining when it is not your turn takes your offer back. "+binding, []string{"booking_id", "action"},
-			map[string]any{"booking_id": num("from list_bookings"), "action": str("accept, offer or decline"), "offer_id": num("to accept or offer: the id of the latest offer in list_bookings, which you have read"),
-				"days": num("for offer: 1 to 365"), "total_price": euros("for offer: for the whole time"), "start": str("for offer: " + starts), "message": str("for offer: a short note")}),
+		tool("answer_booking", "Accept or decline an offer for your machine. Declining your own offer takes it back. "+binding, []string{"booking_id", "action"},
+			map[string]any{"booking_id": num("from list_bookings"), "action": str("accept or decline"), "offer_id": num("to accept: the id of the offer in list_bookings, which you have read")}),
 		tool("end_booking", "End an agreed booking early, with 7 days' notice. Get an explicit yes from the user first.", []string{"booking_id"},
 			map[string]any{"booking_id": num("from list_bookings"), "at_once": map[string]any{"type": "boolean", "description": "provider only: without the notice. " + breaks}}),
-		tool("set_machine_booking", "Say whether partners can ask to book one of your machines, and at what price. Confirm with the user first.", []string{"machine_id", "bookable"},
-			map[string]any{"machine_id": num("your own machine"), "bookable": map[string]any{"type": "boolean"}, "book_now_per_day": euros("a day at this price is booked at once, without asking you; 0 turns that off"), "lowest_per_day": euros("offers for less are refused for you; partners do not see it; 0 is no limit")}),
+		tool("set_machine_booking", "Say whether partners can book one of your machines, and at what price. It replaces the whole price list. Confirm with the user first.", []string{"machine_id", "bookable"},
+			map[string]any{"machine_id": num("your own machine"), "bookable": map[string]any{"type": "boolean"},
+				"accept_automatically": map[string]any{"type": "boolean", "description": "answer offers at once: yes from the lowest price up, otherwise no"},
+				"same_type":            map[string]any{"type": "boolean", "description": "for all your machines with the same processor, memory and graphics card"},
+				"prices": map[string]any{"type": "array", "description": "steps by length, the first for 1 day, such as 1, 3 and 7 days", "items": map[string]any{"type": "object", "required": []string{"days"}, "properties": map[string]any{
+					"days": num("for bookings of at least so many days"), "start_per_day": euros("a day, as partners see it"), "lowest_per_day": euros("a day; partners do not see it; without it only the start price is accepted")}}}}),
 	}
 }
 

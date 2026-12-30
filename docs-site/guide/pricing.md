@@ -1,6 +1,6 @@
 # Pricing and billing
 
-ComputeMesh has no price list of its own. **Each provider sets an hourly price for each machine**, and the consumer sees it before running anything. Running a job there accepts that price. To have a machine for days or months, the two companies [agree on a price](./bookings) for the whole time.
+ComputeMesh has no price list of its own. **Each provider sets an hourly price for each machine**, and the consumer sees it before running anything. Running a job there accepts that price. To have a machine for days or months, you [book it](./bookings) at a price for the whole time.
 
 ## Who pays whom
 

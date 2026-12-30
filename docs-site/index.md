@@ -119,7 +119,7 @@ The ready-made GPU jobs were tested on one card, an NVIDIA Tesla T4. See [AI wor
 ## Room for new ideas
 
 - **Try it before you buy.** Test an idea on a real GPU and pay only for the time used.
-- **Small teams, serious hardware.** Rent for an hour, or book for months at a price you agree on.
+- **Small teams, serious hardware.** Rent for an hour, or book for months at a fixed price.
 - **Get more from what is already built.** Use idle machines before buying new ones.
 
 ## Where the project stands

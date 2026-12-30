@@ -22,7 +22,7 @@ The prices are invented. The machine costs €0.60 per hour.
 |---|---|---|
 | 20 files converted, 3 minutes each | 20 jobs | 20 × 3 minutes = 1 hour: **€0.60** |
 | A shell for one working day | A pod for 8 hours | 8 × €0.60 = **€4.80** |
-| The machine for two weeks, day and night | A booking of 14 days | At the hourly price: 336 × €0.60 = €201.60. The two companies might agree on **€120** |
+| The machine for two weeks, day and night | A booking of 14 days | At the hourly price: 336 × €0.60 = €201.60. The provider might ask **€120** for a booking |
 
 **When does a booking pay off?** Divide its price by the hourly price. Here, €120 ÷ €0.60 = 200 hours. If you use the machine for more than 200 of the 336 hours, the booking costs less. If you use it for less, single jobs cost less, but they come without a machine that is kept for you.
 

@@ -19,7 +19,7 @@ var exported = []struct{ name, sql string }{
 	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at
 		FROM partners WHERE owner=$1 AND $2::text IS NOT NULL ORDER BY company`},
 	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed, spot_only, trials, public_ip,
-		private, price, spot_price, bookable, book_day, book_min, schedule, country, green, verified, ssh_host, ssh_port, checked, checked_at, maint_from, maint_to, maint_note
+		private, price, spot_price, bookable, book_auto, book_prices, schedule, country, green, verified, ssh_host, ssh_port, checked, checked_at, maint_from, maint_to, maint_note
 		FROM nodes WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"jobs", `SELECT id, name, image, command, state, attempts, created_at, cpu, mem_mb, disk_mb, gpus, gpu_mem_mb, timeout_s, arch,
 		country, max_latency, allow_standard, interruptible, network, input_object, output_object, model_object, volume,

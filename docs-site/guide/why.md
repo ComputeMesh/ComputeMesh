@@ -16,7 +16,7 @@ ComputeMesh is a marketplace that connects the two:
 ## Room for new ideas
 
 - **Try it before you buy.** Test an idea on a real GPU and pay only for the time used, at least one minute.
-- **Small teams, serious hardware.** Rent for an hour, or [book](./bookings) for months at a price you agree on.
+- **Small teams, serious hardware.** Rent for an hour, or [book](./bookings) for months at a fixed price.
 - **Get more from what is already built.** Use idle machines before buying new ones.
 - **Open source.** Read the code, run it yourself, and build on it.
 

@@ -12,7 +12,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Hosting with `deploy/hosted`, which runs the preview at computemesh.io
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
-- [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
+- [Bookings](./bookings) with a price list and automatic acceptance, tested with simulated time. No company has completed a real booking yet
 - The [machine check](./providers#the-machine-check), on a computer with Docker, and on a server with a graphics card
 - The [free test of a machine](./run-jobs#test-a-machine-for-free), on a computer with Docker
 - [Company profile changes](./providers#your-company-profile) that both sides accept

@@ -727,7 +727,7 @@ function drawAvailable(body) {
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
     ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), book_day: o.book_day, next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -844,7 +844,7 @@ function toDo() {
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
   if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/market/partners"]);
-  if (toAnswer()) { const b = bookings.find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of machine #${b.node_id}` : `${toAnswer()} booking offers to answer`, "Accept, decline or suggest another price.", "Answer", "#/market/bookings"]); }
+  if (toAnswer()) { const b = bookings.find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of machine #${b.node_id}` : `${toAnswer()} booking offers to answer`, "Accept or decline.", "Answer", "#/market/bookings"]); }
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
   if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
   if (me.company_admin && market.profile_new?.operator) list.push(["The operator suggests a change to your company profile", "Others see it only after you accept.", "Review", "#/market/offer"]);
@@ -1102,8 +1102,9 @@ function drawShare() {
     f.clusters.checked = n.clusters;
     f.bookable.checked = n.bookable;
     f.trials.checked = n.trials;
-    f.bookday.value = n.book_day ? (n.book_day / EURO).toFixed(2) : "";
-    f.bookmin.value = n.book_min ? (n.book_min / EURO).toFixed(2) : "";
+    f.bookauto.checked = n.book_auto;
+    f.sametype.checked = false;
+    fillSteps(n);
     countryOptions(f.country, COUNTRIES, "Not stated");
     f.country.value = n.country;
     f.green.checked = n.green;
@@ -1255,7 +1256,8 @@ function drawShareFields(n) {
   $("bookBox").hidden = !market || !me.pricing || !me.company || !canManage();
   $("tryBox").hidden = !market || n.confidential || !canManage();
   $("bookPrices").hidden = !f.bookable.checked || !!n.schedule;
-  $("bookNote").textContent = n.schedule ? "This machine runs only at certain hours, so it cannot be booked." : f.bookable.checked ? `For comparison: ${eur((Math.round((+f.price.value || 0) * EURO)) * 24)} is what a full day costs at your hourly price. You accept or decline each request yourself.` : "Partners can only run single jobs on it.";
+  drawSameType(n);
+  $("bookNote").textContent = n.schedule ? "This machine runs only at certain hours, so it cannot be booked." : f.bookable.checked ? `For comparison: ${eur((Math.round((+f.price.value || 0) * EURO)) * 24)} is what a full day costs at your hourly price.${f.bookauto.checked ? "" : " You accept or decline each offer yourself, within 48 hours."}` : "Partners can only run single jobs on it.";
   $("clusterBox").hidden = !market || (spot && me.on_demand) || !n.isolated || n.batch_only || !canManage() || me.signal_only;
   $("shareSave").hidden = !canManage() || ["control", "care"].includes(shareTab);
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
@@ -1289,8 +1291,13 @@ $("shareForm").onsubmit = e => {
   const price = micros(f.price.value), spot = f.plan.value === "spot" ? 0 : micros(f.spot.value);
   if (market && me.pricing && !me.admin && !price) return stop("sharing", "Enter a price per hour first.", f.price);
   if (market && me.pricing && spot > price) return stop("sharing", "The Spot price cannot be higher than the On demand price.", f.spot);
-  const day = Math.round((+f.bookday.value || 0) * 100) * EURO / 100, least = Math.round((+f.bookmin.value || 0) * 100) * EURO / 100, booking = !$("bookBox").hidden;
-  if (booking && day && least > day) return stop("sharing", "The lowest price cannot be more than the book now price.", f.bookmin);
+  const booking = !$("bookBox").hidden, steps = readSteps(), auto = f.bookable.checked && f.bookauto.checked;
+  if (booking && f.bookable.checked && !n.schedule) {
+    const field = (days, i) => $("priceSteps").querySelector(`[data-days="${days}"]`).querySelectorAll("input")[i], high = steps.find(p => p.start && p.least > p.start), bare = steps.find(p => !p.start);
+    if (high) return stop("sharing", "The lowest price cannot be more than the start price.", field(high.days, 1));
+    if (auto && bare) return stop("sharing", "Accepting automatically needs a start price in this row.", field(bare.days, 0));
+    if ((auto || steps.length) && steps[0]?.days !== 1) return stop("sharing", "Fill in the first row, for 1 day or more.", field(1, 0));
+  }
   const reachable = f.netmode.value !== "private";
   if (!$("podsBox").hidden && reachable && !f.sshhost.value.trim()) return stop("network", n.public_ip ? `Enter the public address first, or choose Use ${n.public_ip}.` : "Enter the public address first.", f.sshhost);
   $("shareSave").disabled = true;
@@ -1304,7 +1311,8 @@ $("shareForm").onsubmit = e => {
       await post("pods", { host, port: +f.sshport.value || (host ? 22001 : 0), on: market && f.partnerpods.checked, require_allow: f.netmode.value === "restricted" });
     }
     if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
-    if (booking && (f.bookable.checked !== n.bookable || day !== n.book_day || least !== n.book_min)) await post("booking", { bookable: f.bookable.checked, book_day: day, book_min: least });
+    if (booking && (f.bookable.checked !== n.bookable || auto !== n.book_auto || f.sametype.checked || stepsKey(steps) !== stepsKey(n.book_prices)))
+      await post("booking", { bookable: f.bookable.checked, auto, prices: steps, same_type: f.sametype.checked });
     if (!$("tryBox").hidden && f.trials.checked !== n.trials) await post("trials", { on: f.trials.checked });
     if (market) await post("access", { private: false });
     delete $("shareForm").dataset.edited;
@@ -2467,9 +2475,9 @@ function tableCard(heading, note, list, cells, tone) {
 }
 
 // ---- bookings ----
-// A booking keeps a partner's machine for one company for a number of days, at
-// a price the two agree on. The server enforces the rules; the page explains them.
-const DAY = 864e5, NOTICE_DAYS = 7, MOST_OFFERS = 5, EURO = 1e6;
+// A booking keeps a partner's machine for one company for a number of days. The
+// consumer offers a price once; the answer is yes or no. The server enforces the rules; the page explains them.
+const DAY = 864e5, NOTICE_DAYS = 7, EURO = 1e6;
 let bookings = [], deal = null; // deal: what the drawer shows, a booking's id or a machine to ask for
 const canBook = () => !!me.pricing && me.company && canManage();
 const eur = n => "€" + (n / EURO).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2509,13 +2517,13 @@ function drawBookings() {
   };
   const open = mine.filter(bookingOpen), on = mine.filter(bookingOn).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const parts = [
-    ...tableCard("Waiting for your answer", "Accept, decline or suggest another price. Without an answer a request ends by itself.", open.filter(b => b.my_turn), line, "urgent"),
+    ...tableCard("Waiting for your answer", "Accept or decline. Without an answer a request ends by itself.", open.filter(b => b.my_turn), line, "urgent"),
     ...tableCard("Waiting for the other company", "You get an email when they answer.", open.filter(b => !b.my_turn), line),
     ...tableCard("Booked", "Now and later. The price no longer changes.", on, line),
     ...tableCard("Earlier", "", paged("bookingPager", "bookings", mine.filter(b => !bookingOpen(b) && !bookingOn(b)), 10, drawBookings), line)];
   if (!mine.length) {
     const none = el("div", "", "card empty"), books = me.consumer && canBook();
-    none.append(el("h2", "No bookings yet"), el("p", books ? "Book a partner's machine for days or months, at a price you agree on. Nobody else can use it during that time." : "When a partner asks to book one of your machines, you answer here.", "muted"));
+    none.append(el("h2", "No bookings yet"), el("p", books ? "Book a partner's machine for days or months, at the start price or your own. Nobody else can use it during that time." : "When a partner asks to book one of your machines, you answer here.", "muted"));
     if (books) none.append(button("Choose a machine", () => { location.hash = "#/market/machines"; }, ""));
     parts.push(none);
   }
@@ -2553,28 +2561,34 @@ function readOffer() {
     const day = f.startday.value;
     start = deal.exact && dayValue(new Date(deal.exact).getTime()) === day ? new Date(deal.exact).toISOString() : new Date(day + "T00:00").toISOString();
   }
-  return { start, days: Math.floor(+f.days.value) || 0, price: Math.round((+f.total.value || 0) * 100) * EURO / 100, message: f.message.value.trim() };
+  const days = Math.floor(+f.days.value) || 0, own = f.how.value !== "start";
+  return { start, days, own, price: own ? Math.round((+f.total.value || 0) * 100) * EURO / 100 : startPrice(offers.find(o => o.id === deal.machine.id), days), message: f.message.value.trim() };
 }
+
+// What the provider asks for so many days; 0 if it states no price.
+const stepOf = (list, days) => (list ?? []).filter(p => p.days <= days).at(-1);
+const startPrice = (offer, days) => (stepOf(offer?.book_prices, days)?.start ?? 0) * days;
+// Somebody who was told no names a price for this machine again a day later.
+const triedToday = id => bookings.some(b => b.node_id === id && b.side === "consumer" && b.state === "declined" && Date.now() - new Date(b.created_at) < DAY);
 
 function drawDeal() {
   if (!deal) return;
   const b = deal.id ? bookings.find(b => b.id === deal.id) : null;
   if (deal.id && !b) return $("booking").close();
   const m = b ?? deal.machine, company = org(m.company), consumer = !b || b.side === "consumer", may = canManage(), open = b && bookingOpen(b);
-  if (b && !open) deal.writing = false;
   const offer = offers.find(o => o.id === (b ? b.node_id : m.id)), foot = [];
   $("bookingTitle").textContent = b ? machineOf(b) : `Book machine #${m.id}`;
   $("bookingSub").textContent = `${consumer ? "Provided by" : "Consumer:"} ${company} · ${sizeOf(m)}`;
   $("bookingLogo").replaceChildren(avatar(m.company, "avatar square"));
   $("bookingChip").replaceChildren(...b ? [chip(...bookingState(b))] : []);
   // Where it stands, in one sentence.
-  const o = b && lastOffer(b), say = !b ? ["You choose the days and offer a price.", `${company} accepts, declines or suggests another price within 48 hours.`]
-    : open ? o.refused ? ["Your price is below what the provider accepts.", "It was declined automatically. You can make a higher offer."]
-      : b.my_turn ? [`${company} offers ${eur(o.price)} for ${plural(o.days, "day")}`, `${eur(o.price / o.days)} per day, ${startText(o.starts_at)}. Answer by ${when(b.answer_by)}.`]
+  const o = b && lastOffer(b), again = b && consumer && offer?.book_auto && b.state === "declined" ? startPrice(offer, o.days) : 0, say = !b ? ["One offer, one answer.", offer?.book_auto ? "You get the answer at once." : `${company} accepts or declines within 48 hours.`]
+    : open ? b.my_turn ? [`${company} offers ${eur(o.price)} for ${plural(o.days, "day")}`, `${eur(o.price / o.days)} per day, ${startText(o.starts_at)}. Answer by ${when(b.answer_by)}.`]
       : [`Waiting for ${company}`, `They can answer until ${when(b.answer_by)}. Until then your offer binds you, unless you take it back.`]
     : b.state === "booked" ? b.down_since ? ["The machine is offline", `Since ${when(b.down_since)}. This time is not paid for. After 24 hours the consumer can leave at once.`]
       : b.active ? [consumer ? "The machine is yours" : `${company} is using this machine`, `Until ${when(b.ends_at)}. ${consumer ? "Your jobs on it cost nothing more." : "Only their jobs run on it."}`]
       : [`Starts on ${when(b.starts_at)}`, consumer ? "Choose the machine when you deploy a job, from then on." : "Jobs of others that still run then move to other machines."]
+    : o?.refused ? ["Your price was too low", again ? `You can still book at the start price: ${eur(again)} for ${plural(o.days, "day")}. You can name your own price again in 24 hours.` : "You can name your own price for this machine again in 24 hours."]
     : [bookingState(b)[0], b.state === "ended" ? `It ran until ${when(b.ends_at)}.` : "Nothing was booked and nothing is paid."];
   $("bookingState").replaceChildren(el("strong", say[0]), el("span", say[1]));
 
@@ -2593,66 +2607,64 @@ function drawDeal() {
   if (b) $("bookingOffers").replaceChildren(...[...b.offers].reverse().map((o, i) => {
     const own = o.side === b.side, li = el("li", "", (own ? "own" : "") + (i || !open ? "" : " latest")), head = el("div");
     head.append(el("strong", own ? "Your offer" : `${company}'s offer`), since(o.created_at));
-    li.append(head, el("p", `${eur(o.price)} for ${plural(o.days, "day")}, ${startText(o.starts_at)}`), el("span", [`${eur(o.price / o.days)} per day`, own && o.actor && `by ${o.actor}`, o.refused && "declined automatically: below the provider's lowest price"].filter(Boolean).join(" · "), "sub"));
+    li.append(head, el("p", `${eur(o.price)} for ${plural(o.days, "day")}, ${startText(o.starts_at)}`), el("span", [`${eur(o.price / o.days)} per day`, own && o.actor && `by ${o.actor}`, o.refused && "refused automatically"].filter(Boolean).join(" · "), "sub"));
     if (o.message) li.append(el("q", o.message));
     return li;
   }));
 
   $("bookingWrite").hidden = !deal.writing;
   if (deal.writing) {
-    $("writeTitle").textContent = b ? "Suggest another price or time" : "Your offer";
-    const taken = (offer?.booked ?? nodes.find(n => n.id === b?.node_id)?.booked ?? []);
+    const taken = offer?.booked ?? [];
     $("bookingTaken").hidden = !taken.length;
     $("bookingTaken").textContent = "Already booked: " + taken.map(p => span(p.from, p.to)).join(", ") + ".";
-    drawOfferSum(m, consumer, offer, company);
   }
   const close = $("bookingClose");
-  close.textContent = deal.writing && b ? "Back" : "Close";
-  const mine = b ? b.offers.filter(o => o.side === b.side).length : 0;
   if (!may && (open || !b)) foot.push(el("span", "Your company admin answers", "muted"));
-  else if (deal.writing) foot.push(deal.send = button("Send offer", () => sendOffer(b, m, consumer, offer, company), ""));
+  else if (deal.writing) foot.push(deal.send = button("Send offer", () => sendOffer(m, offer, company), ""));
   else if (open) {
-    if (b.my_turn && !o.refused) foot.push(button("Decline", () => closeTalk(b, company), "ghost danger"));
-    else foot.push(button(o.refused ? "End request" : "Take back offer", () => closeTalk(b, company), "ghost danger"));
-    if (b.my_turn && mine < MOST_OFFERS) foot.push(button(o.refused ? "Make a higher offer" : "Suggest another price", () => { deal.writing = true; $("bookingError").textContent = ""; fillOffer(o.starts_at, o.days, o.price); drawDeal(); $("bookingWrite").scrollIntoView({ block: "nearest" }); }, o.refused ? "" : "ghost"));
-    if (b.my_turn && !o.refused) foot.push(button(`Accept ${eur(o.price)}`, () => acceptOffer(b, o, consumer, company), ""));
-  } else if (b) foot.push(...agreedButtons(b, consumer, company, may, offer));
+    foot.push(button(b.my_turn ? "Decline" : "Take back offer", () => closeTalk(b, company), "ghost danger"));
+    if (b.my_turn) foot.push(button(`Accept ${eur(o.price)}`, () => acceptOffer(b, o, consumer, company), ""));
+  } else if (again && may) foot.push(button(`Book for ${eur(again)}`, () => askToBook(offer, o.starts_at, o.days), ""));
+  else if (b) foot.push(...agreedButtons(b, consumer, company, may, offer));
   $("bookingActions").replaceChildren(close, ...foot);
   if (deal.writing) offerTyped();
 }
 
-// What an offer would cost, next to what the same time costs without a booking.
-function drawOfferSum(m, consumer, offer, company) {
-  const a = readOffer(), rate = m.hourly ?? m.price ?? 0, normal = rate * 24 * a.days, fee = me.pricing?.fee_percent ?? 15;
-  const list = [["Normal price", rate && a.days ? `${eur(normal)} for ${plural(a.days, "day")}, if used all the time` : ""]];
-  if (a.price && a.days) list.push(["Your price", `${eur(a.price / a.days)} per day${normal ? a.price < normal ? `, ${Math.round(100 - 100 * a.price / normal)}% below the normal price` : a.price > normal ? `, ${Math.round(100 * a.price / normal - 100)}% above the normal price` : ", the same as the normal price" : ""}`],
-    consumer ? ["First payment", a.days <= 7 ? `${eur(a.price)} at the start, the whole price` : `${eur(firstPart(a.price, a.days))} at the start, then each week in advance`]
-      : ["You receive", `${eur(a.price * (100 - fee) / 100)} after the ${fee}% fee`]);
-  facts($("offerSum"), list);
-  $("offerBinds").textContent = `This offer binds your company. If ${company} accepts it, the machine is booked${consumer ? " and you pay for the whole time, also when you do not use it" : " and you may not use it yourself"}.`;
-  $("bookNow").hidden = !(consumer && offer?.book_day);
-  if (offer?.book_day) $("bookNowText").textContent = `${eur(offer.book_day)} per day books it at once, without waiting for an answer.`;
-}
+// What an offer costs, next to what the same time costs without a booking.
 function offerTyped() {
   if (!deal?.writing) return;
-  const b = deal.id && bookings.find(b => b.id === deal.id), m = b || deal.machine, consumer = !b || b.side === "consumer", offer = offers.find(o => o.id === (b ? b.node_id : m.id));
-  const f = $("bookingForm").elements, a = readOffer();
+  const m = deal.machine, offer = offers.find(o => o.id === m.id) ?? m, f = $("bookingForm").elements, company = org(m.company);
+  const days = Math.floor(+f.days.value) || 0, start = startPrice(offer, days), tried = triedToday(m.id), auto = offer.book_auto;
   $("startDayBox").hidden = f.when.value !== "date";
-  drawOfferSum(m, consumer, offer, org(m.company));
-  const at = consumer && offer?.book_day ? offer.book_day * a.days : 0;
-  if (deal.send) deal.send.textContent = at && a.price >= at ? `Book now for ${eur(at)}` : "Send offer";
+  if (tried && f.how.value === "own" && start && auto) f.how.value = "start";
+  if (!f.how.value || (!start && f.how.value === "start")) f.how.value = start ? "start" : "own";
+  const a = readOffer(), rate = m.hourly ?? m.price ?? 0, normal = rate * 24 * days, list = offer.book_prices ?? [], used = stepOf(list, days);
+  $("stepBox").hidden = !list.length;
+  $("stepList").replaceChildren(...list.map(p => {
+    const b = button("", () => { f.days.value = Math.max(days, p.days); offerTyped(); }, "step" + (p === used ? " on" : ""));
+    b.append(el("span", stepName(p.days)), el("strong", eur(p.start)), el("small", "per day"));
+    return b;
+  }));
+  $("howBox").hidden = !start;
+  $("howStart").textContent = `Pay the start price: ${eur(start)}`;
+  $("howStartSub").textContent = auto ? "Booked at once" : `${company} still has to accept`;
+  f.how[1].disabled = tried && auto;
+  $("howOwnBox").classList.toggle("off", tried && auto);
+  $("howOwnSub").textContent = tried ? "Possible again 24 hours after your last try" : auto ? "One try: yes or no at once" : "One try: yes or no within 48 hours";
+  $("ownPrice").hidden = !a.own;
+  const longer = list.find(p => p.days > days && days && start && p.start * p.days <= start);
+  $("longerHint").hidden = !longer;
+  if (longer) $("longerHint").textContent = `${plural(longer.days, "day")} cost ${eur(longer.start * longer.days)}, not more than ${plural(days, "day")}.`;
+  facts($("offerSum"), [["Normal price", rate && days ? `${eur(normal)} for ${plural(days, "day")}, if used all the time` : ""],
+    ...a.price && days ? [[a.own ? "Your price" : "Start price", `${eur(a.price / days)} per day${normal && a.price !== normal ? `, ${Math.abs(Math.round(100 - 100 * a.price / normal))}% ${a.price < normal ? "below" : "above"} the normal price` : ""}`],
+      ["First payment", days <= 7 ? `${eur(a.price)} at the start, the whole price` : `${eur(firstPart(a.price, days))} at the start, then each week in advance`]] : []]);
+  $("offerMessage").hidden = auto;
+  $("offerBinds").textContent = `This offer binds your company. ${auto ? "If the price is accepted" : `If ${company} accepts it`}, the machine is booked and you pay for the whole time, also when you do not use it.`;
+  if (deal.send) deal.send.textContent = auto && (!a.own || start && a.price >= start) ? `Book for ${eur(start)}` : "Send offer";
 }
 $("bookingForm").oninput = $("bookingForm").onchange = () => { $("bookingError").textContent = ""; offerTyped(); };
 $("bookingForm").onsubmit = e => { e.preventDefault(); deal?.send?.click(); };
-$("useBookNow").onclick = () => {
-  const b = deal.id && bookings.find(b => b.id === deal.id), offer = offers.find(o => o.id === (b ? b.node_id : deal.machine.id)), a = readOffer();
-  if (offer) $("bookingForm").elements.total.value = (offer.book_day * a.days / EURO).toFixed(2);
-  offerTyped();
-};
-$("bookingClose").onclick = () => {
-  if (deal?.writing && deal.id) { deal.writing = false; $("bookingError").textContent = ""; return drawDeal(); }
-  $("booking").close();
-};
+$("bookingClose").onclick = () => $("booking").close();
 $("booking").onclose = () => { deal = null; };
 
 // Sends something about a booking; an error stays in the drawer, next to the buttons.
@@ -2669,15 +2681,17 @@ async function bookingCall(path, body) {
     return null;
   } finally { for (const x of $("bookingActions").querySelectorAll("button")) x.disabled = false; }
 }
-async function sendOffer(b, m, consumer, offer, company) {
-  const a = readOffer(), f = $("bookingForm").elements, wrong = (text, field) => { $("bookingError").textContent = text; field.focus(); };
+async function sendOffer(m, offer, company) {
+  const { own, ...a } = readOffer(), f = $("bookingForm").elements, wrong = (text, field) => { $("bookingError").textContent = text; field.focus(); };
   if (f.when.value === "date" && !a.start) return wrong("Choose the start day.", f.startday);
   if (a.days < 1 || a.days > 365) return wrong("Choose 1 to 365 days.", f.days);
   if (!a.price) return wrong("Enter the price for the whole time.", f.total);
-  const at = consumer && offer?.book_day ? offer.book_day * a.days : 0;
-  if (at && a.price >= at && !await ask({ title: `Book machine #${m.node_id ?? m.id} for ${eur(at)}?`, text: `${plural(a.days, "day")}, ${a.start ? "from " + when(a.start) : "starting now"}.`, ok: "Book now", points: bindingPoints(true, at, a.days, company) })) return;
-  const last = b && lastOffer(b).id;
-  const done = await bookingCall(b ? `/${b.id}/offer` : "", b ? { ...a, offer_id: last } : { ...a, node_id: m.id });
+  const start = startPrice(offer, a.days);
+  if (own && start) a.price = Math.min(a.price, start);
+  if (offer?.book_auto && !await ask({ title: a.price === start ? `Book machine #${m.id} for ${eur(start)}?` : `Offer ${eur(a.price)} for machine #${m.id}?`,
+    text: `${plural(a.days, "day")}, ${a.start ? "from " + when(a.start) : "starting now"}.${a.price < start ? " If it is accepted, the machine is booked at once. You have one try in 24 hours." : ""}`,
+    ok: a.price === start ? "Book now" : "Send offer", points: bindingPoints(true, a.price, a.days, company) })) return;
+  const done = await bookingCall("", { ...a, node_id: m.id });
   if (!done) return;
   showDeal({ id: done.id });
   if (location.hash.startsWith("#/market")) location.hash = "#/market/bookings";
@@ -2693,9 +2707,38 @@ async function acceptOffer(b, o, consumer, company) {
     await bookingCall(`/${b.id}/accept`, { offer_id: o.id });
 }
 async function closeTalk(b, company) {
-  const turn = b.my_turn;
-  if (await ask({ title: turn && !lastOffer(b).refused ? `Decline the offer of ${company}?` : "Take back your offer?", text: "The request ends. Nothing is booked and nothing is paid.", ok: turn && !lastOffer(b).refused ? "Decline" : "End request", danger: true }))
+  if (await ask({ title: b.my_turn ? `Decline the offer of ${company}?` : "Take back your offer?", text: "The request ends. Nothing is booked and nothing is paid.", ok: b.my_turn ? "Decline" : "End request", danger: true }))
     await bookingCall(`/${b.id}/decline`, {});
+}
+
+// ---- a machine's price list ----
+const stepName = days => days === 1 ? "1 day or more" : `${days} days or more`;
+const stepsKey = list => JSON.stringify((list ?? []).map(p => [p.days, p.start, p.least ?? 0]));
+function fillSteps(n) {
+  const list = n.book_prices ?? [], usual = [1, 3, 7], days = list.every(p => usual.includes(p.days)) ? usual : list.map(p => p.days);
+  $("priceSteps").replaceChildren(...days.map(d => {
+    const p = list.find(p => p.days === d) ?? {}, tr = el("tr");
+    tr.dataset.days = d;
+    tr.append(el("td", stepName(d)), ...[["start", "Start price"], ["least", "Lowest price"]].map(([key, name]) => {
+      const unit = el("span", "", "unit"), input = el("input");
+      Object.assign(input, { type: "number", min: 0, max: 24000, step: 0.01, value: p[key] ? (p[key] / EURO).toFixed(2) : "", ariaLabel: `${name} per day for ${stepName(d)}`, placeholder: key === "start" ? "–" : "Start price" });
+      unit.append(input, el("em", "€"));
+      return cell(unit);
+    }));
+    return tr;
+  }));
+}
+function readSteps() {
+  const cents = v => Math.round((+v || 0) * 100) * EURO / 100;
+  return [...$("priceSteps").children].map(tr => { const [start, least] = [...tr.querySelectorAll("input")].map(i => cents(i.value)); return { days: +tr.dataset.days, start, least }; }).filter(p => p.start || p.least);
+}
+// Machines with the same processor, memory and card, as the server compares them.
+const sameType = n => nodes.filter(o => o.id !== n.id && o.cpu === n.cpu && o.arch === n.arch && o.gpus === n.gpus && o.gpu_model === n.gpu_model && Math.round(o.mem_mb / 1024) === Math.round(n.mem_mb / 1024));
+function drawSameType(n) {
+  const others = sameType(n);
+  $("sameTypeBox").hidden = !others.length;
+  $("sameTypeText").textContent = `Use these prices for all ${others.length + 1} machines of this type`;
+  $("sameTypeSub").textContent = `${sizeOf(n)}. It replaces the price list of ${others.map(o => `${short(o.owner)} #${o.id}`).slice(0, 4).join(", ")}${others.length > 4 ? ` and ${others.length - 4} more` : ""}.`;
 }
 
 // What each side can still do about an agreed booking; the same rules as the server's.

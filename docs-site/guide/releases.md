@@ -5,6 +5,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- Bookings have one round: an offer is accepted or not, with no counter-offers. Providers set a start price and a lowest price for each length, for one machine or all of one type, and can accept automatically. Earlier **Book now** prices were kept as start prices.
+- In the API, `POST /v1/bookings/{id}/offer` is gone, and `POST /v1/nodes/{id}/booking` takes `auto` and `prices` instead of `book_day` and `book_min`.
 - Security fix: on some gVisor machines, files that a finished GPU job had locked were not deleted. They now are, and a machine takes no more jobs while any file of the last one is left.
 - A new machine is online at once, while it still prepares the ready-made job images.
 - A machine starts its next waiting job at once, instead of up to 10 seconds later.
@@ -32,7 +34,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [Run a whole folder](./run-jobs#run-a-whole-folder-on-many-machines) of your storage as one job group, on every machine that is free.
 - **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.
 - **Add hardware** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
-- [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
+- [Book a machine](./bookings) for days or months, at the provider's price or with one offer of your own. Also through the API and AI assistants
 - [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
 - Lists of usual values in forms, with **Other** for your own
 - [Machine check](./providers#the-machine-check): each machine shows when it was last tested, and the results

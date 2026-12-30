@@ -69,7 +69,7 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 ## Lend it for longer
 
-Partners can ask to [book a machine](./bookings) for days or months, at a price you agree on. You answer each request, or set a price at which it is booked at once. In **Manage**, **Bookings**, you can switch this off for a machine.
+Partners can [book a machine](./bookings) for days or months. In **Manage**, **Bookings**, you set a price for each length, and choose whether offers are accepted automatically or wait for you. You can also switch bookings off for a machine.
 
 ## Your company profile
 

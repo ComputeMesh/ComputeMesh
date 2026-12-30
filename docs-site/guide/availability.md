@@ -19,7 +19,7 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [AI agents](./agents) on your own machines | Yes | Yes |
 | [Spot jobs](./run-jobs#on-demand-and-spot) | Yes | Yes |
 | [On demand jobs](./run-jobs#on-demand-and-spot) | No | Yes, off by default |
-| [Bookings](./bookings) and price negotiation | Yes | Yes, with billing on |
+| [Bookings](./bookings), with automatic acceptance | Yes | Yes, with billing on |
 | [Machine check](./providers#the-machine-check) and [planned maintenance](./providers#plan-maintenance) | Yes | Yes |
 | [Free test of a machine](./run-jobs#test-a-machine-for-free), where its provider allows it | Yes | Yes |
 | [Tell me when it's free](./run-jobs#wait-for-a-machine) | Yes | Yes |

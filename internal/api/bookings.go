@@ -11,9 +11,8 @@ import (
 
 // bookingAsk is an offer as it is sent.
 type bookingAsk struct {
-	Node    int64  `json:"node_id"`  // for a new request
-	Last    int64  `json:"offer_id"` // for an answer: the offer that was read
-	Start   string `json:"start"`    // a time or a day (UTC); "" is as soon as it is accepted
+	Node    int64  `json:"node_id"`
+	Start   string `json:"start"` // a time or a day (UTC); "" is as soon as it is accepted
 	Days    int    `json:"days"`
 	Price   int64  `json:"price"` // for the whole time, millionths of a euro
 	Message string `json:"message"`
@@ -42,7 +41,7 @@ func (s *Server) bookings(w http.ResponseWriter, r *http.Request, u store.User) 
 	reply(w, list)
 }
 
-// askBooking is a consumer's first offer for a machine. An offer binds: if the
+// askBooking is a consumer's one offer for a machine. An offer binds: if the
 // other side accepts it, the machine is booked.
 func (s *Server) askBooking(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req bookingAsk
@@ -53,29 +52,12 @@ func (s *Server) askBooking(w http.ResponseWriter, r *http.Request, u store.User
 	if !ok {
 		return
 	}
-	id, booked, err := s.Sched.AskBooking(r.Context(), u, signer(u), req.Node, ask)
+	asked, err := s.Sched.AskBooking(r.Context(), u, signer(u), req.Node, ask)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	reply(w, map[string]any{"id": id, "booked": booked})
-}
-
-func (s *Server) offerBooking(w http.ResponseWriter, r *http.Request, u store.User) {
-	var req bookingAsk
-	if !decode(w, r, &req) {
-		return
-	}
-	ask, ok := req.read(w)
-	if !ok {
-		return
-	}
-	booked, err := s.Sched.OfferBooking(r.Context(), u, signer(u), pathID(r), req.Last, ask)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	reply(w, map[string]any{"id": pathID(r), "booked": booked})
+	reply(w, asked)
 }
 
 func (s *Server) acceptBooking(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -112,22 +94,19 @@ func (s *Server) endBooking(w http.ResponseWriter, r *http.Request, u store.User
 // setBooking is a provider's choice for one machine.
 func (s *Server) setBooking(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
-		Bookable bool  `json:"bookable"`
-		Day      int64 `json:"book_day"`
-		Least    int64 `json:"book_min"`
+		Bookable bool              `json:"bookable"`
+		Auto     bool              `json:"auto"` // yes or no at once, by the lowest price
+		Prices   []store.BookPrice `json:"prices"`
+		Same     bool              `json:"same_type"` // for all your machines of this kind
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if most := int64(store.MaxPrice * 24); req.Day < 0 || req.Least < 0 || req.Day > most || req.Least > most || (req.Day > 0 && req.Least > req.Day) {
-		http.Error(w, `the lowest price cannot be more than the "book now" price`, http.StatusBadRequest)
+	if wrong := store.CheckBookPrices(req.Prices, req.Auto); wrong != "" {
+		http.Error(w, wrong, http.StatusBadRequest)
 		return
 	}
-	if req.Day%(store.Euro/100) != 0 || req.Least%(store.Euro/100) != 0 {
-		http.Error(w, "a price has at most two decimals", http.StatusBadRequest)
-		return
-	}
-	if err := s.Sched.SetBooking(r.Context(), u, pathID(r), req.Bookable, req.Day, req.Least); err != nil {
+	if err := s.Sched.SetBooking(r.Context(), u, pathID(r), req.Bookable, req.Auto, req.Prices, req.Same); err != nil {
 		fail(w, err)
 	}
 }

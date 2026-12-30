@@ -48,7 +48,7 @@ A provider adds a machine with one command and sets its price. A consumer picks 
 - **Both sides agree first.** The provider sets the price and conditions and accepts each consumer.
 - **Isolated by design.** Each partner's job runs in its own virtual machine, or in a sandbox if the consumer accepts that.
 - **Files go direct.** On computemesh.io, job files move between the consumer's storage and the machine, not through ComputeMesh.
-- **Room for new ideas.** Test an idea on a real GPU before buying one, or book a machine for months at a price you agree on.
+- **Room for new ideas.** Test an idea on a real GPU before buying one, or book a machine for months at a fixed price.
 - **Yours to run.** Open source under Apache 2.0. Use the hosted preview or host your own.
 
 ## Who takes part
@@ -113,7 +113,7 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 | **Wait for a machine** | Get one message when a machine you need is free |
 | **Work interactively** | Pods with your own `ssh`, and web apps opened in the browser. Both connect straight to the machine |
 | **Choose where it runs** | By country, EU only, latency and highest price |
-| **Book for longer** | Keep a partner's machine for days or months, at a price you negotiate |
+| **Book for longer** | Keep a partner's machine for days or months. Pay the provider's price, or offer your own once |
 | **Share hardware** | Mac, Linux, Docker hosts and Kubernetes. You set the price, the conditions and who may use it |
 | **Work as a company** | Single sign-on, teams, roles, partnerships, per-second billing and an activity log |
 | **Automate** | API, command line, CI/CD on your own machines, and AI assistants through MCP |

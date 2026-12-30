@@ -18,7 +18,7 @@ var keyRoles = func() map[string]*regexp.Regexp {
 		money  = `GET /v1/(billing|market|notices|bookings|watches|trials)`
 		deploy = `POST /v1/(jobs|jobs/\d+/(cancel|key|allow|finish)|batches/\d+/cancel|endpoints/\d+/[A-Za-z0-9/_.-]*)|GET /v1/storage/files|POST /v1/(watches|trials)|DELETE /v1/watches/\d+`
 		reach  = `GET /v1/jobs/\d+/(kubeconfig|connect)` // use a rented cluster
-		manage = `POST /v1/nodes/\d+/(price|access|reclaim|pods|check|test|maintenance|booking|trials)|POST /v1/bookings(/\d+/(offer|accept|decline|end))?`
+		manage = `POST /v1/nodes/\d+/(price|access|reclaim|pods|check|test|maintenance|booking|trials)|POST /v1/bookings(/\d+/(accept|decline|end))?`
 		admin  = `(GET|POST|DELETE) /v1/.+`
 	)
 	any := func(rules ...string) *regexp.Regexp {

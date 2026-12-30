@@ -82,7 +82,7 @@
     <h2>Room for new ideas</h2>
     <div class="grid">
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5.9 1.2.9 2.1h5.2c0-.9.3-1.6.9-2.1A6 6 0 0012 3z"/></svg><h3>Try it before you buy</h3><p>Test an idea on a real GPU and pay only for the time used.</p></article>
-      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></svg><h3>Small teams, serious hardware</h3><p>Rent for an hour, or book for months at a price you agree on.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></svg><h3>Small teams, serious hardware</h3><p>Rent for an hour, or book for months at a fixed price.</p></article>
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0112-5l2 2M19 5v4h-4M19 12a7 7 0 01-12 5l-2-2M5 19v-4h4"/></svg><h3>Get more from what is already built</h3><p>Use idle machines before buying new ones.</p></article>
     </div>
   </section>
@@ -924,10 +924,12 @@
           <p class="muted" id="earnings"></p>
         </section>
         <section id="bookBox"><h3>Bookings</h3>
-          <label class="toggle"><input type="checkbox" name="bookable"><span><strong>Partners can ask to book this machine</strong><small>For 1 day to 12 months. You agree on the price, and only they can use it during that time.</small></span></label>
-          <div class="pair" id="bookPrices">
-            <label>Book now price per day (optional)<span class="unit"><input name="bookday" type="number" min="0" max="24000" step="0.01" placeholder="Always ask me"><em>€</em></span><small>Whoever pays this books at once, without asking you.</small></label>
-            <label>Lowest price per day (optional)<span class="unit"><input name="bookmin" type="number" min="0" max="24000" step="0.01" placeholder="No limit"><em>€</em></span><small>Only you see it. Lower offers are declined automatically.</small></label>
+          <label class="toggle"><input type="checkbox" name="bookable"><span><strong>Partners can book this machine</strong><small>For 1 day to 12 months. Only they can use it during that time.</small></span></label>
+          <div id="bookPrices">
+            <label class="toggle"><input type="checkbox" name="bookauto"><span><strong>Accept automatically</strong><small>Offers from your lowest price up are booked at once. Lower ones are refused. There is one round, no back and forth.</small></span></label>
+            <div class="scroll"><table class="priceSteps"><thead><tr><th>Booking of</th><th>Start price per day</th><th>Lowest price per day</th></tr></thead><tbody id="priceSteps"></tbody></table></div>
+            <p class="muted">Partners see the start price. Only you see the lowest price. Leave a row empty to use the row above it.</p>
+            <label class="toggle" id="sameTypeBox"><input type="checkbox" name="sametype"><span><strong id="sameTypeText"></strong><small id="sameTypeSub"></small></span></label>
           </div>
           <p class="muted" id="bookNote"></p>
         </section>
@@ -1059,23 +1061,26 @@
     <div class="body">
       <p class="runNow" id="bookingState" role="status"></p>
       <dl class="found" id="bookingFacts" hidden></dl>
-      <section id="bookingWrite" hidden><h3 id="writeTitle">Your offer</h3>
+      <section id="bookingWrite" hidden><h3>Your offer</h3>
         <div class="cards two" role="radiogroup" aria-label="Start">
-          <label class="choice"><input type="radio" name="when" value="now" checked><strong>Start when accepted</strong><span>The time begins with the yes of the other company</span></label>
+          <label class="choice"><input type="radio" name="when" value="now" checked><strong>Start when accepted</strong><span>As soon as the machine is booked</span></label>
           <label class="choice"><input type="radio" name="when" value="date"><strong>Start on a day</strong><span>Within the next 12 months</span></label>
         </div>
         <label class="short" id="startDayBox" hidden>First day<input name="startday" type="date"></label>
         <p class="reach" id="bookingTaken" hidden></p>
-        <div class="pair">
-          <label>How many days<span class="unit"><input name="days" type="number" min="1" max="365" step="1" value="30"><em>days</em></span></label>
-          <label>Price for the whole time<span class="unit"><input name="total" type="number" min="0.01" step="0.01" placeholder="50.00"><em>€</em></span></label>
+        <label class="short">How many days<span class="unit"><input name="days" type="number" min="1" max="365" step="1" value="30"><em>days</em></span></label>
+        <div id="stepBox" hidden><div class="lengths" id="stepList"></div></div>
+        <div class="cards two" role="radiogroup" aria-label="Price" id="howBox">
+          <label class="choice"><input type="radio" name="how" value="start"><strong id="howStart"></strong><span id="howStartSub"></span></label>
+          <label class="choice" id="howOwnBox"><input type="radio" name="how" value="own"><strong>Name your price</strong><span id="howOwnSub"></span></label>
         </div>
-        <div class="act" id="bookNow" hidden><div><h3>Book now</h3><p class="muted" id="bookNowText"></p></div><div><button type="button" class="ghost" id="useBookNow">Use this price</button></div></div>
+        <label class="short" id="ownPrice">Your price for the whole time<span class="unit"><input name="total" type="number" min="0.01" step="0.01" placeholder="50.00"><em>€</em></span></label>
+        <p class="reach" id="longerHint" hidden></p>
         <dl class="found" id="offerSum"></dl>
-        <label>Message (optional)<textarea name="message" rows="2" maxlength="300" placeholder="For example: we need it for a training run"></textarea></label>
+        <label id="offerMessage">Message (optional)<textarea name="message" rows="2" maxlength="300" placeholder="For example: we need it for a training run"></textarea></label>
         <p class="reach bad" id="offerBinds"></p>
       </section>
-      <section id="bookingTalk" hidden><h3>Offers</h3><ol class="talk" id="bookingOffers"></ol></section>
+      <section id="bookingTalk" hidden><h3>The offer</h3><ol class="talk" id="bookingOffers"></ol></section>
       <details><summary>How a booking works</summary>
         <ul>
           <li>Only the consumer who booked can use the machine. They run as many jobs as they like, one after another, and come back when they want.</li>

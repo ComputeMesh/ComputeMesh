@@ -1,36 +1,41 @@
 # Book a machine
 
-A job uses a partner's machine for minutes or hours, and the provider can take the machine back at any time. A **booking** keeps the machine for your company alone, from 1 day to 12 months, at a price both companies agree on.
+A job uses a partner's machine for minutes or hours, and the provider can take the machine back at any time. A **booking** keeps the machine for your company alone, from 1 day to 12 months, at a price for the whole time.
 
 | | Single job | Booking |
 |---|---|---|
-| Price | The machine's hourly price | Agreed between the two companies, for the whole time |
+| Price | The machine's hourly price | The provider's price for that length, or your own offer if it is accepted |
 | You pay | Per second of use | The whole time, also when you do not use it |
 | Who can use the machine | Any partner of the provider | Only your company |
 | The provider needs it back | 2 minutes' notice | 7 days' notice |
 | Good for | Work that can start again | Training, projects and servers that must stay |
 
-## Ask for a machine
+## Book in one round
 
 1. Open **Marketplace**, **Find capacity**, **Machines you can use**, and choose **Book**.
-2. Choose the start and the number of days, and offer a price for the whole time. You see what the same time costs at the normal hourly price, and what is due first.
-3. Send the offer. The provider accepts it, declines it or suggests another price. You get an email.
+2. Choose the start and the number of days. Longer bookings can cost less per day, and you see the price of each length.
+3. Choose how to pay:
+   - **Pay the start price.** This is the price the provider shows.
+   - **Name your price.** You offer less for the whole time, and get a yes or a no.
 
-If the provider has set a **Book now** price, paying it books the machine at once.
+There are no counter-offers. What happens next depends on the provider:
+
+| The provider | Start price | Your own price |
+|---|---|---|
+| Accepts automatically | Booked at once | Booked or refused at once |
+| Answers personally | Waits for a yes or no | Waits for a yes or no. It is refused at once if it is below the provider's lowest price |
+| Has set no prices | Not available | Waits for a yes or no |
 
 ::: warning An offer is binding
-If the other side accepts your offer, the machine is booked. You can take an offer back until then.
+If your offer is accepted, the machine is booked, and that can be at once. While an offer waits for an answer, you can take it back.
 :::
 
-## Agree on a price
-
-- Either side can accept, decline, or suggest another price, start or length.
-- One side answers at a time. Only the latest offer counts, and each side can make up to 5.
-- An offer ends after 48 hours, or at its start if that is sooner. No answer means no booking, and costs nothing.
+- After a no, you can still book at the start price. You can name your own price for the same machine again after 24 hours.
+- An offer that waits ends after 48 hours, or at its start if that is sooner. No answer means no booking, and costs nothing.
 - Several companies can ask for the same days. The first agreement wins, and the others are told that the machine is taken. They never see each other's names or prices.
-- All offers stay visible to both companies, with who made them on your side.
+- An offer above the start price is booked at the start price.
 
-People need to be company admins to negotiate. Programs and [AI assistants](./integrations#ai-assistants) can do it too, with a Manager or Admin [access key](./roles#access-keys-for-programs). The same rules apply to them, and an offer they make binds your company just the same.
+People need to be company admins to book and to answer. Programs and [AI assistants](./integrations#ai-assistants) can do it too, with a Manager or Admin [access key](./roles#access-keys-for-programs). The same rules apply to them, and an offer they make binds your company just the same.
 
 ## Use your booking
 
@@ -65,9 +70,26 @@ A company's card in the marketplace shows how many bookings it kept and how many
 
 Open **Hardware**, **Manage**, and find **Bookings**. For each shared machine you choose:
 
-- whether partners can ask to book it
-- a **Book now** price per day, if you want bookings without being asked
-- a **lowest price** per day, which only you see. Lower offers are declined automatically
+- **Partners can book this machine:** on or off
+- **Accept automatically:** offers from your lowest price up are booked at once, and lower ones are refused. If it is off, you answer each offer
+- a **start price** per day, which partners see
+- a **lowest price** per day, which only you see. Lower offers are refused without asking you
+
+You can set both prices for 1, 3 and 7 days or more. For example:
+
+| Booking of | Start price per day | Lowest price per day |
+|---|---|---|
+| 1 day or more | €28 | €25 |
+| 3 days or more | €24 | €21 |
+| 7 days or more | €20 | €17 |
+
+A booking of 5 days then costs €120, and an offer of €105 or more is accepted. A row you leave empty uses the row above it.
+
+If you have several machines with the same processor, memory and graphics card, **Use these prices for all machines of this type** copies the list to all of them. A machine you add later does not get it by itself: save the list again with this choice.
+
+::: warning Automatic bookings bind you too
+With **Accept automatically**, your company is bound without a person looking at the offer. Set a lowest price you are happy with.
+:::
 
 During a booking nobody else can use the machine, your own company included. Machines that run only at certain hours cannot be booked. Taking back or removing a booked machine breaks the booking, and ComputeMesh asks you first.
 

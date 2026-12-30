@@ -821,8 +821,6 @@ td .sub.price{color:var(--text)}
 #bookingsList td{width:22%}
 #bookingsList td:first-child{width:30%}
 #bookingsList td:nth-child(3),#bookingsList td:last-child{width:13%}
-#bookNow{display:flex}
-#bookNow h3{margin:0}
 
 /* Logos */
 .avatar.pictured{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:3px}
@@ -898,3 +896,12 @@ td .diff{min-width:230px}
 @media (max-width:600px){#goalCards{grid-template-columns:1fr 1fr}}
 #groupCard progress{width:100%;height:8px;accent-color:var(--accent)}
 #groupCard details{margin-top:12px}
+
+.priceSteps{width:100%;margin-top:10px}
+.priceSteps th,.priceSteps td{padding:6px 10px 6px 0;white-space:normal}
+.priceSteps .unit{min-width:86px}
+#bookPrices p.muted{margin:12px 0}
+.lengths{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.lengths .step{margin:0;display:grid;gap:2px;flex:1 1 120px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text)}
+.lengths .step span,.lengths .step small{color:var(--muted);font-size:12px;font-weight:400}
+.lengths .step.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}

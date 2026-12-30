@@ -567,7 +567,7 @@ CREATE TABLE IF NOT EXISTS ssh_keys (
 CREATE UNIQUE INDEX IF NOT EXISTS ssh_key_once ON ssh_keys ((COALESCE(account_id, 0)), owner, fingerprint);
 
 -- Bookings: one company keeps another's machine for itself for some days, at a
--- price both agreed on by sending each other offers.
+-- price the consumer offered once and the provider accepted, mostly automatically.
 CREATE TABLE IF NOT EXISTS bookings (
   id           bigserial PRIMARY KEY,
   node_id      bigint NOT NULL REFERENCES nodes,
@@ -613,6 +613,12 @@ CREATE INDEX IF NOT EXISTS booking_offers_by_booking ON booking_offers (booking_
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS bookable boolean NOT NULL DEFAULT true;
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_day bigint NOT NULL DEFAULT 0; -- a day at this price is booked at once; 0: never
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_min bigint NOT NULL DEFAULT 0; -- a day for less is refused; only the owner sees it
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_auto boolean NOT NULL DEFAULT false; -- answer offers at once, by the lowest price
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_prices jsonb NOT NULL DEFAULT '[]'; -- steps: days, start and least, a day each
+-- The two prices above became a list. A machine that booked at one price goes on
+-- to accept that price only, never less: its owner has not agreed to more.
+UPDATE nodes SET book_auto = book_day > 0, book_prices = jsonb_build_array(jsonb_build_object('days', 1, 'start', book_day, 'least', CASE WHEN book_day > 0 THEN book_day ELSE book_min END)),
+	book_day = 0, book_min = 0 WHERE book_day > 0 OR book_min > 0;
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings; -- runs only on that booking's machine
 CREATE INDEX IF NOT EXISTS jobs_by_booking ON jobs (booking_id) WHERE booking_id IS NOT NULL;
 ALTER TABLE ledger ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings;

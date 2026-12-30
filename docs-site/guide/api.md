@@ -78,13 +78,12 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/nodes/{id}/remove` | Removes a machine after 2 minutes; `{"cancel": true}` keeps it | Admin |
 | `POST /v1/nodes/{id}/pods` | Sets the `host` and `port` for SSH, whether partners may use it (`on`), and `require_allow`: every job must list its addresses. An empty `host` turns SSH off | Manager |
 | `POST /v1/nodes/{id}/check` | Checks whether a `port` on it can be reached from the internet | Manager |
-| `GET /v1/bookings` | [Bookings](./bookings) and requests on both sides, with every offer | Viewer |
-| `POST /v1/bookings` | Offers a price for a machine: `node_id`, `days`, `price` for the whole time, `start` (a day in UTC or a time; empty is as soon as accepted) and `message` | Manager |
-| `POST /v1/bookings/{id}/offer` | Suggests something else: the same fields, and the `offer_id` it answers | Manager |
+| `GET /v1/bookings` | [Bookings](./bookings) and requests on both sides, with the offer made | Viewer |
+| `POST /v1/bookings` | Offers a price for a machine: `node_id`, `days`, `price` for the whole time, `start` (a day in UTC or a time; empty is as soon as accepted) and `message`. The reply says at once whether it was `booked` or `refused`; if neither, the provider answers | Manager |
 | `POST /v1/bookings/{id}/accept` | Accepts the offer with this `offer_id` | Manager |
 | `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
 | `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only | Manager |
-| `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, and its `book_day` and `book_min` prices | Manager |
+| `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, whether offers are accepted automatically (`auto`), and its `prices`: a list of `days`, `start` and `least` per day. `same_type` sets it for all your machines of that type | Manager |
 | `POST /v1/nodes/{id}/test` | Asks a machine to [check itself](./providers#the-machine-check) when it is next free | Manager |
 | `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./providers#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
 | `POST /v1/nodes/{id}/trials` | Whether partners may [test a machine for free](./providers#let-partners-test-it): `on` | Manager |

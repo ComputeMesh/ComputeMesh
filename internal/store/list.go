@@ -73,11 +73,11 @@ type NodeSummary struct {
 	Run          *Run         `json:"run"`           // the job on it now, if any
 	EarnedDay    int64        `json:"earned_day"`    // in the last 24 hours
 	Bookable     bool         `json:"bookable"`      // the owner takes bookings
-	BookDay      int64        `json:"book_day"`      // a day at this price is booked at once; 0: never
-	BookMin      int64        `json:"book_min"`      // a day for less is refused; 0: no limit
-	Booked       []Period     `json:"booked"`        // from now on
-	BookedBy     string       `json:"booked_by"`     // who has it now; "" if nobody
-	Check        *Check       `json:"check"`         // the last one; nil: none yet
+	BookAuto     bool         `json:"book_auto"`     // offers are answered at once, by the lowest price
+	BookPrices   []BookPrice  `json:"book_prices"`
+	Booked       []Period     `json:"booked"`    // from now on
+	BookedBy     string       `json:"booked_by"` // who has it now; "" if nobody
+	Check        *Check       `json:"check"`     // the last one; nil: none yet
 	CheckedAt    *time.Time   `json:"checked_at"`
 	CheckAsked   bool         `json:"check_asked"` // the owner waits for a new one
 	Maintenance  *Maintenance `json:"maintenance"` // planned or going on
@@ -158,7 +158,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 			WHERE l.node_id = n.id AND e.account_id = n.account_id AND e.created_at > now() - interval '1 day'), 0)::bigint
 		+ COALESCE((SELECT sum(e.amount) FROM bookings b JOIN ledger e ON e.booking_id = b.id AND e.kind = 'earning'
 			WHERE b.node_id = n.id AND e.created_at > now() - interval '1 day'), 0)::bigint,
-		bookable, book_day, CASE WHEN account_id=$1 THEN book_min ELSE 0 END, `+BookedPeriods+`,
+		bookable, book_auto, CASE WHEN account_id=$1 THEN book_prices ELSE `+shownPrices+` END, `+BookedPeriods+`,
 		COALESCE((SELECT CASE WHEN n.account_id=$1 THEN c.name ELSE 'another company' END FROM bookings b JOIN accounts c ON c.id=b.consumer
 			WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), ''),
 		checked, checked_at, check_asked, `+planned+`, trials
@@ -169,10 +169,13 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookDay, &n.BookMin, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials)
 		return n, err
 	})
 }
+
+// shownPrices is a machine's price list as partners see it.
+const shownPrices = `COALESCE((SELECT jsonb_agg(p - 'least' ORDER BY (p->>'days')::int) FROM jsonb_array_elements(n.book_prices) p WHERE (p->>'start')::bigint > 0), '[]')`
 
 // Offer is a shared machine. Only partners learn which company and machine it is.
 type Offer struct {
@@ -208,12 +211,13 @@ type Offer struct {
 	// EndsAt is when its owner takes it back or removes it. It takes no new jobs.
 	EndsAt *time.Time `json:"ends_at"`
 	// RequireAllow: SSH and web jobs must say which addresses may connect.
-	RequireAllow bool     `json:"require_allow"`
-	Firewall     bool     `json:"firewall"`   // it can enforce that
-	Bookable     bool     `json:"bookable"`   // partners only
-	BookDay      int64    `json:"book_day"`   // a day at this price is booked at once; 0: never
-	Booked       []Period `json:"booked"`     // partners only: when it is taken, not by whom
-	Mine         int64    `json:"booking_id"` // the caller's own booking of it now; 0: none
+	RequireAllow bool        `json:"require_allow"`
+	Firewall     bool        `json:"firewall"`    // it can enforce that
+	Bookable     bool        `json:"bookable"`    // partners only
+	BookAuto     bool        `json:"book_auto"`   // an offer is answered at once
+	BookPrices   []BookPrice `json:"book_prices"` // without the lowest ones
+	Booked       []Period    `json:"booked"`      // partners only: when it is taken, not by whom
+	Mine         int64       `json:"booking_id"`  // the caller's own booking of it now; 0: none
 	// Check is what the machine's agent measured on it, without what went wrong.
 	Check       *Check       `json:"check"`
 	CheckedAt   *time.Time   `json:"checked_at"`
@@ -240,7 +244,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
 		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall,
-		bookable AND schedule='' AND `+partnered+`, CASE WHEN `+partnered+` THEN book_day ELSE 0 END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
+		bookable AND schedule='' AND `+partnered+`, book_auto AND `+partnered+`, CASE WHEN `+partnered+` THEN `+shownPrices+` ELSE '[]' END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
 		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0),
 		checked - 'error', checked_at, CASE WHEN `+partnered+` THEN `+planned+` ELSE `+planned+` - 'note' END,
 		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR `+partnered+`)

@@ -17,7 +17,7 @@ const (
 	BookingNotice    = 7 * 24 * time.Hour   // to end a booking early
 	bookingWeek      = 7                    // days paid at a time, and the shortest booking with a notice
 	bookingAnswer    = 48 * time.Hour       // to answer an offer
-	bookingOffers    = 5                    // from each side
+	bookingTry       = 24 * time.Hour       // until the next own price for the same machine
 	bookingRequests  = 5                    // new ones a day, from one company for one machine
 	bookingOffline   = 24 * time.Hour       // then the consumer may leave at once
 	bookingAhead     = 365 * 24 * time.Hour // how far away the start may be
@@ -36,7 +36,7 @@ var (
 	ErrBookedOut    = errors.New("another company has booked this machine: choose another")
 	ErrBookingShort = errors.New("the booking ends in a few minutes")
 	ErrOfferOld     = errors.New("there is a newer offer, or this one has ended: look at it again")
-	ErrOffers       = errors.New("you have made as many offers as you may: accept or decline")
+	ErrOneTry       = errors.New("you may name your own price for this machine once in 24 hours: book it at the start price, or try again tomorrow")
 	ErrRequests     = errors.New("you have asked for this machine often today: try again tomorrow")
 	ErrOneRequest   = errors.New("you already have an open request for this machine: change that one")
 	ErrBuyerFunds   = errors.New("the other company does not have enough credit for the first payment right now. We told them")
@@ -49,7 +49,55 @@ var (
 	ErrBreaks       = errors.New("this machine is booked. Doing this ends the booking at once, and your profile shows that you broke it")
 )
 
-// BookingOffer is one price in a negotiation.
+// BookPrice is what a day costs in a booking of at least so many days.
+type BookPrice struct {
+	Days  int   `json:"days"`
+	Start int64 `json:"start"`           // the price partners see; 0: none
+	Least int64 `json:"least,omitempty"` // only the owner sees it; 0: the start price, or no limit
+}
+
+// CheckBookPrices says what is wrong with a machine's price list; "" if nothing.
+func CheckBookPrices(list []BookPrice, auto bool) string {
+	const cent, most = Euro / 100, int64(MaxPrice * 24)
+	if len(list) > 5 {
+		return "a price list has at most 5 steps"
+	}
+	if auto && len(list) == 0 {
+		return "accepting automatically needs a start price"
+	}
+	for i, p := range list {
+		switch {
+		case i == 0 && p.Days != 1:
+			return "the first step is for 1 day or more"
+		case p.Days < 1 || p.Days > BookingMaxDays || i > 0 && p.Days <= list[i-1].Days:
+			return "each step is for more days than the one before"
+		case p.Start < 0 || p.Least < 0 || p.Start > most || p.Least > most:
+			return "a price is out of range"
+		case p.Start%cent != 0 || p.Least%cent != 0:
+			return "a price has at most two decimals"
+		case p.Start > 0 && p.Least > p.Start:
+			return "the lowest price cannot be more than the start price"
+		case auto && p.Start == 0:
+			return "accepting automatically needs a start price for each step"
+		case p.Start == 0 && p.Least == 0:
+			return "each step needs a price"
+		}
+	}
+	return ""
+}
+
+// step is the price for a booking of so many days.
+func step(list []BookPrice, days int) (p BookPrice) {
+	for _, x := range list {
+		if x.Days <= days {
+			p = x
+		}
+	}
+	return p
+}
+
+// BookingOffer is a consumer's price. Before there was only one round, both
+// sides could make several.
 type BookingOffer struct {
 	ID      int64      `json:"id"`
 	Side    string     `json:"side"`            // provider or consumer
@@ -206,20 +254,20 @@ func dayCount(n int) string {
 func onTime(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }
 
 // lockBookable locks a machine that this company may book.
-func lockBookable(ctx context.Context, tx pgx.Tx, node, consumer int64) (provider, atOnce, least int64, err error) {
+func lockBookable(ctx context.Context, tx pgx.Tx, node, consumer int64) (provider int64, prices []BookPrice, auto bool, err error) {
 	var schedule string
-	err = tx.QueryRow(ctx, `SELECT n.account_id, n.book_day, n.book_min, n.schedule FROM nodes n JOIN accounts o ON o.id=n.account_id
+	err = tx.QueryRow(ctx, `SELECT n.account_id, n.book_prices, n.book_auto, n.schedule FROM nodes n JOIN accounts o ON o.id=n.account_id
 		WHERE n.id=$1 AND n.account_id <> $2 AND NOT n.removed AND n.remove_at IS NULL AND NOT n.private AND n.bookable AND n.blocked=''
 		  AND (n.isolated OR n.sandboxed) AND NOT o.suspended
 		  AND EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner=n.account_id AND c.id=$2 AND NOT c.suspended)
-		FOR UPDATE OF n`, node, consumer).Scan(&provider, &atOnce, &least, &schedule)
+		FOR UPDATE OF n`, node, consumer).Scan(&provider, &prices, &auto, &schedule)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotBookable
 	} else if err == nil && schedule != "" {
 		err = ErrBookHours
 	}
-	return provider, atOnce, least, err
+	return provider, prices, auto, err
 }
 
 // free reports whether nobody has the machine for any of that time.
@@ -251,21 +299,29 @@ func (s *Store) canPay(ctx context.Context, tx pgx.Tx, consumer, price int64, da
 	return err
 }
 
-// AskBooking starts a negotiation about a machine. It returns the booking and
-// whether the offer was enough to book at once.
-func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a BookingAsk) (id int64, booked bool, err error) {
+// Asked is what became of a consumer's price.
+type Asked struct {
+	ID      int64 `json:"id"`
+	Booked  bool  `json:"booked"`
+	Refused bool  `json:"refused"` // automatically; otherwise the provider answers
+}
+
+// AskBooking is a consumer's one offer for a machine. Where the owner accepts
+// automatically, the answer comes at once; otherwise they say yes or no.
+func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a BookingAsk) (out Asked, err error) {
 	if u.ID == nil || !manages(u) || !u.Consumer {
-		return 0, false, ErrNotFound
+		return out, ErrNotFound
 	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		provider, _, _, err := lockBookable(ctx, tx, node, *u.ID)
+		provider, prices, auto, err := lockBookable(ctx, tx, node, *u.ID)
 		if err != nil {
 			return err
 		}
-		var open bool
+		var open, tried bool
 		var today int
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(state='open'), false), count(*) FILTER (WHERE created_at > now() - interval '1 day')
-			FROM bookings WHERE node_id=$1 AND consumer=$2`, node, u.ID).Scan(&open, &today); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(state='open'), false), count(*) FILTER (WHERE created_at > now() - interval '1 day'),
+			COALESCE(bool_or(state='declined' AND created_at > now() - $3::interval), false)
+			FROM bookings WHERE node_id=$1 AND consumer=$2`, node, u.ID, bookingTry.String()).Scan(&open, &today, &tried); err != nil {
 			return err
 		}
 		if open {
@@ -274,35 +330,62 @@ func (s *Store) AskBooking(ctx context.Context, u User, by string, node int64, a
 		if today >= bookingRequests {
 			return ErrRequests
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO bookings (node_id, provider, consumer, turn, answer_by) VALUES ($1,$2,$3,'consumer',now()) RETURNING id`,
-			node, provider, u.ID).Scan(&id); err != nil {
+		p := step(prices, a.Days)
+		start, least := p.Start*int64(a.Days), p.Least*int64(a.Days)
+		full := start > 0 && a.Price >= start
+		if full {
+			a.Price = start // nobody pays more than the start price
+		}
+		// Trying price after price would find the owner's lowest one.
+		if tried && !full {
+			return ErrOneTry
+		}
+		if auto && least == 0 {
+			least = start
+		}
+		out.Refused = a.Price < least
+		out.Booked = auto && !out.Refused
+		if err := tx.QueryRow(ctx, `INSERT INTO bookings (node_id, provider, consumer, turn, answer_by, state) VALUES ($1,$2,$3,'provider',
+			LEAST(now() + $4::interval, $5), CASE WHEN $6 THEN 'declined' ELSE 'open' END) RETURNING id`,
+			node, provider, u.ID, bookingAnswer.String(), a.Starts, out.Refused).Scan(&out.ID); err != nil {
 			return err
 		}
-		d, err := lockDeal(ctx, tx, id)
+		d, err := lockDeal(ctx, tx, out.ID)
 		if err != nil {
 			return err
 		}
-		booked, err = s.offer(ctx, tx, d, "consumer", by, a)
-		return err
-	})
-	return id, booked, err
-}
-
-// OfferBooking answers the other side's offer with another one. last is the
-// offer the user saw.
-func (s *Store) OfferBooking(ctx context.Context, u User, by string, id, last int64, a BookingAsk) (booked bool, err error) {
-	err = s.negotiate(ctx, u, id, func(tx pgx.Tx, d deal, side string) error {
-		latest, _, err := newest(ctx, tx, id)
+		from := d.now
+		if a.Starts != nil {
+			from = *a.Starts
+		}
+		if err := free(ctx, tx, node, from, a.Days); err != nil {
+			return err
+		}
+		if err := s.canPay(ctx, tx, d.consumer, a.Price, a.Days, false); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO booking_offers (booking_id, side, actor, price, days, starts_at, message, refused) VALUES ($1,'consumer',$2,$3,$4,$5,$6,$7)`,
+			d.id, by, a.Price, a.Days, a.Starts, a.Message, out.Refused); err != nil {
+			return err
+		}
+		if out.Booked {
+			return s.agree(ctx, tx, d, "automatically", a)
+		}
+		if out.Refused {
+			return nil // the owner hears nothing of it
+		}
+		name, err := labelOf(ctx, tx, d.consumer)
 		if err != nil {
 			return err
 		}
-		if d.turn != side || latest.ID != last {
-			return ErrOfferOld
+		when := "as soon as you accept"
+		if a.Starts != nil {
+			when = "from " + onTime(*a.Starts)
 		}
-		booked, err = s.offer(ctx, tx, d, side, by, a)
-		return err
+		return tellSide(ctx, tx, d, "provider", fmt.Sprintf("%s wants to book machine #%d", name, node),
+			fmt.Sprintf("%s offers %s for %s of machine #%d, %s. Accept or decline.", name, money(a.Price), dayCount(a.Days), node, when))
 	})
-	return booked, err
+	return out, err
 }
 
 // negotiate locks the machine and then the open booking of a user, in the order
@@ -338,77 +421,6 @@ func newest(ctx context.Context, tx pgx.Tx, booking int64) (o BookingOffer, made
 		made[o.Side]++
 	}
 	return o, made, err
-}
-
-// offer records one side's price. The machine is locked. A consumer's price
-// below the provider's lowest is refused without asking the provider; one that
-// reaches the provider's "book now" price books the machine.
-func (s *Store) offer(ctx context.Context, tx pgx.Tx, d deal, side, by string, a BookingAsk) (booked bool, err error) {
-	_, made, err := newest(ctx, tx, d.id)
-	if err != nil {
-		return false, err
-	}
-	if made[side] >= bookingOffers {
-		return false, ErrOffers
-	}
-	_, atOnce, least, err := lockBookable(ctx, tx, d.node, d.consumer)
-	if err != nil {
-		return false, err
-	}
-	from := d.now
-	if a.Starts != nil {
-		from = *a.Starts
-	}
-	if err := free(ctx, tx, d.node, from, a.Days); err != nil {
-		return false, err
-	}
-	refused := false
-	if side == "consumer" {
-		if err := s.canPay(ctx, tx, d.consumer, a.Price, a.Days, false); err != nil {
-			return false, err
-		}
-		if now := atOnce * int64(a.Days); atOnce > 0 && a.Price >= now {
-			a.Price, booked = now, true
-		}
-		refused = !booked && a.Price < least*int64(a.Days)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO booking_offers (booking_id, side, actor, price, days, starts_at, message, refused) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		d.id, side, by, a.Price, a.Days, a.Starts, a.Message, refused); err != nil {
-		return false, err
-	}
-	turn := other(side)
-	if refused {
-		turn = side
-	}
-	// An offer cannot outlive the day it is about.
-	if _, err := tx.Exec(ctx, `UPDATE bookings SET turn=$2, answer_by=LEAST(now() + $3::interval, $4) WHERE id=$1`,
-		d.id, turn, bookingAnswer.String(), a.Starts); err != nil {
-		return false, err
-	}
-	if booked {
-		return true, s.agree(ctx, tx, d, "the \"book now\" price", a)
-	}
-	if refused {
-		return false, nil
-	}
-	me := d.consumer
-	if side == "provider" {
-		me = d.provider
-	}
-	name, err := labelOf(ctx, tx, me)
-	if err != nil {
-		return false, err
-	}
-	start := "as soon as it is accepted"
-	if a.Starts != nil {
-		start = "from " + onTime(*a.Starts)
-	}
-	title := name + " wants to book machine #" + fmt.Sprint(d.node)
-	if made["consumer"]+made["provider"] > 0 {
-		title = name + " made a new offer for machine #" + fmt.Sprint(d.node)
-	}
-	return false, tellSide(ctx, tx, d, turn, title,
-		fmt.Sprintf("%s offers %s for %s of machine #%d, %s. Accept, decline or suggest another price.", name, money(a.Price), dayCount(a.Days), d.node, start))
 }
 
 // AcceptBooking agrees to the other side's latest offer, which must be the one the user saw.
@@ -637,11 +649,18 @@ func (s *Store) BreakBookings(ctx context.Context, u User, node int64, later boo
 }
 
 // SetBooking is how a machine's owner says whether and for how much it can be booked.
-func (s *Store) SetBooking(ctx context.Context, u User, node int64, bookable bool, day, least int64) error {
+func (s *Store) SetBooking(ctx context.Context, u User, node int64, bookable, auto bool, prices []BookPrice, same bool) error {
 	if !manages(u) || u.ID == nil {
 		return ErrNotFound
 	}
-	return s.changed(ctx, `UPDATE nodes SET bookable=$3, book_day=$4, book_min=$5 WHERE id=$1 AND NOT removed AND account_id=$2`, node, u.ID, bookable, day, least)
+	if prices == nil {
+		prices = []BookPrice{}
+	}
+	// Two machines of one kind differ by a few MB in what they report.
+	return s.changed(ctx, `UPDATE nodes n SET bookable=$3, book_auto=$4, book_prices=$5 FROM nodes m
+		WHERE m.id=$1 AND NOT m.removed AND m.account_id=$2 AND NOT n.removed AND n.account_id=$2
+		  AND (n.id=m.id OR $6 AND (n.cpu, n.arch, n.gpus, n.gpu_model, round(n.mem_mb/1024.0)) = (m.cpu, m.arch, m.gpus, m.gpu_model, round(m.mem_mb/1024.0)))`,
+		node, u.ID, bookable, auto, prices, same)
 }
 
 // leavePartner stops a partnership from ending under a booking, and ends the
