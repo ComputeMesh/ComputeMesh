@@ -1,23 +1,33 @@
 # Share your hardware
 
-Choose **Add your hardware**, then run the command shown on the machine. It reports its own size and by default offers half. See [Supported platforms](./platforms) for what each kind of machine needs.
+For companies that own GPUs, servers or other computers and want to earn from the time they stand idle. You set the price and the conditions, and nothing runs until you accept a company.
+
+## Add a machine
+
+Choose **Add hardware**, then run the command shown on the machine. It reports its own size and by default offers half. See [Supported platforms](./platforms) for what each kind of machine needs.
 
 ## You stay in control
 
 - Accept or end partnerships at any time.
 - Keep a machine for your company only.
-- Set the hourly price for each machine, as agreed with your consumers. A new machine is for your company only; you can share it once it has a price. When you add a machine again, its previous price is filled in for you to confirm.
+- Set the hourly price for each machine. A new machine is for your company only, and you can share it once it has a price.
+- When you add a machine again, its previous price is filled in for you to confirm.
 - Limit processors, memory and hours of the day.
 - Remove a machine; it disconnects immediately.
 
 The agent reconnects by itself after a network problem and restarts after a reboot.
+
+## What you earn
+
+You receive the price of the time used, minus the platform fee. The app shows your share before you save a price. **Billing** lists what each job earned.
+
+Earnings are recorded, but automatic payouts are not built yet. Agree with the operator how and when you are paid. See [Pricing and billing](./pricing).
 
 ## Changing a price
 
 - A **lower** price applies to the next job.
 - A **higher** price needs each partner's approval. They keep paying the old price until their admin accepts it.
 - Partners are notified of every change, and when a job of theirs loses your machine.
-\n
 
 ## Take a machine back
 

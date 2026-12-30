@@ -5,13 +5,19 @@ pageClass: wide-page
 
 # Why ComputeMesh
 
-Many companies own computers that are idle for much of the day. Others need more computing power for a few hours, or need it **close to their users and data**. ComputeMesh connects the two.
+Many companies own GPUs and servers that are idle for much of the day. Others need more computing power for a few hours or days, and buying servers for that makes little sense.
+
+ComputeMesh is a marketplace that brings the two together:
+
+- **Providers** earn from hardware they already own. They decide on the price, the conditions and who may use it.
+- **Consumers** get capacity without buying it. They pay only for the time used, on machines of companies they chose.
+- **Both** work under terms that they accepted and that the platform checks. Neither has to build access, isolation or usage billing.
 
 ## Run work close to where it is needed
 
 The farther a machine is from you, the longer every request takes. Distance adds up in interactive work such as notebooks, and in jobs that read many small files.
 
-A large cloud has a limited number of regions. A partner's machine can be in your city, your country or your industry park. ComputeMesh shows you how far each machine is and lets you set a limit.
+A large cloud has a limited number of regions. A partner's machine can be in your city or your country. ComputeMesh shows you how far each machine is and lets you set a limit.
 
 ![A job that needs the EU, under 50 milliseconds and a virtual machine is matched to two nearby machines. A distant machine is filtered out. The figures are examples.](/arch-placement.svg)
 

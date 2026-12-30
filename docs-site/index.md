@@ -2,8 +2,8 @@
 layout: home
 hero:
   name: ComputeMesh
-  text: "Run AI jobs on GPUs from companies you trust"
-  tagline: "Use partners' idle capacity, close to you and at an agreed price. Keep your job files between your own storage and the machine."
+  text: "The marketplace for computing power between companies"
+  tagline: "Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay per second. ComputeMesh handles access, isolation and billing."
   image:
     light: /overview.png
     dark: /overview-dark.png
@@ -13,64 +13,96 @@ hero:
       text: Get started
       link: /guide/getting-started
     - theme: alt
-      text: Architecture
-      link: /guide/architecture
+      text: How it works
+      link: /guide/how-it-works
     - theme: alt
       text: Security
       link: /guide/security
 features:
-  - title: "Your data takes the direct path"
-    details: "On computemesh.io, job files move between your storage and the machine. They do not pass through the ComputeMesh server."
+  - title: "Files take the direct path"
+    details: "On computemesh.io, job files move between the consumer's storage and the machine. They do not pass through the ComputeMesh server."
     link: /guide/data-protection
     linkText: Data protection
-  - title: "Close to you"
-    details: "See how far each machine is, set a limit, and require a country or the EU."
-    link: /guide/placement
-    linkText: Location and latency
-  - title: "Isolated by design"
-    details: "Each job gets a fresh virtual machine, or a gVisor sandbox if you allow it, with no network by default."
+  - title: "Isolated jobs"
+    details: "Each job gets a fresh virtual machine, or a gVisor sandbox if the consumer allows it, with no network by default."
     link: /guide/security
     linkText: Security
-  - title: "No servers to buy"
-    details: "Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own."
-    link: /guide/pricing
-    linkText: Pricing
+  - title: "Location and latency"
+    details: "Require a country or the EU, and set the longest latency you accept."
+    link: /guide/placement
+    linkText: Location and latency
+  - title: "Enforced agreements"
+    details: "Providers set hours, job length and a highest price. ComputeMesh checks them before a job starts."
+    link: /guide/how-it-works#agreements
+    linkText: Agreements
+  - title: "Company access control"
+    details: "Single sign-on, roles for each person and an activity log for company admins."
+    link: /guide/roles
+    linkText: Roles and access
+  - title: "Open source"
+    details: "Read the code under the Apache 2.0 license, or run ComputeMesh on your own server."
+    link: /guide/hosting
+    linkText: Host your own server
 ---
 
-## Who takes part
+## One marketplace, three roles
 
 ![The operator runs ComputeMesh and connects consumers, who run jobs, with providers, who share hardware. Job files go directly between consumer and provider.](/arch-roles.svg)
 
-- **Providers** own the hardware: GPUs, processors and memory. They set the price and accept each consumer.
-- **Consumers** need computing power. They choose a machine, run jobs and pay for the time used.
-- **The operator** runs ComputeMesh. It admits companies, enforces their agreements and keeps the billing.
+### Consumers
 
-See [Provider, consumer and operator](/guide/participants).
+Companies that need computing power and do not want to buy servers for it.
 
-## GPU and AI workloads
+- Compare GPUs, memory, location, latency and price
+- Pay per second of use, with a one-minute minimum
+- Pay nothing when the machine is at fault
 
-- **GPU jobs.** Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.
-- **Other AI jobs.** Ready-made embeddings, or your own AI container.
-- **AI agents.** Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.
+Start with [Run a job](/guide/run-jobs).
 
-See [AI workloads and agents](/guide/ai).
+### Providers
 
-## Architecture at a glance
+Companies whose GPUs and servers stand idle some of the time.
 
-![Consumers and provider machines both connect to the ComputeMesh control plane. Job files go directly between the consumer's storage and the machine.](/arch-overview.svg)
+- Set your own price and conditions
+- Accept each company before it can run anything
+- Connect a machine with one command
 
-See [Architecture and networking](/guide/architecture).
+Start with [Share your hardware](/guide/providers).
+
+### The operator
+
+The organisation that runs the platform. It does not need to own any machines.
+
+- Admits companies and approves offers
+- Enforces agreements and measures usage
+- Keeps a platform fee from each paid job
+
+Start with [Host your own server](/guide/hosting).
 
 ## How it works
 
-1. **Connect.** A provider adds a machine with one command.
-2. **Agree.** The two companies accept the terms and become partners.
-3. **Run.** Choose a task and a machine. Your data goes from your storage to the machine and back.
+1. **Connect.** A provider adds a machine with one command and sets its price.
+2. **Agree.** A consumer requests access and accepts the conditions. The provider decides.
+3. **Run.** The consumer chooses a task and a machine. The result goes to its own storage.
+4. **Settle.** Use is billed per second. Each side sees its own costs or earnings.
+
+See [How it works](/guide/how-it-works) and [Architecture and networking](/guide/architecture).
 
 ## Introduction video
 
 <Video />
 
-::: info
-Early preview: online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine. See [Product status](/guide/status).
-:::
+## What you can run
+
+- **Documents and data.** Text extraction, file conversion, CSV cleaning and hiding personal data.
+- **Text and AI.** Embeddings, classification, search by meaning and prompts.
+- **Audio, images and video.** Speech to text, image resizing and video conversion.
+- **Your own software.** Your container image, as a batch job or as a pod you open with SSH.
+
+The ready-made GPU jobs were tested on one card, an NVIDIA Tesla T4. See [AI workloads](/guide/ai).
+
+## Where the project stands
+
+ComputeMesh is an early preview for invited companies. Online payments are not built yet. A machine's owner can technically read job data, so do not send sensitive data to another company's machine.
+
+See [Product status](/guide/status).

@@ -727,3 +727,19 @@ dialog a{color:var(--accent)}
   .kpi strong{font-size:22px}
   .two{grid-template-columns:minmax(0,1fr)}
 }
+
+/* The main page: roles, status line and footer links. */
+.cta{flex-wrap:wrap}
+.cta .button{padding:12px 28px;border-radius:4px;background:#fff;color:#0a2f6b;font-weight:600;text-decoration:none}
+#login .hero .stage{font-size:14px}
+#login #roles{padding-top:48px}
+#login article ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+#login footer nav{display:flex;flex-wrap:wrap;gap:10px 24px}
+#login .flow{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+#login #features .grid{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+#login #status .note{font-size:15px}
+.hero .cta .linkish{background:none;border:1px solid #ffffff80;color:#fff}
+.watch figcaption a{color:var(--accent)}
+#login h2{text-wrap:balance}
+#login footer{padding:24px}
+@media(max-width:700px){#login .top a{display:none}#login .top{gap:14px}}

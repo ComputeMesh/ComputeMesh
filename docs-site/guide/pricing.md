@@ -1,6 +1,16 @@
 # Pricing and billing
 
-**The provider and the consumer agree the price.** The provider sets an hourly price for each machine, and the consumer sees it before running anything on it. Running a job there accepts that price.
+ComputeMesh has no price list of its own. **Each provider sets an hourly price for each machine**, and the consumer sees it before running anything. Running a job there accepts that price.
+
+## Who pays whom
+
+| | Consumer | Provider | Operator |
+|---|---|---|---|
+| **Pays** | The time its jobs use on partners' machines | The platform fee, taken from each paid job | The cost of running the platform |
+| **Receives** | Computing power | The price minus the platform fee | The platform fee |
+| **Free of charge** | Jobs on its own machines, and runs that fail because of the machine | Jobs on its own machines | |
+
+The fee is a fixed share of each charge. The app shows providers what they receive before they save a price. [A complete example](./example#what-it-costs) shows what a job costs.
 
 ## How billing works
 
@@ -12,6 +22,10 @@
 - ComputeMesh keeps a platform fee from each paid job.
 - A rented cluster is billed until released, including the time it takes to start.
 
-::: info Payments
-Credit is prepaid and added by the platform operator. Online card payment and automatic payouts are not built yet.
-:::
+## Credit and payouts
+
+During the preview, ComputeMesh records money but does not move it:
+
+- **Consumers** use prepaid credit, which the operator adds.
+- **Providers** see their earnings under **Billing**. How and when they are paid is agreed with the operator, outside ComputeMesh.
+- Online card payment, automatic payouts and tax invoices are not built yet.

@@ -2,7 +2,13 @@
 
 New here? [Watch the 80-second introduction](https://youtu.be/jFyblS-k2bs) on YouTube.
 
-computemesh.io is an early preview for invited companies. To ask for access, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) without private details, because issues are public. You can also [try it on your own computer](./try-it) or [host your own server](./hosting).
+ComputeMesh is a marketplace where companies share computing power. **Consumers** run jobs on other companies' machines, and **providers** offer theirs. Your company can be both.
+
+## Request access
+
+computemesh.io is an early preview for invited companies. To ask for access, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) on GitHub. Issues are public, so leave out private details.
+
+Without an invitation you can [try it on your own computer](./try-it) or [host your own server](./hosting).
 
 ## Accept the invitation
 
@@ -10,7 +16,7 @@ computemesh.io is an early preview for invited companies. To ask for access, [op
 2. Sign in at [computemesh.io](https://computemesh.io).
 3. If you are a company admin, invite colleagues under **Team**.
 
-## Run your first job
+## For consumers: run your first job
 
 1. **Connect storage.** On the **Storage** page, add an S3-compatible bucket. Use a key limited to that bucket. See [Storage and data](./storage).
 2. **Find a partner.** In **Marketplace**, choose **Request access** on a company. The job can run once its admin accepts and your account has credit, which the operator adds.
@@ -19,9 +25,9 @@ computemesh.io is an early preview for invited companies. To ask for access, [op
 
 Your own machine works too, and costs nothing: add it first, then deploy to it.
 
-## Share your first machine
+## For providers: share your first machine
 
-1. Choose **Add your hardware** and run the command it shows on the machine.
+1. Choose **Add hardware** and run the command it shows on the machine.
 2. Set an hourly price.
 3. In **Marketplace**, open **Your offer**. A checklist shows what is left before others can find you. The operator approves your offer first.
 4. Accept the companies you want to work with under **Partners**.

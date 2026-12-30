@@ -6,8 +6,9 @@
 | Agent | The program on a provider's machine that runs jobs |
 | Agreement | A provider's terms that both companies accepted |
 | AI agent | A job that runs your AI program, which may call outside services |
-| Control plane | The ComputeMesh server: it decides what runs where |
 | Consumer | A company that runs jobs on its own or a provider's machines |
+| Control plane | The ComputeMesh server: it decides what runs where |
+| Credit | Prepaid money that a consumer's jobs are charged to |
 | gVisor | A sandbox that separates a container from the machine |
 | Interruptible | A job that costs less, but gives way when the owner needs the machine |
 | Job | One run of a container, with an input and a result |
@@ -16,6 +17,7 @@
 | MCP | Model Context Protocol, which connects AI assistants |
 | Operator | The organisation that runs the ComputeMesh server, and admits companies and their offers |
 | Partner | A company you have an accepted agreement with |
+| Platform fee | The operator's share of each paid job |
 | Pod | A job you open with SSH |
 | Provider | A company that shares its hardware: GPUs, processors, memory and disk |
 | Self-hosted | ComputeMesh installed on a server that your company runs, instead of computemesh.io. It does not mean using your own machines: those work with both |

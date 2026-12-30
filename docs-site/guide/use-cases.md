@@ -1,4 +1,6 @@
-# Who it is for
+# Use cases
+
+ComputeMesh suits companies that need computing power from time to time, and companies that own more than they use.
 
 ## Good fits
 
@@ -22,9 +24,11 @@ Work that takes an input, runs, and produces an output:
 - Highly sensitive or regulated data on another company's machine
 - Training large models
 
-## Examples
+## Example scenarios
 
-**A photo studio** edits large batches of pictures. It runs them on a partner's powerful machine in the same city.
+These scenarios are illustrations, not customer references.
+
+**A photo studio** resizes large batches of pictures. It runs the jobs on a partner's machine in the same city.
 
 **A data analyst** needs more memory for an afternoon. They open a pod on a partner's machine and end it when done.
 

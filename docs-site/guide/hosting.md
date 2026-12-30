@@ -5,6 +5,8 @@ pageClass: wide-page
 
 # Host your own server
 
+Run ComputeMesh for your own company or for a group of partners. You are then the [operator](./participants): you admit companies, set the rules and look after the server.
+
 ## Install
 
 `deploy/hosted` runs ComputeMesh on one Linux server with Docker: the server, PostgreSQL, sign-in and a proxy that gets HTTPS certificates by itself.
@@ -26,7 +28,6 @@ The first start of the sign-in service takes several minutes. The operator signs
 
 - **`ADMIN_IPS`** lists the addresses, separated by spaces, that may open the sign-in administration and use `MESH_API_KEY`. From anywhere else both are refused.
 - **`MESH_RETENTION_DAYS`** deletes old data. See [Deleting old data](#deleting-old-data).
-
 - **Backups:** see [Backups](#backups).
 - **Documentation:** build `docs-site` (`npm ci && npm run build`), copy `.vitepress/dist` to `deploy/hosted/docs`, and add a DNS record for `docs.`.
 - **Machine downloads:** run `tools/build-agents.sh` where Go is installed, and copy `bin/dist` to the server. Keep the signing key off the server.

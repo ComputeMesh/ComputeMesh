@@ -2,7 +2,7 @@
 
 <h1 align="center">ComputeMesh</h1>
 
-<p align="center"><strong>Share idle GPUs and computers with companies you trust, and run AI jobs close to where you need them.</strong></p>
+<p align="center"><strong>The open-source marketplace for computing power between companies</strong></p>
 
 <p align="center">
   <a href="#try-it-in-one-minute">Try it</a> ·
@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/status-early_preview-orange" alt="Status: early preview">
 </p>
 
-ComputeMesh is an open-source marketplace for computing power between companies. A provider adds a machine with one command. A consumer picks a machine by GPU, location, latency and price. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
+Many companies own GPUs and servers that stand idle, while others need computing power for a few hours. ComputeMesh brings them together. A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
 
 <p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
 <p align="center"><sub>Watch on YouTube · 80 seconds</sub></p>
@@ -101,7 +101,7 @@ Ordinary jobs and notebooks have no network. Confidential computing is in develo
 - [How it works](docs-site/guide/how-it-works.md) and [a complete example](docs-site/guide/example.md)
 - [Run a job](docs-site/guide/run-jobs.md)
 - [Share your hardware](docs-site/guide/providers.md)
-- [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md) and [shared responsibility](docs-site/guide/responsibilities.md)
+- [Security](docs-site/guide/security.md), [security questions](docs-site/guide/security-questions.md), [data protection](docs-site/guide/data-protection.md), [shared responsibility](docs-site/guide/responsibilities.md) and [Gaia-X readiness](docs-site/guide/gaia-x.md)
 - [API reference](docs-site/guide/api.md)
 - [Host your own](docs-site/guide/hosting.md), using [`deploy/hosted`](deploy/hosted)
 - [Product status](docs-site/guide/status.md): what is tested, known problems and what is not built

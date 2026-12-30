@@ -5,7 +5,7 @@ pageClass: wide-page
 
 # Provider, consumer and operator
 
-Three parties work together in ComputeMesh. The rest of this documentation uses these three names.
+ComputeMesh is a marketplace for computing power between companies. Three parties take part, and the rest of this documentation uses these names.
 
 ![The operator runs ComputeMesh and connects consumers, who run jobs, with providers, who share hardware. Job files go directly between consumer and provider.](/arch-roles.svg)
 
@@ -27,7 +27,7 @@ One company can be both provider and consumer. A consumer here is always a compa
 4. **The consumer runs jobs.** ComputeMesh chooses a machine that fits, checks the agreement and measures the time.
 5. **Each side sees its own billing:** the consumer what it paid, the provider what it earned.
 
-The agreement is between the provider and the consumer. The operator's software records it and enforces the limits it can check.
+The agreement is between the provider and the consumer. The operator's software records it and enforces the limits it can check. It does not replace a contract between the companies.
 
 ## Who is responsible for what
 

@@ -2,7 +2,7 @@ import { defineConfig } from "vitepress";
 
 export default defineConfig({
   title: "ComputeMesh",
-  description: "A marketplace where companies share GPUs and other computing power with partners they trust.",
+  description: "The open-source marketplace for computing power between companies.",
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
   themeConfig: {
     logo: '/logo.svg',
@@ -53,6 +53,7 @@ export default defineConfig({
         { text: "Data protection", link: "/guide/data-protection" },
         { text: "Shared responsibility", link: "/guide/responsibilities" },
         { text: "Roles and access", link: "/guide/roles" },
+        { text: "Gaia-X readiness", link: "/guide/gaia-x" },
         { text: "Confidential jobs", link: "/guide/confidential" },
         { text: "Pricing and billing", link: "/guide/pricing" },
       ] },

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ComputeMesh</title>
+<title>ComputeMesh: the marketplace for computing power between companies</title>
+<meta name="description" content="Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay per second. Open source.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -11,8 +12,9 @@
 <div id="login" hidden>
   <nav class="top">
     <div class="brand"><span class="logo"></span>ComputeMesh</div>
-    <a href="#features">Features</a>
+    <a href="#roles">Who it is for</a>
     <a href="#how">How it works</a>
+    <a href="#features">Security</a>
     <a id="docsLink" href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a>
     <button type="button" id="themeToggle" class="ghost" aria-label="Switch between light and dark mode" title="Light or dark">◐</button>
     <button type="button" class="signin" hidden>Sign in</button>
@@ -20,9 +22,10 @@
 
   <header class="hero">
     <p id="loginError" class="error" role="alert"></p>
-    <h1>Run AI jobs on GPUs from companies you trust</h1>
-    <p>Use partners' idle capacity, close to you and at an agreed price. Keep your job files between your own storage and the machine.</p>
-    <div class="cta"><button type="button" class="signin" hidden>Get started</button><button type="button" id="register" class="linkish" hidden>Register your company</button><a href="#how">See how it works</a></div>
+    <h1>The marketplace for computing power between companies</h1>
+    <p>Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay per second. ComputeMesh handles access, isolation and billing.</p>
+    <div class="cta"><a id="access" class="button" href="https://docs.computemesh.io/guide/getting-started#request-access" target="_blank" rel="noopener">Request access</a><button type="button" id="register" hidden>Register your company</button><button type="button" class="signin linkish" hidden>Sign in</button><a href="#how">See how it works</a></div>
+    <p class="stage">Early preview, by invitation. Open source.</p>
   </header>
 
   <figure class="shot">
@@ -30,45 +33,69 @@
     <figcaption>Example data</figcaption>
   </figure>
 
-  <figure class="watch">
-    <a id="watch" href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer"><img src="/screens/video.jpg" width="1280" height="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)" loading="lazy"></a>
-    <figcaption>Playing loads YouTube, which receives your IP address and may set cookies. <a href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></figcaption>
-  </figure>
 
-  <section id="ai">
-    <h2>GPU and AI workloads</h2>
-    <ul class="ai">
-      <li><strong>GPU jobs.</strong> Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.</li>
-      <li><strong>Other AI jobs.</strong> Ready-made embeddings, or your own AI container.</li>
-      <li><strong>AI agents.</strong> Run your agent once or keep it always on. Agents that need the internet run only on your own machines, not a partner's.</li>
-    </ul>
-  </section>
-
-  <section id="features">
+  <section id="roles">
+    <h2>One marketplace, three roles</h2>
     <div class="grid">
-      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg><h3>Your data takes the direct path</h3><p>On computemesh.io, job files move between your storage and the machine. They do not pass through the ComputeMesh server.</p></article>
-      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7a3 3 0 100 6 3 3 0 000-6zM16 11a3 3 0 100 6 3 3 0 000-6zM10.5 11l3 2"/></svg><h3>Close to you</h3><p>See how far each machine is, set a limit, and require a country or the EU.</p></article>
-      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>Isolated by design</h3><p>Each job gets a fresh virtual machine, or a gVisor sandbox if you allow it, with no network by default.</p></article>
-      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg><h3>No servers to buy</h3><p>Use partners' idle capacity, billed per second with a one-minute minimum. Or earn from your own.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg><h3>Consumers</h3><p>Companies that need computing power and do not want to buy servers for it.</p>
+        <ul><li>Compare GPUs, memory, location, latency and price</li><li>Pay per second of use, with a one-minute minimum</li><li>Pay nothing when the machine is at fault</li></ul></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>Providers</h3><p>Companies whose GPUs and servers stand idle some of the time.</p>
+        <ul><li>Set your own price and conditions</li><li>Accept each company before it can run anything</li><li>Connect a machine with one command</li></ul></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><h3>The operator</h3><p>The organisation that runs the platform. It does not need to own any machines.</p>
+        <ul><li>Admits companies and approves offers</li><li>Enforces agreements and measures usage</li><li>Keeps a platform fee from each paid job</li></ul></article>
     </div>
   </section>
 
   <section id="how">
     <h2>How it works</h2>
     <ol class="flow">
-      <li><strong>Connect.</strong> A provider adds a machine with one command.</li>
-      <li><strong>Agree.</strong> The two companies accept the terms and become partners.</li>
-      <li><strong>Run.</strong> Choose a task and a machine. Your data goes from your storage to the machine and back.</li>
+      <li><strong>Connect.</strong> A provider adds a machine with one command and sets its price.</li>
+      <li><strong>Agree.</strong> A consumer requests access and accepts the conditions. The provider decides.</li>
+      <li><strong>Run.</strong> The consumer chooses a task and a machine. The result goes to its own storage.</li>
+      <li><strong>Settle.</strong> Use is billed per second. Each side sees its own costs or earnings.</li>
     </ol>
     <div class="shots">
       <figure class="shot"><a href="/screens/hardware.png" target="_blank" rel="noopener"><img src="/screens/hardware.png" width="1440" height="900" alt="The hardware page with two machines and a partnership request to accept or decline" loading="lazy"></a><figcaption>Connect your machines and accept partners</figcaption></figure>
       <figure class="shot"><a href="/screens/market.png" target="_blank" rel="noopener"><img src="/screens/market.png" width="1440" height="900" alt="The marketplace with three example companies, their capacity and prices" loading="lazy"></a><figcaption>Find companies and compare prices</figcaption></figure>
       <figure class="shot"><a href="/screens/jobs.png" target="_blank" rel="noopener"><img src="/screens/jobs.png" width="1440" height="900" alt="The job list with running and finished jobs and the machine each ran on" loading="lazy"></a><figcaption>Follow each job and where it ran</figcaption></figure>
     </div>
-    <p class="note">Early preview: online payments are not built. A machine's owner can read job data, so do not send sensitive data to another company's machine.</p>
+  </section>
+
+  <figure class="watch">
+    <a id="watch" href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer"><img src="/screens/video.jpg" width="1280" height="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)" loading="lazy"></a>
+    <figcaption>Playing loads YouTube, which receives your IP address and may set cookies. <a href="https://youtu.be/jFyblS-k2bs" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></figcaption>
+  </figure>
+
+  <section id="ai">
+    <h2>What you can run</h2>
+    <ul class="ai">
+      <li><strong>Documents and data.</strong> Text extraction, file conversion, CSV cleaning and hiding personal data.</li>
+      <li><strong>Text and AI.</strong> Embeddings, classification, search by meaning and prompts.</li>
+      <li><strong>Audio, images and video.</strong> Speech to text, image resizing and video conversion.</li>
+      <li><strong>Your own software.</strong> Your container image, as a batch job or as a pod you open with SSH.</li>
+    </ul>
+    <p class="note">The ready-made GPU jobs were tested on one card, an NVIDIA Tesla T4.</p>
+  </section>
+
+  <section id="features">
+    <h2>Built for work between companies</h2>
+    <div class="grid">
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg><h3>Files take the direct path</h3><p>On computemesh.io, job files move between the consumer's storage and the machine. They do not pass through the ComputeMesh server.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>Isolated jobs</h3><p>Each job gets a fresh virtual machine, or a gVisor sandbox if the consumer allows it, with no network by default.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z"/></svg><h3>Location and latency</h3><p>Require a country or the EU, and set the longest latency you accept.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12l2 2 4-4"/></svg><h3>Enforced agreements</h3><p>Providers set hours, job length and a highest price. ComputeMesh checks them before a job starts.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 2-5 5-5s5 2 5 5M15 8h6M15 12h6M17 16h4"/></svg><h3>Company access control</h3><p>Single sign-on, roles for each person and an activity log for company admins.</p></article>
+      <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><h3>Open source</h3><p>Read the code under the Apache 2.0 license, or run ComputeMesh on your own server.</p></article>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2>Where the project stands</h2>
+    <p class="note">ComputeMesh is an early preview for invited companies. Online payments are not built yet. A machine's owner can technically read job data, so do not send sensitive data to another company's machine.</p>
   </section>
 
   <footer>
+    <nav aria-label="More information"><a href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a><a href="https://docs.computemesh.io/guide/security" target="_blank" rel="noopener">Security</a><a href="https://docs.computemesh.io/guide/pricing" target="_blank" rel="noopener">Pricing</a><a href="https://docs.computemesh.io/guide/status" target="_blank" rel="noopener">Product status</a><a href="https://github.com/ComputeMesh/ComputeMesh" target="_blank" rel="noopener">Source code</a></nav>
     <details id="keyBox" hidden><summary>Sign in with an API key</summary>
       <form id="keyForm">
         <input id="key" type="password" autocomplete="current-password" required aria-label="API key">
@@ -359,7 +386,7 @@
         <div class="pager" id="filePager" hidden></div></div>
     </section>
     <section id="page-settings" hidden>
-      <div class="head pageHead"><div><h1>Settings</h1><p class="muted">Your profile, notifications and company activity.</p></div></div>
+      <div class="head pageHead"><div><h1>Settings</h1><p class="muted">Your account, notifications and company activity.</p></div></div>
       <div class="tabs" id="setTabs"></div>
       <div data-set="profile">
       <div class="card">
@@ -406,6 +433,12 @@
       <div class="card" id="activityCard" hidden>
         <h2>Activity</h2>
         <div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody id="activity"></tbody></table></div>
+      </div>
+      <div class="card" id="exportCard" hidden>
+        <h2>Download your data</h2>
+        <p class="muted">One JSON file with your profile, people, partners, machines, jobs, billing and activity. Passwords, keys, job logs and job files are left out.</p>
+        <p id="exportMessage" class="muted" role="status"></p>
+        <div class="toolbar-actions"><button type="button" id="exportData" class="ghost">Download data</button></div>
       </div>
       </div>
       <div data-set="appearance">
@@ -500,7 +533,7 @@
             <ul class="cannot" id="roleCannot"></ul>
           </div>
           <div class="card"><h2>Before you connect</h2>
-            <p class="muted" id="aiSignal" hidden>This server only coordinates. To deploy a job from an assistant, put its file in the <b>assistant/</b> folder of your storage. The result is written to <b>computemesh-results/</b> there; the assistant cannot read it.</p>
+            <p class="muted" id="aiSignal" hidden>Job files do not pass through this server. To deploy a job from an assistant, put its file in the <b>assistant/</b> folder of your storage. The result is written to <b>computemesh-results/</b> there; the assistant cannot read it.</p>
             <p class="muted">Jobs deployed with a key are charged to your account. Anyone who has the key can use it, so keep it private.</p>
             <p class="muted">With the downloaded connector the assistant can upload files from your computer. Review each request before you allow it.</p>
           </div>
@@ -514,7 +547,7 @@
       </div>
     </section>
     <section id="page-hardware" hidden>
-      <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Machines your company has connected.</p></div><button id="addNode">Add your hardware</button></div>
+      <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Machines your company has connected, and partners' machines you can use.</p></div><button id="addNode">Add hardware</button></div>
       <div class="kpis" id="hwKpis"></div>
       <div class="card"><div class="scroll"><table>
         <thead><tr><th>Machine</th><th>Status</th><th>Location</th><th>Resources</th><th>Isolation</th><th>Sharing</th><th class="right">Actions</th></tr></thead>
@@ -563,7 +596,7 @@
     <p id="rentCost" class="muted"></p>
     <ul class="muted">
       <li>You get admin rights in one namespace, not the whole cluster. Privileged pods and host access are refused.</li>
-      <li>For now kubectl works only on the computer that hosts the cluster.</li>
+      <li>To use kubectl from your computer, run the <code>mesh kube</code> command shown on the cluster's page.</li>
       <li>Releasing it deletes everything in it. The machine's owner can read what runs on their hardware.</li>
     </ul>
     <p id="rentError" class="error" role="alert"></p>
@@ -672,7 +705,7 @@
           <label>Environment variables, one KEY=VALUE per line. The machine's owner can read them, so give no secrets to another company's machine.<textarea name="env" rows="3"></textarea></label>
       <label class="check" id="networkBox" hidden><input type="checkbox" name="network"> Network access, for agents and API calls. Runs only on your own machines.</label>
       <label class="check" id="alwaysBox" hidden><input type="checkbox" name="always"> Always on: start it again whenever it ends, until I stop it.</label>
-      <p class="muted" id="networkNote" hidden>The job can reach anything the machine can. Put keys in Advanced, under environment variables: they are hidden after you deploy and erased when the job ends. Use a key with a spending limit.</p>
+      <p class="muted" id="networkNote" hidden>The job can reach anything the machine can. Put keys under More options, in the environment variables. They are hidden after you deploy and erased when the job ends. Use a key with a spending limit.</p>
       <label class="check" id="publicBox" hidden><input type="checkbox" name="public"> This data is public. Unverified community machines may run the job.</label>
 
         </details>
@@ -689,12 +722,12 @@
 <dialog id="hardware" class="drawer" aria-labelledby="hardwareTitle">
   <form id="hardwareForm">
     <header>
-      <div><h2 id="hardwareTitle">Add your hardware</h2><p class="muted">Run one command. The machine reports its own CPU, memory, disk and GPUs.</p></div>
+      <div><h2 id="hardwareTitle">Add hardware</h2><p class="muted">Run one command. The machine reports its own CPU, memory, disk and GPUs.</p></div>
     </header>
     <div class="body">
       <section><h3><b>1</b> What do you want to add?</h3>
         <div class="cards">
-          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Linux or Mac machine</strong><span>Server, PC or cloud VM such as EC2</span><em>Can be shared with partners</em></label>
+          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Linux or Mac machine</strong><span>A server, PC or cloud virtual machine</span><em>Can be shared with partners</em></label>
           <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Linux with Firecracker</strong><span>A microVM for each job, on a machine with KVM</span><em>Can be shared, batch jobs</em></label>
           <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>Import any cluster with one kubectl command</span><em>Can be shared, with gVisor</em></label>
           <label class="choice"><input type="radio" name="kind" value="container"><strong>Docker host</strong><span>The agent runs as a container</span><em>Can be shared, with gVisor</em></label>

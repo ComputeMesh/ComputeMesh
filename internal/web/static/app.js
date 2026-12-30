@@ -980,7 +980,7 @@ function drawShare() {
     f.clusters.checked = n.clusters;
   }
   $("priceNote").hidden = !(!n.price && n.last_price);
-  $("priceNote").textContent = "This is what a machine with this name cost before. Change it if you like.";
+  $("priceNote").textContent = "Filled in from the last time this machine was shared. You can change it.";
   f.who[1].disabled = !capable || !canManage();
   f.who[0].disabled = !canManage();
   drawShareFields(n);
@@ -1185,7 +1185,7 @@ function drawHardware() {
     if (ownMachine(n)) menu.prepend(button(n.private ? "Share" : "Manage", () => openShare(n.id)));
     menu.className = "right nowrap";
     return [name, cell(badge(nodeState(n))), where, size, el("td", level(n)), sharing, menu];
-  }, "No machines yet. Choose Add your hardware.");
+  }, "No machines yet. Choose Add hardware.");
 }
 
 async function drawJob(id) {
@@ -1261,13 +1261,18 @@ const ACTIONS = [
   [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed location and power of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Reclaimed or gave back machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/pods/, "Changed SSH and web apps of machine #"], [/^POST \/v1\/nodes\/(\d+)\/verify/, "Checked the location of machine #"],
+  [/^POST \/v1\/prices\//, "Accepted a new price"], [/^(?:POST|DELETE) \/v1\/latency/, "Changed the places for latency"],
+  [/^POST \/v1\/notices\/read/, "Marked notifications as read"], [/^POST \/v1\/email/, "Changed email notifications"],
+  [/^POST \/v1\/jobs\/(\d+)\/(?:open|web)/, "Opened the app of job #"],
   [/^POST \/v1\/enroll-tokens/, "Started adding a machine"], [/^POST \/v1\/jobs\/(\d+)\/cancel/, "Cancelled job #"],
   [/^POST \/v1\/jobs\/(\d+)\/rerun/, "Ran again job #"], [/^POST \/v1\/jobs/, "Deployed a job"], [/^POST \/v1\/clusters/, "Rented a cluster"],
   [/^POST \/v1\/keys/, "Created an access key"], [/^DELETE \/v1\/keys\//, "Revoked an access key"],
   [/^POST \/v1\/storage/, "Connected storage"], [/^DELETE \/v1\/storage/, "Disconnected storage"], [/^POST \/v1\/webhook/, "Changed notifications"],
   [/^POST \/v1\/ci/, "Connected a repository"], [/^DELETE \/v1\/ci\//, "Disconnected a repository"],
   [/^POST \/v1\/billing\/credit/, "Added credit"], [/^POST \/v1\/me\/roles/, "Changed their own role"],
-  [/^POST \/v1\/market\//, "Changed the marketplace"], [/^POST \/v1\/accounts/, "Created an account"]];
+  [/^POST \/v1\/export/, "Downloaded the company’s data"], [/^POST \/v1\/market\//, "Changed the marketplace"], [/^POST \/v1\/accounts/, "Created an account"]];
 function describe(action) {
   for (const [pattern, text] of ACTIONS) {
     const m = action.match(pattern);
@@ -1402,12 +1407,25 @@ async function saveHook(url) {
 $("hookForm").onsubmit = e => { e.preventDefault(); saveHook(e.target.elements.url.value.trim()); };
 $("hookRemove").onclick = () => saveHook("");
 
+$("exportData").onclick = async () => {
+  const button = $("exportData"), a = document.createElement("a");
+  button.disabled = true; $("exportMessage").textContent = "Collecting your data…";
+  try {
+    a.href = URL.createObjectURL(await (await api("/v1/export", { method: "POST" })).blob());
+    a.download = "computemesh-export.json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $("exportMessage").textContent = "Downloaded. Keep the file private: it contains names and email addresses.";
+  } catch (e) { $("exportMessage").textContent = e.message; }
+  button.disabled = false;
+};
+
 function drawSettings() {
   // Loaded once per visit, so a redraw does not undo what is being typed.
   const boss = canStorage();
   $("hookForm").hidden = $("activityCard").hidden = !boss;
+  $("exportCard").hidden = !boss || me.admin;
   if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); }
-  tabs($("setTabs"), [["profile", "Profile and security"], ["notifications", "Notifications"], ...(boss ? [["activity", "Activity"]] : []), ["appearance", "Appearance"]],
+  tabs($("setTabs"), [["profile", "Profile and security"], ["notifications", "Notifications"], ...(boss ? [["activity", "Activity and data"]] : []), ["appearance", "Appearance"]],
     settingsTab, t => { settingsTab = t; drawSettings(); });
   document.querySelectorAll("[data-set]").forEach(p => p.hidden = p.dataset.set !== settingsTab);
   $("sInitials").textContent = initials();
@@ -2788,8 +2806,8 @@ let enrollToken = "", agentFlags = [], knownNodes = new Set();
 
 const machineKinds = {
   firecracker: "A Linux machine with KVM and Docker. Each job boots its own small virtual machine with no network. It runs batch jobs only: no notebooks, model endpoints, ready-made job types, rented clusters or GPUs.",
-  k8s: "Run it wherever kubectl is connected to the cluster. An agent is installed inside the cluster and runs each job as a locked-down pod. To share it with partners, the cluster needs a RuntimeClass named gvisor (built into GKE Sandbox) and a network plugin that enforces NetworkPolicy. The agent tests both; without them only your company can use it.",
-  machine: "Run it on the machine. A Mac, or Linux with KVM, gets a VM per job, so partners you accept can use it too: the command shows what it needs to install and asks first. Linux without KVM (most cloud VMs) needs Docker and uses gVisor: the Standard level, used by others only for jobs that allow it. Windows is not supported yet.",
+  k8s: "Run it wherever kubectl is connected to the cluster. An agent is installed inside the cluster and runs each job as a locked-down pod. To share it with partners, the cluster needs a RuntimeClass named gvisor and a network plugin that enforces NetworkPolicy. The agent tests both; without them only your company can use it.",
+  machine: "Run it on the machine. A Mac, or Linux with KVM, gets a VM per job, so partners you accept can use it too: the command shows what it needs to install and asks first. Linux without KVM (most cloud VMs) needs Docker and uses gVisor: the Standard level, used by others only for jobs that allow it. For Windows, see below.",
   container: "Run it on a Linux host with Docker. To share it with partners, install gVisor on the host first (the second command below); without it only your company can use it.",
 };
 
@@ -2871,6 +2889,7 @@ $("inviteForm").onsubmit = async e => {
 async function start() {
   sso = await (await fetch("/v1/auth-config")).json();
   $("register").hidden = !sso.signup;
+  $("access").hidden = sso.signup; // by invitation, unless companies can register
   if (sso.issuer) {
     signInButtons.forEach(b => b.hidden = false);
     await finishSignIn();

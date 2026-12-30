@@ -5,21 +5,16 @@ pageClass: wide-page
 
 # How it works
 
-ComputeMesh connects companies that own hardware with companies that need it. An operator runs the platform between them. See [Provider, consumer and operator](./participants).
-
-| | Provider | Consumer | Operator |
-|---|---|---|---|
-| Has | GPUs and computers that are idle some of the time | Work that needs computing power | The ComputeMesh server |
-| Does | Adds machines and accepts consumers | Runs jobs on providers' machines | Admits companies and enforces agreements |
-| Money | Sets the price and earns from it | Pays for the time used | Keeps a platform fee |
+ComputeMesh is a marketplace for computing power between companies. **Providers** offer hardware, **consumers** run jobs on it, and an **operator** runs the platform between them. [Provider, consumer and operator](./participants) explains the three roles.
 
 ## From first contact to first job
 
-1. **The provider adds a machine.** One command installs a small program, the agent, which connects to ComputeMesh and waits for work.
-2. **The provider publishes a company profile.** The platform operator reviews it before it appears in the marketplace.
-3. **The consumer requests access.** Both company admins accept the terms, and the two companies become partners.
-4. **The consumer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
+1. **The provider adds a machine** and sets its hourly price. One command installs a small program, the agent, which connects to ComputeMesh and waits for work.
+2. **The provider publishes a company profile.** The operator reviews it before it appears in the marketplace.
+3. **The consumer requests access.** Its admin accepts the provider's terms. When the provider's admin accepts too, the two companies are partners.
+4. **The consumer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](./placement).
 5. **The result comes back.** It is written to the consumer's storage, and the machine is released.
+6. **The time is billed.** The consumer pays from its credit, and the provider earns the price minus the platform fee. See [Pricing and billing](./pricing).
 
 ## Company profiles
 
@@ -44,7 +39,7 @@ The provider can add a written note, for conditions that software cannot check.
 - Terms are checked when a job starts. A job that is running is not stopped.
 - A job that waits because of an agreement says which limit holds it back.
 
-Like data spaces such as Catena-X, providers set terms, consumers accept them, and the platform enforces them. ComputeMesh does not implement the Catena-X or Gaia-X standards and is not certified by them. An agreement here is not legal advice.
+The agreement records these terms. It does not replace a contract between the two companies, and it is not legal advice. For other frameworks, see [Gaia-X readiness](./gaia-x).
 
 ## What happens during a job
 

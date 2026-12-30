@@ -1,6 +1,6 @@
 # Security
 
-What protects your work, and what does not. See also [Data protection](./data-protection) and [Shared responsibility](./responsibilities).
+This page explains what protects your work, and what does not. See also [Data protection](./data-protection) and [Shared responsibility](./responsibilities).
 
 ## Isolation levels
 

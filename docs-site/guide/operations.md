@@ -1,12 +1,14 @@
 # Operate the platform
 
+For the [operator](./participants) of a ComputeMesh server: notifications, limits, monitoring and updates. To install one first, see [Host your own server](./hosting).
+
 ## Notifications
 
 Under **Settings → Notifications**, add a Slack, Teams or Mattermost webhook. You are told when a job finishes or fails, and when a machine has been offline for two minutes or comes back. For email, see [Email](./hosting#email).
 
 ## Activity log
 
-Company admins see the last 100 changes made in their account under **Settings → Activity**: who, what and when. No account sees another's activity, and neither does the operator. The same applies to jobs, logs and results: each company sees only its own.
+Company admins see the last 100 changes made in their account under **Settings → Activity and data**: who, what and when. No account sees another's activity, and neither does the operator. The same applies to jobs, logs and results: each company sees only its own.
 
 ## Limits
 

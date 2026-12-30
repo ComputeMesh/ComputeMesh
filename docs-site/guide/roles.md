@@ -23,11 +23,11 @@ A Jobs or Manager key reads only the `assistant/` folder of your storage and wri
 
 On a hosted server, companies join **by invitation**.
 
-1. The platform operator opens **Administration**, selects **Add company**, enters the company name and its first admin, and chooses whether it runs jobs, shares hardware, or both.
+1. The operator opens **Administration**, selects **Add company**, enters the company name and its first admin, and chooses whether it runs jobs, shares hardware, or both.
 2. That person gets an email with a link and chooses a password. On a server without email, the operator passes on a one-time password privately.
 3. They sign in and invite colleagues under **Team**.
 
-A self-hosted server can also offer a public registration form (`MESH_SIGNUP`; hosted servers have it off). The operator approves each request under **Admin**. The form limits requests per network address, but has no human check, so keep it off where strangers can flood it.
+A self-hosted server can also offer a public registration form (`MESH_SIGNUP`; hosted servers have it off). The operator approves each request under **Administration**. The form limits requests per network address, but has no human check, so keep it off where strangers can flood it.
 
 ## Managing people
 
@@ -37,6 +37,6 @@ Removing someone signs them out, refuses them at once and revokes the access key
 
 ## Offboarding a company
 
-The operator can **suspend** a company under **Admin**. Its people and keys are refused, its unfinished jobs are cancelled, and its machines take no work. Nothing is deleted, so it can be reactivated; access keys must be made again.
+The operator can **suspend** a company under **Administration**. Its people and keys are refused, its unfinished jobs are cancelled, and its machines take no work. Nothing is deleted, so it can be reactivated; access keys must be made again.
 
 With [email](./hosting#email) set up, people are told when they are invited, removed or suspended. Passwords are never emailed. Permanent deletion of a company's data is not built.

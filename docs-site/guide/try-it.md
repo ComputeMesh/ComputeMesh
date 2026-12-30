@@ -25,7 +25,7 @@ sh tools/build-agents.sh   # builds the agent that machines download
 go run ./cmd/api           # then open http://127.0.0.1:8080
 ```
 
-Sign in, choose **Add your hardware** and run the command it shows. Then [run a job](./run-jobs).
+Sign in, choose **Add hardware** and run the command it shows. Then [run a job](./run-jobs).
 
 The database password `dev` is for this local test only.
 

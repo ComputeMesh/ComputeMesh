@@ -185,7 +185,7 @@ prepare_firecracker() {
 
 if [ "$token" = -gvisor-only ]; then
   prepare_gvisor || { echo "gVisor was not installed." >&2; exit 1; }
-  echo "gVisor is ready. Now run the command from Add your hardware."
+  echo "gVisor is ready. Now run the command from Add hardware."
   exit 0
 fi
 

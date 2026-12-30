@@ -19,7 +19,7 @@ Without a virtual machine or gVisor, a machine runs only its owner's jobs.
 
 ## Firecracker
 
-Choose **Linux with Firecracker** in **Add your hardware**. Each job boots its own small virtual machine that has no network device.
+Choose **Linux with Firecracker** in **Add hardware**. Each job boots its own small virtual machine that has no network device.
 
 - **Needs:** Linux with KVM (`/dev/kvm`), Docker to fetch job images, and `mkfs.ext4`. The installer downloads Firecracker and a guest kernel and checks both against known checksums.
 - **Runs:** batch jobs with your own image and command. It does not run notebooks, model endpoints, ready-made job types, rented clusters, GPU jobs or jobs that need a network.
