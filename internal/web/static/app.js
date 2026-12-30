@@ -1056,6 +1056,10 @@ function drawShare() {
   }), ...asked.length ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
 }
 
+// Services that are rarely meant for the internet; the server tries no others.
+const SERVICES = { 445: "Windows file sharing", 2375: "Docker without encryption", 2376: "Docker", 3306: "MySQL", 3389: "Remote desktop", 5432: "PostgreSQL", 5900: "Screen sharing (VNC)",
+  6379: "Redis", 6443: "Kubernetes", 8888: "Notebooks", 9200: "Elasticsearch", 10250: "Kubernetes node", 11434: "Ollama", 27017: "MongoDB" };
+
 // What the agent found, and what the last check from the internet said.
 function drawNetwork(n) {
   const f = $("shareForm").elements, facts = [
@@ -1063,6 +1067,18 @@ function drawNetwork(n) {
     ["SSH server on the machine", !n.host_ssh ? "Not found on port 22" : n.reach_at ? n.reach_ssh ? "Running, and open to the internet" : "Running, not reachable from the internet" : "Running on port 22"],
     ["SSH into jobs", offersSSH(n) ? `Offered at ${n.ssh_host}, port ${n.ssh_port}` : n.pods ? "Not offered" : "Not possible on this kind of machine"]];
   $("netFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  // What answers from outside, and whether it should.
+  const checked = n.reach && n.reach !== "private", line = (tone, port, what, text) => {
+    const li = el("li", "", tone);
+    li.append(el("strong", `${port} · ${what}`), el("span", text));
+    return li;
+  };
+  $("reachPorts").hidden = !checked;
+  if (checked) $("reachPorts").replaceChildren(
+    line(n.reach === "open" ? "ok" : "", n.reach_port, "Jobs", { open: "Open. SSH and web apps in jobs work here.", closed: "Closed. SSH into jobs does not work here.", busy: "In use on the machine, so not checked." }[n.reach]),
+    line(n.reach_ssh ? "bad" : "ok", 22, "The machine's own SSH", n.reach_ssh ? "Open to the internet. Allow only your own address in the firewall." : "Not reachable from the internet."),
+    ...(n.reach_open ?? []).map(p => line("bad", p, SERVICES[p] ?? "Service", "Open to the internet. Close it in the firewall unless you mean it to be public.")),
+    ...(n.reach_open ?? []).length ? [] : [line("ok", "Other services", "databases, Docker, remote desktop", "None of the well-known ones was found open.")]);
   $("useAddress").hidden = !n.public_ip || f.sshhost.value.trim() === n.public_ip;
   $("useAddress").textContent = `Use ${n.public_ip}`;
   $("reachCheck").disabled = n.reach_asked || !n.online;

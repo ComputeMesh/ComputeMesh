@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"computemesh/internal/api"
 	"computemesh/internal/ci"
 )
 
@@ -67,6 +68,31 @@ func sshRuns(ctx context.Context, address string) bool {
 	return err == nil && string(said) == "SSH-"
 }
 
+// services are the well-known ports in use on this machine's own network
+// address. What listens on 127.0.0.1 only cannot be reached from outside.
+func services(ctx context.Context) []int {
+	found := []int{}
+	own := ""
+	list, _ := net.InterfaceAddrs()
+	for _, a := range list {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && p.Addr().IsGlobalUnicast() {
+			own = p.Addr().String()
+			break
+		}
+	}
+	if own == "" {
+		return found
+	}
+	d := net.Dialer{Timeout: 500 * time.Millisecond}
+	for _, port := range api.WellKnown {
+		if c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(own, strconv.Itoa(port))); err == nil {
+			c.Close()
+			found = append(found, port)
+		}
+	}
+	return found
+}
+
 // answer opens a port for a few seconds because the machine's owner asked
 // whether it can be reached. Whoever connects reads one random word and is
 // disconnected; nothing they send is read. The server says what it found.
@@ -76,6 +102,7 @@ func (a *Agent) answer(ctx context.Context, port int) {
 	}
 	go func() {
 		defer a.network.answering.Store(false)
+		running := services(ctx)
 		word := ""
 		if l, err := net.Listen("tcp", ":"+strconv.Itoa(port)); err == nil {
 			defer l.Close()
@@ -94,7 +121,7 @@ func (a *Agent) answer(ctx context.Context, port int) {
 		} else {
 			log.Printf("port %d could not be opened for the check: %v", port, err)
 		}
-		if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/reached", a.ID), map[string]any{"port": port, "word": word}, nil); err != nil {
+		if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/reached", a.ID), map[string]any{"port": port, "word": word, "services": running}, nil); err != nil {
 			log.Printf("the check of port %d failed: %v", port, err)
 		}
 	}()

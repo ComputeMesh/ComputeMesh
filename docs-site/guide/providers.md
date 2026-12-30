@@ -57,9 +57,9 @@ Consumers can open a shell in their own [pods](./pods) on your machine, and the 
 3. Allow that port in your firewall, then choose **Check from the internet**.
 4. To let partners use it, tick **Offer it to partners**, then save.
 
-For the check, the agent opens the port for a few seconds and the ComputeMesh server connects to it once. It also looks whether port 22 answers. The server connects only to the address the machine itself calls from, only when you ask, and never to a private one.
+For the check, the agent opens the port for a few seconds and the ComputeMesh server connects to it once. It also tries port 22, and those of a short list of well-known services that the agent finds running: Windows file sharing, databases, remote desktops, Docker, Kubernetes, notebooks and Ollama. You see which of them are open to the internet. It is a help, not a full security scan. The server connects only to the address the machine itself calls from, only when you ask, and never to a private one.
 
-ComputeMesh does not use the machine's own SSH server, and gives nobody access to it. If port 22 is open to the internet and you do not need that, close it.
+ComputeMesh needs only the one port you chose: SSH and web apps in jobs share it. It does not use the machine's own SSH server, and gives nobody access to it. If port 22 is open to the internet and you do not need that, close it.
 
 - Apart from a check, the port is open only while a pod runs. It accepts only that pod's key, or people allowed to open its web app. Both use the same port.
 - People who connect see the address you entered.

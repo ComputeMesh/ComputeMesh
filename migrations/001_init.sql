@@ -535,3 +535,5 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_port int NOT NULL DEFAULT 0;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_result text NOT NULL DEFAULT ''; -- open, closed, busy or private
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_ssh boolean NOT NULL DEFAULT false; -- port 22 answers from outside
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_at timestamptz;
+-- Well-known services on it that answered from outside in that check.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_open int[] NOT NULL DEFAULT '{}';

@@ -198,6 +198,17 @@ func TestEndToEnd(t *testing.T) {
 		if n := check(free()); n.Reach != "open" || n.ReachAsked {
 			t.Fatalf("open port: %+v", n)
 		}
+		// A well-known service that is open to everyone is reported.
+		if ollama, err := net.Listen("tcp", ":11434"); err == nil {
+			n := check(free())
+			ollama.Close()
+			if !slices.Contains(n.ReachOpen, 11434) {
+				t.Fatalf("open service not found: %+v", n)
+			}
+			if n := check(free()); slices.Contains(n.ReachOpen, 11434) {
+				t.Fatalf("closed service reported: %+v", n)
+			}
+		}
 		taken, err := net.Listen("tcp", ":0")
 		must(t, err)
 		defer taken.Close()

@@ -17,7 +17,7 @@ func (s *Store) AskReach(ctx context.Context, u User, node int64, port int) erro
 	if !manages(u) {
 		return ErrNotFound
 	}
-	return s.changed(ctx, `UPDATE nodes SET reach_ask=$3, reach_asked=now(), reach_result='', reach_ssh=false, reach_at=NULL
+	return s.changed(ctx, `UPDATE nodes SET reach_ask=$3, reach_asked=now(), reach_result='', reach_ssh=false, reach_open='{}', reach_at=NULL
 		WHERE id=$1 AND NOT removed AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, port)
 }
 
@@ -34,7 +34,7 @@ func (s *Store) TakeReach(ctx context.Context, node int64, port int) error {
 }
 
 // SetReach records what a check found.
-func (s *Store) SetReach(ctx context.Context, node int64, port int, result string, ssh bool) error {
-	_, err := s.DB.Exec(ctx, `UPDATE nodes SET reach_port=$2, reach_result=$3, reach_ssh=$4, reach_at=now() WHERE id=$1`, node, port, result, ssh)
+func (s *Store) SetReach(ctx context.Context, node int64, port int, result string, ssh bool, open []int) error {
+	_, err := s.DB.Exec(ctx, `UPDATE nodes SET reach_port=$2, reach_result=$3, reach_ssh=$4, reach_open=$5, reach_at=now() WHERE id=$1`, node, port, result, ssh, open)
 	return err
 }

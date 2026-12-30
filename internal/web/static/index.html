@@ -827,7 +827,9 @@
             <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
           </div>
           <div class="toolbar-actions"><button type="button" class="ghost" id="reachCheck">Check from the internet</button><button type="button" class="ghost" id="useAddress" hidden></button></div>
+          <p class="muted">The check opens the port for a few seconds and connects to it from outside. It also warns you about well-known services that are open to the internet. It changes nothing.</p>
           <p class="reach" id="reachNote" role="status" hidden></p>
+          <ul class="ports" id="reachPorts" hidden></ul>
           <label class="toggle" id="partnerShell"><input type="checkbox" name="partnerpods"><span><strong>Offer it to partners</strong><small>They open a shell and web apps in their own jobs, inside the sandbox.</small></span></label>
           <p class="muted">The port is open only while such a job runs, and for a few seconds during a check.</p>
         </section>
