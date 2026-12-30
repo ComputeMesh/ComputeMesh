@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1105,6 +1106,24 @@ func TestTerms(t *testing.T) {
 	if l, err := sched.Claim(ctx, node); err != nil || l.Job.ID != short {
 		t.Fatalf("a job within the agreement: %v %d", err, l.Job.ID)
 	}
+
+	// Graphics cards are counted by kind, and a machine that is not shared counts for nothing.
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET gpus=2, gpu_model='Card', gpu_mem_mb=16384, country='DE' WHERE id=$1`, node)
+	must(t, err)
+	m, err = st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
+	must(t, err)
+	if c := m.Companies[0]; len(c.Cards) != 1 || c.Cards[0] != (store.Card{Model: "Card", MemMB: 16384, Count: 2}) || !slices.Equal(c.Countries, []string{"DE"}) {
+		t.Fatalf("cards: %+v %v", c.Cards, c.Countries)
+	}
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET private=true WHERE id=$1`, node)
+	must(t, err)
+	m, err = st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
+	must(t, err)
+	if c := m.Companies[0]; len(c.Cards) != 0 || len(c.Countries) != 0 {
+		t.Fatalf("a private machine shows: %+v %v", c.Cards, c.Countries)
+	}
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET private=false, gpus=0 WHERE id=$1`, node)
+	must(t, err)
 
 	// Each side sees what the other states about itself.
 	must(t, st.SetProfile(ctx, a, store.Profile{LegalName: "A GmbH"}))

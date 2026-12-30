@@ -201,8 +201,6 @@ label.check input{width:auto}
 .stats small{font-size:12px}
 .approved,.partner{color:var(--ok)}
 .waiting,.requested{color:var(--warn)}
-#listingForm{display:grid;gap:10px}
-#listingForm button{justify-self:start;width:max-content}
 #page-market td{white-space:normal}
 #command{white-space:pre-wrap;word-break:break-all;font:13px/1.6 ui-monospace,monospace;margin:0}
 .info{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px dashed var(--line);border-radius:10px}
@@ -576,8 +574,6 @@ nav .navgroup p{color:var(--muted)}
 #login .flow li::before{border-radius:4px}
 @media(max-width:700px){#login .hero{padding:48px 24px}}
 .id small{font-weight:400}
-#profileForm{display:grid;gap:14px}
-#profileForm .actions{justify-content:flex-end;display:flex}
 
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chips button{flex:1}
@@ -608,3 +604,58 @@ table.people td.num{font-variant-numeric:tabular-nums}
 table.people strong a{color:inherit;text-decoration:none}
 table.people strong a:hover{color:var(--accent);text-decoration:underline}
 #addCompanyForm h3{margin:4px 0 -4px;font-size:14px}
+/* marketplace */
+.switch{display:flex;width:max-content;max-width:100%;gap:2px;padding:3px;margin-bottom:16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.switch[hidden]{display:none}
+.switch button{border:0;background:none;color:var(--muted);padding:6px 14px;border-radius:6px;font-weight:600}
+.switch button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.path{list-style:none;counter-reset:p;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:0 0 20px;padding:0}
+.path[hidden]{display:none}
+.path li{counter-increment:p;position:relative;padding-left:40px;display:grid}
+.path li::before{content:counter(p);position:absolute;left:0;top:2px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:700;font-size:13px}
+.path span{color:var(--muted);font-size:13px}
+#mNote{padding:12px 16px;margin:0 0 16px;border:1px solid var(--ok);border-radius:8px;background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.company .offers{display:grid;grid-template-columns:72px 1fr;gap:6px 12px;margin:0;padding:12px 0;border-block:1px solid var(--line);font-size:14px}
+.company .offers dt{color:var(--muted)}
+.company .offers dd{margin:0;font-weight:500}
+.company .offers dd.strong{font-weight:700}
+.company .offers dd.muted{font-weight:400}
+.company footer{gap:10px;padding-top:4px}
+.company footer button{width:auto;margin:0}
+.company footer .price{margin-right:auto}
+.company footer .price strong{font-size:20px;display:block;line-height:1.2}
+.company footer .fake{padding:9px 16px;border-radius:6px;background:var(--accent);color:#fff;font-weight:600;font-size:14px;opacity:.55}
+.company .about{min-height:0}
+.offer{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start;margin-bottom:16px}
+.offer>.card,.offerSide>.card{margin:0}
+.offerSide{display:grid;gap:16px}
+.offer:has(#offerForm[hidden]){grid-template-columns:minmax(0,1fr)}
+#offerForm{display:grid;gap:14px}
+#offerForm[hidden]{display:none}
+#offerForm h2,#offerForm p{margin:0}
+#sellBox{display:grid;gap:14px}
+#sellBox[hidden]{display:none}
+#offerForm .actions{align-items:center}
+.conditions{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.conditions summary{cursor:pointer}
+.conditions[open]{display:grid;gap:12px}
+.conditions[open] summary{margin-bottom:10px}
+.conditions label,.conditions fieldset,.conditions .termRow{margin-top:10px}
+.checks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
+.checks li{display:flex;gap:10px}
+.checks li>div{display:grid}
+.checks small,.checks a{font-size:12px}
+.checks small{color:var(--muted)}
+.checks .tick{flex:none;width:20px;height:20px;margin-top:1px;display:grid;place-items:center;border:2px solid var(--line);border-radius:50%;font-size:12px;font-weight:700;color:#fff}
+.checks .ok .tick{background:var(--ok);border-color:var(--ok)}
+.checks .ok strong{font-weight:500;color:var(--muted)}
+#previewBox .label{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted)}
+#partnersBox{display:grid;gap:16px}
+#partnersBox[hidden]{display:none}
+#partnersBox .card{margin:0}
+#partnersBox .urgent{border-left:3px solid var(--warn)}
+#partnersBox .who small{display:block}
+@media(max-width:1000px){.offer{grid-template-columns:minmax(0,1fr)}}
+.company p.offers.none{display:block;color:var(--muted)}
+.company footer .price .sub{font-weight:400;color:var(--muted);font-size:12px}
+.company .chips:empty{display:none}

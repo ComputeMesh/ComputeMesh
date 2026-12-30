@@ -36,6 +36,15 @@ type Company struct {
 	Agreement  *Terms     `json:"agreement"` // what the caller agreed to
 	AcceptedAt *time.Time `json:"accepted_at"`
 	Profile    Profile    `json:"profile"`
+	Cards      []Card     `json:"cards"`     // graphics cards in those machines
+	Countries  []string   `json:"countries"` // where those machines are
+}
+
+// Card counts one kind of graphics card. The model is empty when unknown.
+type Card struct {
+	Model string `json:"model"`
+	MemMB int    `json:"mem_mb"`
+	Count int    `json:"count"`
 }
 
 type Listing struct {
@@ -102,7 +111,10 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		(SELECT count(*) FROM usage g JOIN leases l ON l.id=g.lease_id JOIN nodes n ON n.id=l.node_id
 			WHERE n.account_id = a.id AND g.status='succeeded')::int,
 		COALESCE(CASE WHEN p.accepted THEN 'partner' WHEN NOT p.accepted THEN 'requested' END, ''),
-		v.terms, v.terms_version, p.agreement, p.accepted_at, a.profile
+		v.terms, v.terms_version, p.agreement, p.accepted_at, a.profile,
+		COALESCE((SELECT jsonb_agg(jsonb_build_object('model', c.gpu_model, 'mem_mb', c.gpu_mem_mb, 'count', c.cards) ORDER BY c.gpu_mem_mb DESC, c.gpu_model)
+			FROM (SELECT gpu_model, gpu_mem_mb, sum(gpus) AS cards FROM nodes n WHERE `+usable+` AND gpus > 0 GROUP BY 1, 2) c), '[]'),
+		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1)
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1

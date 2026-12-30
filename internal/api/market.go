@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"computemesh/internal/store"
 )
@@ -49,7 +50,7 @@ func (s *Server) listing(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	about := strings.TrimSpace(req.About)
-	if len(about) > 300 {
+	if utf8.RuneCountInString(about) > 300 {
 		http.Error(w, "description is longer than 300 characters", http.StatusBadRequest)
 		return
 	}
@@ -135,7 +136,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		} else {
 			s.tellAdmins(r.Context(), owner, message{subject: companyLabel(u.Account) + " asks to use your machines",
 				text:   "They would like to run their jobs on the machines you offer. Nothing runs until you accept.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Waiting for your answer"),
-				button: "Review request", page: "hardware"})
+				button: "Review request", page: "market/partners"})
 		}
 	}
 }
@@ -167,7 +168,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 	if req.Accept {
 		s.tellAdmins(r.Context(), req.Company, message{subject: companyLabel(u.Account) + " accepted your request",
 			text:   "You can now run jobs on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Accepted"),
-			button: "See their machines", page: "market"})
+			button: "See their machines", page: "market/machines"})
 	} else {
 		s.tellAdmins(r.Context(), req.Company, message{subject: "No partnership with " + companyLabel(u.Account),
 			text:   "They declined your request or ended the partnership. New jobs no longer run on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Declined"),

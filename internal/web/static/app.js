@@ -9,7 +9,7 @@ let key = sessionStorage.getItem("key");
 let nodes = [], allJobs = [], offers = [], me = {};
 let inbox = { notices: [], prices: [] };
 let bill = null;
-let market = { mine: {}, companies: [], incoming: [] }, marketTab = "", sharing = 0;
+let market = { mine: {}, companies: [], incoming: [] }, sharing = 0;
 const selected = new Set();
 let statusTab = "all", detailTab = "summary";
 // The Jobs page holds one page from the server; the rest are paged here.
@@ -473,7 +473,7 @@ async function measurePing() {
   }
   myPing = Math.max(1, Math.round(times.sort((a, b) => a - b)[1]));
 }
-// Latency is from this browser (0) or from a place the customer named; machines
+// Latency is from this browser (0) or from a place the consumer named; machines
 // measure the named places themselves.
 let places = [], measured = [], latencyLoaded = 0;
 const source = () => {
@@ -654,7 +654,7 @@ function drawAvailable(body) {
   const order = { latency: byDelay, price: (a, b) => a.amount - b.amount, size: (a, b) => b.mem - a.mem }[f.sort.value];
   shown.sort(order);
   body.replaceChildren(...paged("machinePager", "machines", shown, 10, () => drawAvailable(body)).map(m => machineRow(m, m.id === quickest)));
-  if (!shown.length) body.append(el("p", list.length ? "No machine matches these filters." : "No machine is available. Request capacity in the Marketplace, or add your own hardware.", "card muted"));
+  if (!shown.length) body.append(el("p", list.length ? "No machine matches these filters." : "No machine is available. Request access to a company, or add your own hardware.", "card muted"));
 }
 
 // A leaf marks a machine whose owner says it runs on renewable power.
@@ -691,7 +691,7 @@ function machineRow(m, best) {
   const distance = el("div", "", "distance");
   distance.append(el("span", "Latency", "label"), meter(m, best));
   const buy = el("div", "", "buy"), price = el("div", "", "price");
-  price.append(el("strong", m.own ? "Free" : m.amount ? money(m.amount) : "No price"), el("span", m.own ? "your machine" : "per hour", "sub"));
+  price.append(el("strong", m.own ? "Free" : m.amount ? price2(m.amount) : "No price"), el("span", m.own ? "your machine" : "per hour", "sub"));
   const act = el("div", "", "row-actions");
   if (m.rentable && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
   act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
@@ -775,7 +775,7 @@ function drawOverview() {
   $("ovAdd").hidden = !me.provider;
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   $("ovNotice").hidden = !asked.length;
-  $("ovNotice").textContent = asked.length ? `${asked.map(r => org(r.company)).join(", ")} asked to use your machines. Answer on the Hardware page →` : "";
+  $("ovNotice").textContent = asked.length === 1 ? `${org(asked[0].company)} asks to use your machines. Answer →` : asked.length ? `${asked.map(r => org(r.company)).join(", ")} ask to use your machines. Answer →` : "";
   $("kpis").replaceChildren(...headline());
   run(drawCharts);
   drawCapacity();
@@ -883,23 +883,10 @@ function sharingState(n) {
   return is("In marketplace", "requested", "Listed. No company has asked to use it yet.");
 }
 
-// Requests waiting for an answer, shown on each machine that could serve them.
-// A partnership is with the company, so accepting covers every offered machine.
-function requestsFor(n) {
-  if (!me.company_admin || !ownMachine(n) || n.private || n.blocked || !(n.isolated || n.sandboxed)) return [];
-  return (market.incoming ?? []).filter(r => !r.accepted).map(r => {
-    const line = el("div", "", "ask-row");
-    line.append(el("span", `${org(r.company)} asks to use your machines`),
-      button("Accept", () => acceptPartner(r.company), ""),
-      button("Decline", () => send("incoming", { company: r.company })));
-    return line;
-  });
-}
-
 function access(n) {
   const s = sharingState(n);
   const td = cell(el("span", s.label, "badge " + s.tone));
-  td.append(button(n.private ? "Share" : "Manage", () => openShare(n.id)), el("span", s.text, "sub"), el("span", level(n), "sub"), ...requestsFor(n));
+  td.append(button(n.private ? "Share" : "Manage", () => openShare(n.id)), el("span", s.text, "sub"), el("span", level(n), "sub"));
   return td;
 }
 
@@ -958,9 +945,9 @@ function drawShare() {
     : "These companies may, or want to, use your machines:");
   $("sharePartners").replaceChildren(...requests.map(r => {
     const row = el("div", "", "request");
-    row.append(el("strong", org(r.company)), ...partnerButtons(r));
+    row.append(el("strong", org(r.company)), badge(r.accepted ? "partner" : "requested"));
     return row;
-  }));
+  }), ...requests.some(r => !r.accepted) ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
 }
 
 // What the form shows follows what is chosen in it, saved or not.
@@ -977,7 +964,7 @@ function drawShareFields(n) {
 
 function drawEarnings() {
   const price = Math.round((+$("shareForm").elements.price.value || 0) * 1e6), share = 100 - (me.pricing?.fee_percent ?? 15);
-  $("earnings").textContent = price ? `Customers pay ${hourly(price)}. You receive €${(price * share / 100 / 1e6).toFixed(4)} per busy hour (${share}%).`
+  $("earnings").textContent = price ? `Consumers pay ${hourly(price)}. You receive €${(price * share / 100 / 1e6).toFixed(4)} per busy hour (${share}%).`
     : `Partners can use this machine only once it has a price. You receive ${share}% of it.`;
 }
 const shareTyped = e => {
@@ -1104,7 +1091,7 @@ function drawHardware() {
     if (n.green) where.append(leaf());
     if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
     name.append(el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
-    sharing.append(el("span", s.text, "sub wide"), ...requestsFor(n));
+    sharing.append(el("span", s.text, "sub wide"));
     if (n.reclaim_at) sharing.append(el("span", new Date(n.reclaim_at) > new Date() ? "Reclaimed from " + new Date(n.reclaim_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Reclaimed: only your jobs start here", "sub wide blocked-why"));
     if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
@@ -1469,9 +1456,9 @@ function termLines(t) {
 const terms = who => [`${who} can read the data of jobs that run on its machines.`,
   "You pay each machine's hourly price, billed per second with a 1-minute minimum.",
   "The price is fixed when you deploy. The machine is released when the job ends.", "Either side can end the partnership at any time."];
-const requestAccess = async c => await ask({ title: `Request capacity from ${org(c.name)}`,
+const requestAccess = async c => await ask({ title: `Request access to ${org(c.name)}`,
   text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(org(c.name))],
-  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version });
+  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`Request sent to ${org(c.name)}. Their admin has to accept it. You can follow it under Partners.`));
 const acceptPartner = async company => await ask({ title: `Accept ${org(company)}?`,
   text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${org(company)}'s jobs that run on your machines, and must handle it responsibly.`,
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
@@ -1480,11 +1467,6 @@ const acceptPartner = async company => await ask({ title: `Accept ${org(company)
 const endUse = async company => await ask({ title: `Stop sharing with ${org(company)}?`, text: "Their new jobs will no longer run on your machines.",
   ok: "End partnership", danger: true }) && send("incoming", { company });
 const actions = (...buttons) => { const td = el("td", "", "right"); td.append(...buttons); return td; };
-const partnerButtons = r => !me.company_admin ? [] : r.accepted
-  ? [button("End", () => endUse(r.company))]
-  : [button("Accept", () => acceptPartner(r.company), ""),
-     button("Decline", () => send("incoming", { company: r.company }))];
-
 // What a company states about itself, or nothing.
 function profileFacts(p = {}) {
   const box = el("div", "", "profileFacts");
@@ -1497,59 +1479,86 @@ function profileFacts(p = {}) {
   return box;
 }
 
-function agreementCell(r) {
-  const td = el("td", org(r.company)), lines = termLines(r.agreement);
-  const when = r.accepted_at ? `Agreed on ${r.accepted_at.slice(0, 10)}` : r.requested_at ? `Asked on ${r.requested_at.slice(0, 10)}` : "";
-  td.append(el("small", [when, ...lines.length ? lines : ["No conditions"]].filter(Boolean).join(" · "), "muted block"));
-  if (r.profile?.about) td.append(el("small", r.profile.about, "muted block"));
-  td.append(profileFacts(r.profile));
+// What was agreed with a partner company, under its name.
+function partnerCell(name, r, under) {
+  const td = identityCell(org(name), under), box = td.querySelector(".who > div"), lines = termLines(r.agreement);
+  if (r.profile?.about || r.about) box.append(el("small", r.about || r.profile.about));
+  box.append(profileFacts(r.profile), el("small", lines.length ? lines.join(" · ") : "No conditions"));
   return td;
 }
+const onDate = t => t ? new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "";
 
-function companyCard(c) {
-  const card = el("article", "", "card company");
-  const head = el("header", ""), name = el("div", "", "grow");
-  name.append(el("strong", org(c.name)), el("small", !c.online ? "No machines available right now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
+// "2 × Tesla T4 16 GB", one entry for each kind of card.
+const cardsText = cards => (cards ?? []).map(c => `${c.count > 1 ? c.count + " × " : ""}${c.model ? `${c.model} ${Math.round(c.mem_mb / 1024)} GB` : "GPU"}`);
+const endAccess = async c => await ask({ title: c.status === "partner" ? `End the partnership with ${org(c.name)}?` : `Withdraw the request to ${org(c.name)}?`,
+  text: c.status === "partner" ? "Your new jobs no longer run on their machines. To come back, request access again." : "They no longer see it. You can ask again later.",
+  ok: c.status === "partner" ? "End partnership" : "Withdraw", danger: true }) && send("requests", { owner: c.id, end: true });
+
+// Deploys to a company's machine: the cheapest free one if there is one.
+const runnable = c => offers.filter(o => o.partner && o.company === c.name && takesForms(o)).sort((a, b) => !!a.busy - !!b.busy || a.price - b.price);
+function runWith(c) {
+  const b = button("Run a job", () => openDeploy(0, runnable(c)[0].id), "");
+  b.disabled = !runnable(c).length;
+  if (b.disabled) b.title = "None of their machines is available right now.";
+  return b;
+}
+
+// The page redraws every few seconds; what was unfolded stays so.
+const unfolded = new Set();
+function companyCard(c, preview = false) {
+  const card = el("article", "", "card company"), head = el("header", ""), name = el("div", "", "grow");
+  const places = (c.countries ?? []).map(countryName).join(", ");
+  name.append(el("strong", org(c.name)), el("small", places || c.profile.location || "Location not stated", "muted"));
   head.append(el("span", initialsOf(c.name), "avatar"), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
+
+  // Only machines that are on now count, so say that instead of "no GPU".
+  const has = c.online ? el("dl", "", "offers") : el("p", "No machines available right now.", "offers none"), cards = cardsText(c.cards);
+  if (c.online) for (const [label, value, tone] of [["GPU", cards.join(", ") || "None", cards.length ? "strong" : "muted"], ["CPU", c.cpu ? `${c.cpu} cores` : "–"], ["Memory", c.mem_mb ? amount(c.mem_mb) : "–"]])
+    has.append(el("dt", label), el("dd", value, tone));
+
+  const facts = el("div", "", "chips");
+  if (c.online) facts.append(chip(`${plural(c.online, "machine")} online`, "green"));
+  if (c.online > c.standard) facts.append(chip("Isolated (VM)", "blue"));
+  if (c.standard) facts.append(chip("Standard (gVisor)"));
+  if (c.jobs) facts.append(chip(`${plural(c.jobs, "job")} done`));
+
   // A partner sees what was agreed; anyone else sees what would be asked today.
-  const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms");
-  const agreed = c.accepted_at ? `Agreed on ${c.accepted_at.slice(0, 10)}` : c.status ? "You accepted" : "Their terms";
-  deal.append(el("summary", `${agreed}: ${lines.length ? plural(lines.length, "condition") : "no conditions"}`));
-  const ul = el("ul", "");
+  const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms"), ul = el("ul", "");
+  deal.append(el("summary", `${plural(lines.length, "condition")}${c.accepted_at ? ` · agreed on ${onDate(c.accepted_at)}` : ""}`), ul);
   ul.append(...lines.map(l => el("li", l)));
-  deal.append(ul);
-  const stats = el("dl", "", "figures");
-  for (const [label, value] of [["CPUs", c.cpu], ["Memory", (c.mem_mb / 1024).toFixed(1) + " GB"], ["Jobs done", c.jobs]]) {
-    const box = el("div", "");
-    box.append(el("dt", label), el("dd", value));
-    stats.append(box);
-  }
-  const levels = el("div", "", "chips");
-  if (c.online > c.standard) levels.append(chip(`Isolated × ${c.online - c.standard}`, "blue"));
-  if (c.standard) levels.append(chip(`Standard (gVisor) × ${c.standard}`));
-  if (me.pricing && c.price_to) levels.append(chip(c.price_from === c.price_to ? hourly(c.price_to) : `From ${hourly(c.price_from)}`));
-  const foot = el("footer", "");
-  if (me.company_admin) foot.append(c.status
-    ? button(c.status === "partner" ? "End partnership" : "Withdraw request", () => send("requests", { owner: c.id, end: true }))
-    : button("Request capacity", () => requestAccess(c), ""));
-  else if (!c.status) foot.append(el("span", "Your company admin can request capacity", "muted"));
-  card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), profileFacts(c.profile), stats, levels, deal, foot);
+  deal.open = unfolded.has(c.id);
+  deal.ontoggle = () => deal.open ? unfolded.add(c.id) : unfolded.delete(c.id);
+
+  const foot = el("footer", ""), price = el("div", "", "price");
+  if (me.pricing && c.price_to) price.append(el("strong", price2(c.price_from)), el("span", c.price_from === c.price_to ? "per hour" : "per hour and up", "sub"));
+  foot.append(price);
+  if (preview) foot.append(el("span", "Request access", "fake"));
+  else if (c.status === "partner") {
+    if (me.consumer) foot.append(runWith(c));
+    if (me.company_admin) foot.append(...dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]]).childNodes);
+  } else if (!me.company_admin) foot.append(el("span", c.status ? "Waiting for their answer" : "Your company admin can request access", "muted"));
+  else foot.append(c.status ? button("Withdraw request", () => endAccess(c)) : button("Request access", () => requestAccess(c), ""));
+  card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), has, facts, profileFacts({ ...c.profile, location: places ? c.profile.location : "" }), ...lines.length ? [deal] : [], foot);
   return card;
 }
 
 function drawCompanies() {
-  const companies = market.companies ?? [];
-  const f = $("companyFilters").elements, q = f.q.value.trim().toLowerCase();
-  const shown = companies.filter(c => `${c.name} ${org(c.name)} ${c.about}`.toLowerCase().includes(q)
+  const companies = market.companies ?? [], form = $("companyFilters"), f = form.elements, q = f.q.value.trim().toLowerCase();
+  whereOptions(f.where, companies.flatMap(c => (c.countries ?? []).map(country => ({ country }))));
+  const shown = companies.filter(c => `${c.name} ${org(c.name)} ${c.about} ${c.profile.legal_name} ${cardsText(c.cards)}`.toLowerCase().includes(q)
+    && (!f.where.value || (c.countries ?? []).some(country => inPlace({ country }, f.where.value)))
     && (!f.level.value || (f.level.value === "standard" ? c.standard > 0 : c.online > c.standard))
-    && (!f.status.value || (c.status || "none") === f.status.value)
+    && (!f.gpu.checked || c.cards?.length)
     && (!f.online.checked || c.online > 0));
-  $("companyFilters").hidden = !companies.length;
-  shown.sort((a, b) => !!b.online - !!a.online);
+  form.hidden = !companies.length;
+  $("clearCompanies").hidden = !(q || f.where.value || f.level.value || f.gpu.checked || f.online.checked);
+  // Partners first, then whoever is online, then whoever has a GPU.
+  const rank = c => (c.status === "partner") * 4 + !!c.online * 2 + !!c.cards?.length;
+  shown.sort((a, b) => rank(b) - rank(a));
   const list = paged("companyPager", "companies", shown, 12, drawCompanies);
-  $("mCompanies").replaceChildren(...list.length ? list.map(companyCard)
-    : [el("p", companies.length ? "No company matches these filters." : "No company offers capacity yet.", "card muted empty")]);
+  $("mCompanies").replaceChildren(...list.length ? list.map(c => companyCard(c))
+    : [el("p", companies.length ? "No company matches these filters." : "No company is listed yet. When one is, you can request access here.", "card muted empty")]);
 }
 // A changed filter starts again at the first page. Reset clears the fields first.
 for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAvailable($("mAvailable"))], ["companyFilters", "companies", drawCompanies]]) {
@@ -1572,46 +1581,128 @@ function drawMarket() {
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
 
-  const companies = m.companies ?? [], offering = !me.admin && me.provider;
+  if (me.admin) {
+    for (const id of ["mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox"]) $(id).hidden = true;
+    return;
+  }
+  // Each view has its own address, so links and the Back button work.
+  const asked = (m.incoming ?? []).filter(r => !r.accepted), selling = me.provider;
+  const mayOffer = selling || me.company_admin;
+  const wanted = location.hash.split("/")[2] || "companies";
+  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || !["companies", "machines", "offer", "partners"].includes(wanted) ? "companies" : wanted;
+  const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
+  const finding = view === "companies" || view === "machines";
+  tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
+    ["partners", asked.length && me.company_admin ? `Partners · ${asked.length} to answer` : "Partners"]], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
-  const free = usable.filter(o => !o.busy).length + own.filter(n => nodeState(n) === "online").length;
-  $("mKpis").hidden = $("mTabs").hidden = me.admin;
-  $("mKpis").replaceChildren(
-    kpi("Partner companies", String(companies.filter(c => c.status === "partner").length), plural(companies.filter(c => c.status === "requested").length, "request") + " waiting"),
-    kpi("Companies listed", String(companies.length), `${companies.filter(c => c.online).length} online now`),
-    ...me.consumer ? [kpi("Machines you can use", String(own.length + usable.length), `${own.length} yours · ${usable.length} from partners`),
-      kpi("Free now", String(free), "Ready to take a job")] : []);
-  const views = [["companies", "Companies"], ...me.consumer ? [["machines", `Machines ${own.length + usable.length}`]] : [], ...offering ? [["offer", "Your offer"]] : [], ...me.company_admin ? [["profile", "Company profile"]] : []];
-  if (!views.some(v => v[0] === marketTab)) marketTab = me.consumer ? "companies" : "offer";
-  if (!me.admin) tabs($("mTabs"), views, marketTab, t => { marketTab = t; drawMarket(); });
-  $("directoryCard").hidden = me.admin || marketTab !== "companies";
-  $("mAvailableCard").hidden = me.admin || marketTab !== "machines";
-  $("offerBox").hidden = me.admin || marketTab !== "offer";
-  const pf = $("profileForm");
-  pf.hidden = me.admin || marketTab !== "profile";
-  if (!pf.dataset.edited) for (const k of ["legal_name", "website", "location", "contact", "about"]) pf.elements[k].value = m.profile?.[k] ?? "";
-
-  drawAvailable($("mAvailable"));
-  drawCompanies();
-
-  rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawMarket), n => [el("td", `${short(n.owner)} #${n.id}`, "name"),
-    el("td", `${n.cpu} CPUs · ${n.mem_mb} MB`), access(n)], "No machines yet. Add one on the Hardware page.");
-  rows($("mIncoming"), m.incoming ?? [], r => [agreementCell(r), cell(badge(r.accepted ? "partner" : "requested")),
-    actions(...partnerButtons(r))], "No requests yet.");
-
-  const used = partnered(), offered = nodes.filter(n => (n.isolated || n.sandboxed) && !n.private);
-  $("offerTitle").textContent = used.length ? `Sharing with ${used.map(org).join(", ")}`
-    : !offered.length ? "Nothing is offered yet"
-    : (m.incoming ?? []).length ? "A company is waiting for your answer"
-    : !m.mine.listed ? "Step 1: publish your company"
-    : !m.mine.approved ? "Step 2: waiting for operator review" : "Listed. Waiting for a company to ask";
-  $("offerText").textContent = `${offered.length} of ${nodes.length} machines offered. Partners must be accepted by you before they can run anything.`;
-
-  const f = $("listingForm");
-  f.hidden = !me.company_admin;
-  if (!f.dataset.edited) { f.elements.listed.checked = !!m.mine.listed; f.elements.about.value = m.mine.about ?? ""; fillTerms(f, m.mine.terms ?? {}); }
-  $("listingState").textContent = !m.mine.listed ? "Not listed." : m.mine.approved ? "Listed." : "Waiting for the operator's approval.";
+  $("mView").hidden = !finding || !me.consumer;
+  tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`]], view, go);
+  // How it works, until there is a first partner.
+  $("mPath").hidden = view !== "companies" || !me.consumer || (m.companies ?? []).some(c => c.status === "partner");
+  $("directoryCard").hidden = view !== "companies";
+  $("mAvailableCard").hidden = view !== "machines";
+  $("offerBox").hidden = view !== "offer";
+  $("partnersBox").hidden = view !== "partners";
+  if (view === "companies") drawCompanies();
+  if (view === "machines") drawAvailable($("mAvailable"));
+  if (view === "offer") drawOffer();
+  if (view === "partners") drawPartners();
 }
+const marketNote = text => { $("mNote").textContent = text; $("mNote").hidden = false; };
+
+// ---- your offer ----
+const canOffer = n => (n.isolated || n.sandboxed) && !n.private && !n.blocked;
+function drawOffer() {
+  const f = $("offerForm"), m = market;
+  f.hidden = !me.company_admin;
+  $("sellBox").hidden = $("offeredCard").hidden = $("offerSteps").hidden = !me.provider;
+  if (!f.dataset.edited) {
+    for (const k of ["legal_name", "website", "location", "contact"]) f.elements[k].value = m.profile?.[k] ?? "";
+    f.elements.about.value = m.mine.about || m.profile?.about || "";
+    f.elements.listed.checked = !!m.mine.listed;
+    fillTerms(f, m.mine.terms ?? {});
+  }
+  const mine = nodes.filter(canOffer), priced = mine.filter(n => n.price || !me.pricing);
+  const steps = [
+    ["Describe your company", !!(m.mine.about || m.profile?.about), "Fill in the description and save."],
+    ["Add a machine to share", !!mine.length, nodes.length ? "Choose Share next to a machine below." : "Open Hardware and add one.", nodes.length ? "" : "#/hardware"],
+    ...me.pricing ? [["Set its price", !!priced.length, "Choose Manage next to the machine below."]] : [],
+    ["Show your company", !!m.mine.listed, "Tick the box in the form and save."],
+    ["Approval by the operator", !!(m.mine.listed && m.mine.approved), m.mine.listed ? "Waiting for the operator. Nothing for you to do." : "Starts when you show your company."],
+  ];
+  const left = steps.filter(s => !s[1]).length;
+  $("offerTitle").textContent = left ? `${plural(left, "step")} left` : "You are in the marketplace";
+  $("offerChecks").replaceChildren(...steps.map(([label, done, hint, href]) => {
+    const li = el("li", "", done ? "ok" : ""), words = el("div");
+    words.append(el("strong", label));
+    if (!done) { const h = el(href ? "a" : "small", hint); if (href) h.href = href; words.append(h); }
+    li.append(el("span", done ? "✓" : "", "tick"), words);
+    li.ariaLabel = `${label}: ${done ? "done" : "to do"}`;
+    return li;
+  }));
+  rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawOffer), n => {
+    const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}`);
+    if (cardText(n)) size.append(el("span", cardText(n), "sub"));
+    return [el("td", `${short(n.owner)} #${n.id}`, "name"), size, el("td", hourly(n.price)), access(n)];
+  }, "No machines yet. Add one on the Hardware page.");
+  drawPreview();
+}
+
+// The company's card as others see it, with what is typed right now.
+function drawPreview() {
+  const f = $("offerForm").elements, on = nodes.filter(n => canOffer(n) && n.online && !n.paused && (n.price || !me.pricing));
+  $("aboutLeft").textContent = `${f.about.value.length} of 300 characters`;
+  $("previewBox").hidden = !me.company_admin;
+  const cards = {};
+  for (const n of on) if (n.gpus) (cards[`${n.gpu_model}/${n.gpu_mem_mb}`] ??= { model: n.gpu_model, mem_mb: n.gpu_mem_mb, count: 0 }).count += n.gpus;
+  const prices = on.map(n => n.price).filter(Boolean), t = readTerms($("offerForm")), lines = termLines(t);
+  $("conditionsSum").textContent = lines.length ? `${lines.length} set` : "none: any partner, any time";
+  $("offerPreview").replaceChildren(companyCard({ id: "preview", name: me.account, about: f.about.value.trim(), status: "", terms: t, online: on.length, jobs: 0,
+    standard: on.filter(n => !n.isolated).length, cpu: sum(on, "cpu"), mem_mb: sum(on, "mem_mb"), cards: Object.values(cards), countries: [...new Set(on.map(n => n.country).filter(Boolean))],
+    price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0),
+    profile: { legal_name: f.legal_name.value.trim(), website: f.website.value.trim(), location: f.location.value.trim(), contact: f.contact.value.trim() } }, true));
+}
+
+// ---- partners ----
+function drawPartners() {
+  const m = market, admin = me.company_admin, asked = (m.incoming ?? []).filter(r => !r.accepted), using = (m.incoming ?? []).filter(r => r.accepted);
+  const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested");
+  const block = (heading, note, list, cells, tone) => {
+    if (!list.length) return [];
+    const card = el("div", "", "card flush" + (tone ? " " + tone : "")), bar = el("div", "", "cardbar"), words = el("div"), scroll = el("div", "", "scroll"), table = el("table", "", "people"), body = el("tbody");
+    words.append(el("h2", heading), el("small", note, "muted"));
+    bar.append(words);
+    rows(body, list, cells, "");
+    table.append(body);
+    scroll.append(table);
+    card.append(bar, scroll);
+    return [card];
+  };
+  const does = (...buttons) => { const box = el("div", "", "row-actions"); box.append(...buttons); return cell(box, "right"); };
+  const shown = [
+    ...block("Waiting for your answer", "Nothing of theirs runs on your machines until you accept.", asked,
+      r => [partnerCell(r.company, r, `Asked to use your machines on ${onDate(r.requested_at)}`),
+        does(...admin ? [button("Decline", async () => await ask({ title: `Decline ${org(r.company)}?`, text: "They are told by email. They can ask again.", ok: "Decline", danger: true }) && send("incoming", { company: r.company })),
+          button("Accept", () => acceptPartner(r.company), "")] : [el("span", "Your company admin answers", "muted")])], "urgent"),
+    ...block("Companies whose machines you use", "", theirs, c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${c.accepted_at ? ` · partner since ${onDate(c.accepted_at)}` : ""}`),
+      ...me.consumer ? [does(runWith(c))] : [],
+      ...admin ? [dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]])] : []]),
+    ...block("Companies that use your machines", "", using, r => [partnerCell(r.company, r, r.accepted_at ? `Partner since ${onDate(r.accepted_at)}` : "Partner"),
+      ...admin ? [dots(org(r.company), () => [["Stop sharing with them", () => endUse(r.company), { danger: true }]])] : []]),
+    ...block("Requests you sent", "You get an email when they answer.", sent, c => [partnerCell(c.name, c, "Waiting for their answer"),
+      ...admin ? [does(button("Withdraw", () => endAccess(c)))] : []]),
+  ];
+  if (!shown.length) {
+    const none = el("div", "", "card empty");
+    none.append(el("h2", "No partners yet"), el("p", me.provider ? "Request access to a company, or complete your offer so others can find you." : "Request access to a company to run jobs on its machines.", "muted"),
+      button("Find capacity", () => { location.hash = "#/market"; }, ""));
+    shown.push(none);
+  }
+  $("partnersBox").replaceChildren(...shown);
+}
+
+for (const name of ["from", "to"]) $("offerForm").elements[name].replaceChildren(...Array.from({ length: name === "to" ? 25 : 24 }, (_, h) =>
+  new Option(`${String(h).padStart(2, "0")}:00`, h)));
 function fillTerms(f, t) {
   const e = f.elements;
   e.from.value = t.from || 0;
@@ -1630,32 +1721,27 @@ const readTerms = f => ({
   countries: f.elements.countries.value.split(/[\s,]+/).filter(Boolean),
   vm_only: f.elements.vm_only.checked, notes: f.elements.notes.value,
 });
+$("offerForm").oninput = () => { $("offerForm").dataset.edited = "1"; $("offerSaved").textContent = "Not saved yet"; drawPreview(); };
+$("offerForm").onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target, f = form.elements, save = form.querySelector(".actions button"), about = f.about.value.trim();
+  const post = (path, body) => api("/v1/market/" + path, { method: "POST", body: JSON.stringify(body) });
+  $("offerError").textContent = "";
+  save.disabled = true;
+  try {
+    await post("profile", { legal_name: f.legal_name.value, website: f.website.value, location: f.location.value, contact: f.contact.value, about });
+    if (me.provider) await post("listing", { listed: f.listed.checked, about, terms: readTerms(form) });
+    delete form.dataset.edited;
+    $("offerSaved").textContent = "Saved";
+    await refresh();
+  } catch (err) { $("offerError").textContent = err.message; }
+  save.disabled = false;
+};
 $("moreFilters").onclick = () => {
   const box = $("extraFilters");
   box.hidden = !box.hidden;
   $("moreFilters").ariaExpanded = String(!box.hidden);
 };
-$("profileForm").oninput = () => $("profileForm").dataset.edited = "1";
-$("profileForm").onsubmit = e => {
-  e.preventDefault();
-  const f = e.target;
-  run(async () => {
-    await send("profile", Object.fromEntries(new FormData(f)));
-    delete f.dataset.edited;
-    drawMarket();
-  });
-};
-$("listingForm").oninput = () => $("listingForm").dataset.edited = "1";
-$("listingForm").onsubmit = e => {
-  e.preventDefault();
-  const f = e.target;
-  run(async () => {
-    await send("listing", { listed: f.elements.listed.checked, about: f.elements.about.value, terms: readTerms(f) });
-    delete f.dataset.edited;
-    drawMarket();
-  });
-};
-
 // ---- CI/CD ----
 const CI_HOSTS = {
   github: { token: "GitHub token", placeholder: "github_pat_…", repo: "your-name/your-repo",
@@ -1838,7 +1924,9 @@ addEventListener("hashchange", forgetKey);
 // ---- billing ----
 // Amounts arrive in millionths of a euro.
 const money = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toFixed(4);
-const hourly = price => price ? `${money(price)}/hour` : "No price set";
+// €0.35, and €0.0042 where the small digits matter.
+const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const hourly = price => price ? `${price2(price)} per hour` : "No price set";
 const BILLING_RULES = "Billed per second of running time, at least 1 minute. The price is fixed when the job is deployed, and the machine is released when the job ends.";
 const kinds = { credit: "Credit", charge: "Job charge", earning: "Earning", fee: "ComputeMesh fee" };
 
@@ -2167,7 +2255,7 @@ async function refresh() {
     $(id).title = plural(n, what) + " waiting for your answer";
     return n;
   };
-  const waiting = badgeOn("nAsks", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
+  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length : 0, "partnership request")
     + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length : 0, "company profile");
   // Requests of ours that were accepted since this browser last showed them.
   const partners = (market.companies ?? []).filter(c => c.status === "partner").map(c => c.name);
@@ -2451,7 +2539,7 @@ function pickRow(m, title, from, best) {
   const distance = el("span", "", "distance");
   distance.append(m.offline ? el("span", "–", "muted") : meter(m, best));
   const price = el("span", "", "price");
-  price.append(el("strong", m.mine ? "Free" : m.price ? money(m.price) : "–"), el("span", m.mine ? "yours" : "per hour", "sub"));
+  price.append(el("strong", m.mine ? "Free" : m.price ? price2(m.price) : "–"), el("span", m.mine ? "yours" : "per hour", "sub"));
   label.append(size, distance, price);
   return label;
 }
