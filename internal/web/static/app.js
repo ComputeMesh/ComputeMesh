@@ -14,7 +14,7 @@ const selected = new Set();
 let statusTab = "all", detailTab = "summary";
 // The Jobs page holds one page from the server; the rest are paged here.
 let pageJobs = [], jobCounts = {}, matchCounts = {};
-const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, offered: 1, files: 1 };
+const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, offered: 1, files: 1, accounts: 1 };
 
 async function api(path, options = {}) {
   await renew().catch(e => { signOut(e.message); throw e; });
@@ -134,16 +134,33 @@ function rows(body, list, cells, empty) {
     return tr;
   }));
   if (!list.length) {
-    const tr = document.createElement("tr"), td = el("td", empty, "muted");
+    const tr = document.createElement("tr"), td = el("td", "", "muted");
+    td.append(empty);
     td.colSpan = body.parentElement.tHead.rows[0].cells.length;
     tr.append(td);
     body.append(tr);
   }
 }
 
+// What an empty page says: what belongs here, and the button that starts it.
+function blank(heading, text, action) {
+  const box = el("div", "", "blank");
+  box.append(el("strong", heading), el("p", text), ...(action ? [action] : []));
+  return box;
+}
+
+const amount = mb => mb >= 1024 ? `${(+(mb / 1024).toFixed(1)).toLocaleString("en")} GB` : `${mb} MB`;
 const cell = (child, className = "") => { const td = el("td", "", className); td.append(child); return td; };
-const duration = s => s < 60 ? s.toFixed(1) + " s" : s < 3600 ? (s / 60).toFixed(1) + " min" : (s / 3600).toFixed(1) + " h";
+const duration = s => s < 60 ? +s.toFixed(1) + " s" : s < 3600 ? +(s / 60).toFixed(1) + " min" : +(s / 3600).toFixed(1) + " h";
 const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+// "5 min ago"; the exact time shows on hover.
+function since(t) {
+  const s = (Date.now() - new Date(t)) / 1000;
+  const span = el("span", s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago`
+    : s < 7 * 86400 ? `${plural(Math.floor(s / 86400), "day")} ago` : when(t), "since");
+  span.title = new Date(t).toLocaleString();
+  return span;
+}
 const title = j => j.name || (j.command ?? []).at(-1) || "(image default)";
 // A company's short name the way people read it: "example-labs-gmbh" becomes
 // "Example Labs GmbH". The server does the same in emails (label.go).
@@ -405,8 +422,9 @@ async function loadJobs() {
 const reloadJobs = () => { selected.clear(); return run(loadJobs); };
 
 function tabs(container, items, current, choose) {
-  container.replaceChildren(...items.map(([id, label]) => {
+  container.replaceChildren(...items.map(([id, label, count]) => {
     const b = button(label, () => choose(id), "");
+    if (count != null) b.append(el("span", count, "n"));
     b.ariaSelected = String(id === current);
     return b;
   }));
@@ -419,10 +437,12 @@ function stateCell(j) {
   return td;
 }
 
+const noJobs = () => blank("No jobs yet", "A job runs your container or a ready-made task on a machine you choose.", button("Deploy your first job", () => openDeploy(), ""));
+
 function drawJobs() {
   const count = s => s === "all" ? total(matchCounts) : matchCounts[s] ?? 0;
   tabs($("tabs"), ["all", "pending", "running", "succeeded", "failed", "cancelled"].map(s =>
-    [s, `${s[0].toUpperCase() + s.slice(1)} ${count(s)}`]), statusTab, s => { statusTab = s; at.jobs = 1; reloadJobs(); });
+    [s, s[0].toUpperCase() + s.slice(1), count(s)]), statusTab, s => { statusTab = s; at.jobs = 1; reloadJobs(); });
   pager($("jobPager"), "jobs", count(statusTab), 25, reloadJobs);
   const list = pageJobs;
   // Never act on rows the user cannot see.
@@ -433,15 +453,16 @@ function drawJobs() {
     box.checked = selected.has(j.id);
     box.ariaLabel = "Select job " + j.id;
     box.onchange = () => { box.checked ? selected.add(j.id) : selected.delete(j.id); drawSelection(list); };
-    return [cell(box, "check"), stateCell(j), nameCell(j), machineCell(j),
-      el("td", j.seconds ? duration(j.seconds) : "–"), el("td", when(j.created_at)), dots("job " + j.id, jobMenu(j))];
-  }, total(jobCounts) ? "No jobs match." : "No jobs yet. Choose Deploy job to run one.");
+    return [cell(box, "check"), nameCell(j), stateCell(j), machineCell(j),
+      el("td", j.seconds ? duration(j.seconds) : "–"), cell(since(j.created_at)), dots("job " + j.id, jobMenu(j))];
+  }, total(jobCounts) ? "No jobs match." : noJobs());
   $("all").onchange = () => { list.forEach(j => $("all").checked ? selected.add(j.id) : selected.delete(j.id)); drawJobs(); };
   drawSelection(list);
 }
 
 function drawSelection(list) {
   const chosen = list.filter(j => selected.has(j.id));
+  $("bulk").hidden = !chosen.length;
   $("selected").textContent = chosen.length ? `${chosen.length} selected` : "";
   $("all").checked = !!list.length && chosen.length === list.length;
   $("bulkRun").disabled = !chosen.some(j => !active(j));
@@ -714,35 +735,69 @@ function kpi(label, value, note, href) {
   return card;
 }
 
-const gb = mb => (mb / 1024).toFixed(1) + " GB";
 const sum = (list, key) => list.reduce((t, x) => t + x[key], 0);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// The four figures that matter for what this person does here.
+// At most four figures: the ones that matter for what this person does here.
 function headline() {
   const count = s => jobCounts[s] ?? 0;
   const own = nodes.filter(n => n.online && !n.paused && !n.blocked);
-  const tiles = [];
-  if (me.consumer) {
-    const free = [...own.filter(ownMachine), ...offers.filter(o => o.partner && !o.busy)];
-    const done = count("succeeded"), failed = count("failed");
-    tiles.push(
-      kpi("Available capacity", `${sum(free, "cpu")} CPUs`, `${gb(sum(free, "mem_mb"))} on ${plural(free.length, "machine")}`),
-      kpi("Active jobs", count("running") + count("pending"), `${count("running")} running · ${count("pending")} waiting`, "#/jobs"),
-      kpi("Success rate", done + failed ? Math.round(100 * done / (done + failed)) + "%" : "–", `${done} succeeded · ${failed} failed`, "#/jobs"));
-  }
-  if (me.provider) {
-    const offered = nodes.filter(n => sharingState(n).tone === "shared");
-    tiles.push(
-      kpi("Machines online", `${own.length} / ${nodes.length}`, `${plural(sum(own, "cpu"), "CPU")} · ${gb(sum(own, "mem_mb"))}`, "#/hardware"),
-      kpi("Shared with partners", offered.length, [...new Set(offered.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet", me.company ? "#/market" : ""));
-  }
+  const jobs = kpi("Active jobs", count("running") + count("pending"), `${count("running")} running · ${count("pending")} waiting`, "#/jobs");
+  const done = count("succeeded"), failed = count("failed");
+  const rate = kpi("Success rate", done + failed ? Math.round(100 * done / (done + failed)) + "%" : "–", `${done} succeeded · ${failed} failed`, "#/jobs");
+  const lent = nodes.filter(n => sharingState(n).tone === "shared").length;
+  const machines = kpi("Machines online", `${own.length} of ${nodes.length}`, `${plural(sum(own, "cpu"), "CPU")} · ${amount(sum(own, "mem_mb"))} · ${lent} shared`, "#/hardware");
+  const tiles = [...me.consumer ? [jobs] : [], ...me.consumer && !(me.provider && me.pricing) ? [rate] : [], ...me.provider ? [machines] : []];
   if (me.pricing && bill) {
-    if (me.provider) tiles.push(kpi("Earned", money(bill.earned), "From successful partner jobs", "#/billing"));
-    if (me.consumer) tiles.push(kpi(me.admin ? "Platform fees" : "Balance", money(bill.balance),
-      `${money(bill.spent)} spent · ${money(bill.reserved)} held`, "#/billing"));
+    if (me.consumer) tiles.push(kpi(me.admin ? "Platform fees" : "Balance", euro(bill.balance), `${euro(bill.month_spent)} ${me.admin ? "paid by consumers" : "spent"} this month`, "#/billing"));
+    if (me.provider && !me.admin) tiles.push(kpi("Earned", euro(bill.earned), "From partners' jobs, in total", "#/billing"));
   }
   return tiles;
+}
+
+// What waits for this person: [what, why, button, where it is dealt with].
+function toDo() {
+  const list = [], prices = inbox.prices ?? [];
+  const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
+  const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
+  if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/market/partners"]);
+  if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
+  if (reviews.length) list.push([`${plural(reviews.length, "company profile")} to approve`, "It appears in the marketplace after you approve it.", "Review", "#/market"]);
+  const away = me.provider ? nodes.filter(n => ownMachine(n) && !n.online) : [];
+  if (away.length) list.push([away.length === 1 ? `${short(away[0].owner)} is offline` : `${away.length} machines are offline`, "No new jobs start there until the machine is back.", "Open Hardware", "#/hardware"]);
+  const stuck = allJobs.filter(j => j.state === "pending" && j.waiting);
+  if (stuck.length) list.push([stuck.length === 1 ? `${title(stuck[0])} is waiting` : `${stuck.length} jobs are waiting`, stuck[0].waiting, "Open", stuck.length === 1 ? "#/jobs/" + stuck[0].id : "#/jobs"]);
+  if (me.consumer && me.pricing && !me.admin && bill && bill.balance <= 0 && offers.some(o => o.partner)) list.push(["No credit left", "Jobs on partners' machines need credit. Ask the operator to add some.", "Open Billing", "#/billing"]);
+  return list;
+}
+
+// A row that says something and has one button on the right.
+function taskRow(heading, text, ...buttons) {
+  const li = el("li"), words = el("div");
+  words.append(el("strong", heading), el("span", text, "sub"));
+  li.append(words, ...buttons);
+  return li;
+}
+
+// The first steps of a new company, until it has run a job or added a machine.
+function firstSteps() {
+  const steps = [];
+  if (me.consumer && !total(jobCounts)) steps.push(
+    ["Get a machine to run on", offers.some(o => o.partner) || deployable().length > 0, "Request access to a company in the marketplace", "#/market"],
+    ["Run your first job", false, "Choose Deploy job above and pick a ready-made task", ""]);
+  if (me.provider && !nodes.length) steps.push(
+    ["Add your first machine", false, "Choose Add hardware above and run one command on it", ""],
+    ["Share it and earn", false, "Set a price and show your company in the marketplace", "#/market/offer"]);
+  return steps;
+}
+
+function checkRow([label, done, hint, href]) {
+  const li = el("li", "", done ? "ok" : ""), words = el("div");
+  words.append(el("strong", label));
+  if (!done) { const h = el(href ? "a" : "small", hint); if (href) h.href = href; words.append(h); }
+  li.append(el("span", done ? "✓" : "", "tick"), words);
+  li.ariaLabel = `${label}: ${done ? "done" : "to do"}`;
+  return li;
 }
 
 function capacityRow(name, detail, state, action) {
@@ -755,32 +810,31 @@ function capacityRow(name, detail, state, action) {
 
 function drawCapacity() {
   const list = me.consumer ? [
-    ...deployable().filter(n => nodeState(n) !== "offline").map(n => capacityRow(`${short(n.owner)} #${n.id}`, `Your company · ${n.cpu} CPU · ${n.mem_mb} MB · ${level(n)}`, nodeState(n),
+    ...deployable().filter(n => nodeState(n) !== "offline").map(n => capacityRow(`${short(n.owner)} #${n.id}`, `Your company · ${n.cpu} CPU · ${amount(n.mem_mb)}`, nodeState(n),
       button("Deploy", () => openDeploy(0, n.id)))),
-    ...offers.filter(o => o.partner).map(o => capacityRow(`${org(o.company)} #${o.id}`, `${o.cpu} CPU · ${o.mem_mb} MB · ${offerLevel(o)} · ${hourly(o.price)}`, o.busy ? "busy" : "online",
+    ...offers.filter(o => o.partner).map(o => capacityRow(`${org(o.company)} #${o.id}`, `${o.cpu} CPU · ${amount(o.mem_mb)}${cardText(o) ? " · " + cardText(o) : ""} · ${hourly(o.price)}`, o.busy ? "busy" : "online",
       button("Deploy", () => openDeploy(0, o.id))))]
-    : nodes.map(n => capacityRow(`${short(n.owner)} #${n.id}`, `${n.cpu} CPU · ${n.mem_mb} MB · ${sharingState(n).label} · ${hourly(n.price)}`, nodeState(n),
+    : nodes.map(n => capacityRow(`${short(n.owner)} #${n.id}`, `${n.cpu} CPU · ${amount(n.mem_mb)} · ${sharingState(n).label} · ${hourly(n.price)}`, nodeState(n),
       button("Manage", () => openShare(n.id))));
   $("capTitle").textContent = me.consumer ? "Available machines" : "Your machines";
-  $("capLink").textContent = me.consumer ? (me.company ? "Find more" : "") : "View all";
+  $("capLink").textContent = me.consumer ? (me.company ? "Marketplace" : "") : "View all";
   $("capLink").href = me.consumer ? "#/market" : "#/hardware";
-  $("capacityList").replaceChildren(...list.length ? list : [el("li", "No machine is online.", "muted")]);
+  $("capacityList").replaceChildren(...list.length ? list.slice(0, 5) : [el("li", "No machine is online.", "muted")]);
 }
 
 function drawOverview() {
-  $("ovOrg").textContent = me.company ? org(me.account) : "";
-  $("ovSub").textContent = me.consumer && me.provider ? "Your jobs, machines and spending at a glance."
-    : me.consumer ? "Your jobs, capacity and spending at a glance." : "Your machines, partners and earnings at a glance.";
-  $("ovMarket").hidden = !(me.company || me.admin);
+  $("ovOrg").textContent = me.company ? org(me.account) : me.admin ? "Operator" : "";
   $("ovAdd").hidden = !me.provider;
-  const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
-  $("ovNotice").hidden = !asked.length;
-  $("ovNotice").textContent = asked.length === 1 ? `${org(asked[0].company)} asks to use your machines. Answer →` : asked.length ? `${asked.map(r => org(r.company)).join(", ")} ask to use your machines. Answer →` : "";
+  const todo = toDo(), steps = me.company ? firstSteps() : [];
+  $("attention").hidden = !todo.length;
+  $("attentionList").replaceChildren(...todo.map(([heading, text, label, where]) => taskRow(heading, text, button(label, () => { location.hash = where; }))));
+  $("startCard").hidden = !steps.length;
+  $("startList").replaceChildren(...steps.map(checkRow));
   $("kpis").replaceChildren(...headline());
   run(drawCharts);
   drawCapacity();
-  rows($("recent"), allJobs.slice(0, 8), j => [nameCell(j), stateCell(j), machineCell(j),
-    el("td", when(j.created_at)), dots("job " + j.id, jobMenu(j))], "No jobs yet. Choose Deploy job to run your first one.");
+  rows($("recent"), allJobs.slice(0, 5), j => [nameCell(j), stateCell(j), machineCell(j),
+    cell(since(j.created_at)), dots("job " + j.id, jobMenu(j))], noJobs());
 }
 
 async function setPartner(node, company, add) {
@@ -912,7 +966,7 @@ function drawShare() {
   if (!n) return $("share").close();
   const s = sharingState(n), f = $("shareForm").elements, capable = n.isolated || n.sandboxed;
   $("shareTitle").textContent = "Share " + short(n.owner);
-  $("shareSub").textContent = `#${n.id} · ${n.cpu} CPUs · ${n.mem_mb} MB · ${n.arch} · ${level(n)}`;
+  $("shareSub").textContent = `#${n.id} · ${n.cpu} CPUs · ${amount(n.mem_mb)} · ${n.arch} · ${level(n)}`;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
   // Typed values are kept: the page redraws itself every few seconds.
   if (!$("shareForm").dataset.edited) {
@@ -1021,28 +1075,44 @@ async function askReclaim(n) {
     return reclaim(n, { minutes: 10 });
 }
 
-// What changed about the machines you use.
+// ---- notifications ----
+const NOTICE_KINDS = { price: ["Price change", "€"], stopped: ["Job stopped", "!"], reclaimed: ["Machine taken back", "↩"] };
+let noticeTab = "all";
 function drawNotices() {
-  const list = inbox.notices ?? [], prices = inbox.prices ?? [];
-  const unread = list.filter(n => !n.read).length;
-  $("nNotices").textContent = unread > 99 ? "99+" : unread;
-  $("nNotices").hidden = !unread;
-  $("priceAlert").hidden = !prices.length;
-  $("priceAlert").textContent = `${plural(prices.length, "price change")} waiting for your answer. You pay the old price until you accept. Review →`;
+  const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
+  // A price without an answer still counts after its notice was read.
+  const waiting = unread.length || prices.length;
+  $("nNotices").textContent = waiting > 99 ? "99+" : waiting;
+  $("nNotices").hidden = !waiting;
+  $("readAll").disabled = !unread.length;
+  $("priceBoxes").hidden = !prices.length;
   $("priceAsks").replaceChildren(...prices.map(p => {
-    const box = el("div", "", "priceAsk");
-    box.append(el("strong", `Machine #${p.node_id}: new price`),
-      el("span", `Per hour: ${hourly(p.price)} → ${hourly(p.new_price)}. Interruptible: ${hourly(p.spot_price)} → ${hourly(p.new_spot_price)}.`),
-      el("span", "Until you accept, you keep paying the old price.", "muted"));
-    if (me.company_admin || !me.company) box.append(button("Accept new price", () => acceptPrice(p), ""));
-    else box.append(el("span", "Your company admin can accept it.", "muted"));
-    return box;
+    const from = offers.find(o => o.id === p.node_id)?.company;
+    const spot = p.new_spot_price !== p.new_price || p.spot_price !== p.price ? ` Interruptible jobs: ${price2(p.spot_price)} → ${price2(p.new_spot_price)}.` : "";
+    return taskRow(`${from ? org(from) + ", machine" : "Machine"} #${p.node_id}: ${price2(p.price)} → ${price2(p.new_price)} per hour`,
+      `You keep paying the old price until you accept.${spot}`,
+      me.company_admin || !me.company ? button("Accept new price", () => acceptPrice(p), "") : el("span", "Your company admin can accept it", "muted"));
   }));
-  $("noticeList").replaceChildren(...list.length ? list.map(n => {
-    const item = el("li", n.text, n.read ? "" : "unread");
-    item.append(el("small", new Date(n.created_at).toLocaleString()));
-    return item;
-  }) : [el("li", "Nothing yet.", "muted")]);
+  tabs($("noticeTabs"), [["all", "All", list.length], ["unread", "Unread", unread.length]], noticeTab, t => { noticeTab = t; drawNotices(); });
+  const day = t => {
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+    return days < 1 ? "Today" : days < 2 ? "Yesterday" : days < 7 ? "This week" : "Earlier";
+  };
+  const shown = noticeTab === "unread" ? unread : list, out = [];
+  let group = "", ul;
+  for (const n of shown) {
+    if (day(n.created_at) !== group) {
+      group = day(n.created_at);
+      out.push(el("h3", group), ul = el("ul", "", "notices"));
+    }
+    const [heading, icon] = NOTICE_KINDS[n.kind] ?? ["Update", "i"], li = el("li", "", n.read ? "" : "unread"), words = el("div");
+    const job = me.consumer && /^Job #(\d+)/.exec(n.text)?.[1];
+    words.append(el("strong", heading), el("p", n.text), since(n.created_at));
+    li.append(el("span", icon, "sign " + n.kind), words, ...(job ? [button("Open job", () => { location.hash = "#/jobs/" + job; })] : []));
+    ul.append(li);
+  }
+  $("noticeList").replaceChildren(...(out.length ? out : [blank(list.length ? "You have read everything" : "No notifications yet",
+    list.length ? "New ones appear here." : "You are told here when a price changes, or when a job loses its machine.")]));
 }
 async function acceptPrice(p) {
   try {
@@ -1051,21 +1121,15 @@ async function acceptPrice(p) {
   } catch (e) { $("noticeError").textContent = "The price changed again. Check the new one."; }
   await refresh();
 }
-async function openNotices() {
-  $("noticeError").textContent = "";
-  drawNotices();
-  $("notices").showModal();
-  // Seen now; they stay highlighted until the next refresh.
-  if ((inbox.notices ?? []).some(n => !n.read)) await api("/v1/notices/read", { method: "POST", body: "{}" });
-}
-$("bell").onclick = $("priceAlert").onclick = () => run(openNotices);
+$("readAll").onclick = () => run(async () => { await api("/v1/notices/read", { method: "POST", body: "{}" }); await refresh(); });
+$("noticeSettings").onclick = () => { settingsTab = "notifications"; location.hash = "#/settings"; };
 
 // Partners' machines are not yours to manage, so they are listed apart.
 function drawPartnerNodes() {
   const list = me.consumer ? offers.filter(o => o.partner) : [];
   $("partnerCard").hidden = !list.length;
   rows($("partnerNodes"), list, o => {
-    const size = el("td", `${o.cpu} CPU · ${gb(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
+    const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
     const actions = cell(button("Deploy", () => openDeploy(0, o.id)));
     actions.className = "right";
@@ -1079,7 +1143,7 @@ function drawHardware() {
   const online = nodes.filter(n => n.online && !n.paused && !n.blocked);
   $("hwKpis").replaceChildren(
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
-    kpi("CPUs online", String(sum(online, "cpu")), `${gb(sum(online, "mem_mb"))} memory`),
+    kpi("CPUs online", String(sum(online, "cpu")), `${amount(sum(online, "mem_mb"))} memory`),
     kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs"),
     kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
@@ -1094,9 +1158,9 @@ function drawHardware() {
     sharing.append(el("span", s.text, "sub wide"));
     if (n.reclaim_at) sharing.append(el("span", new Date(n.reclaim_at) > new Date() ? "Reclaimed from " + new Date(n.reclaim_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Reclaimed: only your jobs start here", "sub wide blocked-why"));
     if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
-    const size = el("td", `${n.cpu} CPU · ${gb(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
+    const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
-    size.append(el("span", `${gb(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
+    size.append(el("span", `${amount(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
     size.append(el("span", offered(offersSSH(n), offersWeb(n)), "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
     const menu = dots("machine " + n.id, () => [
@@ -1148,9 +1212,9 @@ async function drawJob(id) {
   $("dActions").replaceChildren(...actions);
   if (job.cluster && detailTab === "yaml") detailTab = "summary";
   tabs($("dTabs"), [["summary", "Overview"], ["logs", "Logs"], ...(job.cluster ? [] : [["yaml", "YAML"]]),
-    ["attempts", `Attempts ${(job.history ?? []).length}`]], detailTab, t => { detailTab = t; return drawJob(id); });
+    ["attempts", "Attempts", (job.history ?? []).length]], detailTab, t => { detailTab = t; return drawJob(id); });
   for (const t of ["summary", "logs", "yaml", "attempts"]) $("tab-" + t).hidden = t !== detailTab;
-  const facts = [["Image", job.image], ["Size", `${job.cpu} CPU, ${job.mem_mb} MB memory, ${job.disk_mb} MB disk, ${job.gpus} GPU`],
+  const facts = [["Image", job.image], ["Size", `${job.cpu} CPU · ${amount(job.mem_mb)} memory · ${amount(job.disk_mb)} disk${job.gpus ? ` · ${job.gpus} GPU` : ""}`],
     ["Processor", job.arch], ["Time limit", duration(job.timeout_s)],
     ["Run on", job.node_id ? "Machine #" + job.node_id : "Any available machine"],
     ...(job.country ? [["Location", countryName(job.country)]] : []),
@@ -1216,12 +1280,35 @@ const fileSize = n => n >= 1 << 30 ? (n / 2 ** 30).toFixed(1) + " GB" : n >= 1 <
 const canStorage = () => !me.company || me.company_admin || me.admin;
 let bucketFiles = [], filesNote = "";
 
+let folder = "";
 function drawFiles() {
-  const q = $("fileSearch").value.trim().toLowerCase(), shown = bucketFiles.filter(f => f.key.toLowerCase().includes(q));
-  rows($("files"), paged("filePager", "files", shown, 25, drawFiles), f => [el("td", f.key, "name"), el("td", fileSize(f.size), "right")],
-    filesNote || (bucketFiles.length ? "No file matches your search." : "The bucket is empty."));
+  const q = $("fileSearch").value.trim().toLowerCase();
+  // Folders are the part of a name before a slash. A search looks in all of them.
+  const inside = bucketFiles.filter(f => f.key.startsWith(folder)), folders = new Map(), list = [];
+  if (q) list.push(...bucketFiles.filter(f => f.key.toLowerCase().includes(q)));
+  else for (const f of inside) {
+    const cut = f.key.indexOf("/", folder.length);
+    if (cut < 0) { list.push(f); continue; }
+    const name = f.key.slice(0, cut + 1), d = folders.get(name) ?? { dir: name, files: 0, size: 0 };
+    d.files++; d.size += f.size;
+    folders.set(name, d);
+  }
+  const open = to => { folder = to; at.files = 1; $("fileSearch").value = ""; drawFiles(); };
+  const parts = folder.split("/").filter(Boolean);
+  $("filePath").replaceChildren(...(parts.length && !q ? [button("Files", () => open(""), "link"), ...parts.flatMap((p, i) => [" / ",
+    i < parts.length - 1 ? button(p, () => open(parts.slice(0, i + 1).join("/") + "/"), "link") : p])] : ["Files"]));
+  rows($("files"), paged("filePager", "files", [...folders.values(), ...list], 25, drawFiles), f => f.dir ? [
+    cell(button(f.dir.slice(folder.length), () => open(f.dir), "link folder"), "name"), el("td", `${plural(f.files, "file")} · ${fileSize(f.size)}`, "right muted"), el("td")]
+    : [el("td", q ? f.key : f.key.slice(folder.length), "name"), el("td", fileSize(f.size), "right"), cell(button("Use in a job", () => openDeploy(0, 0, f.key)), "right")],
+    filesNote || (bucketFiles.length ? "No file matches your search." : blank("The bucket is empty", "Upload files with your usual S3 tool. They appear here when you open this page again.")));
 }
 $("fileSearch").oninput = () => { at.files = 1; drawFiles(); };
+const pickService = () => {
+  const f = $("storageForm").elements, other = f.service.value === "other";
+  $("storageAddress").hidden = !other;
+  f.endpoint.required = other;
+};
+$("storageForm").addEventListener("change", pickService);
 
 function showSetup(show, connected) {
   $("storageSetup").hidden = !show;
@@ -1233,6 +1320,8 @@ async function loadStorage() {
   const c = await (await api("/v1/storage")).json(), f = $("storageForm");
   for (const k of ["bucket", "region", "access_key", "endpoint"]) f.elements[k].value = c?.[k] ?? "";
   f.elements.secret_key.value = "";
+  f.elements.service.value = c?.endpoint ? "other" : "aws";
+  pickService();
   $("bucketCard").hidden = $("filesCard").hidden = !c;
   $("bucketActions").hidden = !canStorage();
   $("storageNone").hidden = !!c || canStorage();
@@ -1242,7 +1331,7 @@ async function loadStorage() {
   if (!c) return;
   $("bucketTitle").textContent = c.bucket;
   facts($("bucketFacts"), [["Service", c.endpoint || "Amazon S3"], ["Region", c.region], ["Access key", c.access_key]]);
-  bucketFiles = []; filesNote = "Loading files…"; drawFiles();
+  bucketFiles = []; folder = ""; filesNote = "Loading files…"; drawFiles();
   try {
     bucketFiles = await (await api("/v1/storage/files")).json() ?? [];
     filesNote = "";
@@ -1253,8 +1342,10 @@ async function loadStorage() {
 $("storageForm").onsubmit = async e => {
   e.preventDefault();
   $("storageMessage").textContent = "Checking the connection…";
+  const { service, ...body } = Object.fromEntries(new FormData(e.target));
+  if (service === "aws") body.endpoint = "";
   try {
-    await api("/v1/storage", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+    await api("/v1/storage", { method: "POST", body: JSON.stringify(body) });
     await loadStorage();
   } catch (err) { $("storageMessage").textContent = err.message; }
 };
@@ -1324,7 +1415,7 @@ function drawSettings() {
   $("sEmail").textContent = me.email || "";
   facts($("sProfile"), [["Username", me.name], ["Role", roleName()]]);
   facts($("sOrg"), me.company
-    ? [["Company", org(me.account)], ["Shared", "Jobs and billing are shared with everyone in your company."], ["Members", "Managed by your ComputeMesh operator."]]
+    ? [["Company", org(me.account)], ["Shared", "Jobs and billing are shared with everyone in your company."], ["Members", me.directory ? "Managed by your company admins, under Team." : "Managed by your ComputeMesh operator."]]
     : [["Account", me.admin ? "Platform operator" : "Personal account"]]);
   const sso = !!session(), f = $("rolesForm");
   f.hidden = !sso || me.company || me.admin;
@@ -1368,7 +1459,7 @@ matchMedia("(prefers-color-scheme: dark)").onchange = applyTheme;
 applyTheme();
 
 // ---- charts ----
-let drawnCharts = "";
+let drawnCharts = "", chartTab = "";
 const dayName = d => new Date(d + "T00:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
 
 async function drawCharts() {
@@ -1376,22 +1467,24 @@ async function drawCharts() {
   const list = [];
   const count = v => String(v);
   if (me.consumer) {
-    list.push({ title: "Jobs per day", format: count, series: [["succeeded", "Succeeded", "good"], ["failed", "Failed", "bad"], ["cancelled", "Cancelled", "off"]] });
-    if (me.pricing) list.push({ title: "Spending per day", format: money, series: [["spent", "Spent", "one"]] });
+    list.push({ tab: "Jobs", title: "Jobs per day", format: count, series: [["succeeded", "Succeeded", "good"], ["failed", "Failed", "bad"], ["cancelled", "Cancelled", "off"]] });
+    if (me.pricing) list.push({ tab: "Spending", title: "Spending per day", format: euro, series: [["spent", "Spent", "one"]] });
   }
   if (me.provider) {
-    if (me.pricing) list.push({ title: me.admin ? "Platform fees per day" : "Earnings per day", format: money, series: [["earned", me.admin ? "Fees" : "Earned", "one"]] });
-    list.push({ title: me.admin ? "Busy time, all machines" : "Busy time on your machines", format: v => v ? duration(v) : "0", series: [["busy_seconds", "Busy", "one"]] });
+    if (me.pricing) list.push({ tab: me.admin ? "Fees" : "Earnings", title: me.admin ? "Platform fees per day" : "Earnings per day", format: euro, series: [["earned", me.admin ? "Fees" : "Earned", "one"]] });
+    list.push({ tab: "Busy time", title: me.admin ? "Busy time, all machines" : "Busy time on your machines", format: v => v ? duration(v) : "0", series: [["busy_seconds", "Busy", "one"]] });
   }
   // Redrawing on every refresh would close the tooltip and the table.
-  const key = JSON.stringify([days, list.map(c => c.title)]);
+  if (!list.some(c => c.tab === chartTab)) chartTab = list[0]?.tab;
+  const key = JSON.stringify([days, list.map(c => c.title), chartTab]);
   if (key === drawnCharts) return;
   drawnCharts = key;
-  $("charts").replaceChildren(...list.map(c => chart(c, days)));
+  tabs($("chartTabs"), list.map(c => [c.tab, c.tab]), chartTab, t => { chartTab = t; return drawCharts(); });
+  $("charts").replaceChildren(...list.filter(c => c.tab === chartTab).map(c => chart(c, days)));
 }
 
 function chart({ title, series, format }, days) {
-  const card = el("figure", "", "card chart");
+  const card = el("figure", "", "chart");
   const total = d => series.reduce((t, [k]) => t + d[k], 0);
   const top = Math.max(...days.map(total));
   const sum = days.reduce((t, d) => t + total(d), 0);
@@ -1632,14 +1725,7 @@ function drawOffer() {
   ];
   const left = steps.filter(s => !s[1]).length;
   $("offerTitle").textContent = left ? `${plural(left, "step")} left` : "You are in the marketplace";
-  $("offerChecks").replaceChildren(...steps.map(([label, done, hint, href]) => {
-    const li = el("li", "", done ? "ok" : ""), words = el("div");
-    words.append(el("strong", label));
-    if (!done) { const h = el(href ? "a" : "small", hint); if (href) h.href = href; words.append(h); }
-    li.append(el("span", done ? "✓" : "", "tick"), words);
-    li.ariaLabel = `${label}: ${done ? "done" : "to do"}`;
-    return li;
-  }));
+  $("offerChecks").replaceChildren(...steps.map(checkRow));
   rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawOffer), n => {
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}`);
     if (cardText(n)) size.append(el("span", cardText(n), "sub"));
@@ -1751,6 +1837,7 @@ const CI_HOSTS = {
     where: "Save it as .gitlab-ci.yml. Run it from Build → Pipelines. The image: keyword is ignored: steps run in GitLab's runner image.",
     workflow: "build:\n  tags: [computemesh]\n  script:\n    - echo hello from ComputeMesh" },
 };
+let ciTab = "github";
 function pickCIHost() {
   const f = $("ciForm").elements, host = CI_HOSTS[f.provider.value];
   $("ciTokenLabel").textContent = host.token;
@@ -1759,9 +1846,16 @@ function pickCIHost() {
   $("ciServer").hidden = f.provider.value !== "gitlab";
   $("ciHelpGitHub").hidden = f.provider.value !== "github";
   $("ciHelpGitLab").hidden = f.provider.value !== "gitlab";
-  $("ciWhere").textContent = host.where;
-  $("ciWorkflow").textContent = host.workflow;
 }
+// The file that sends a build here, for the chosen service.
+function drawWorkflow() {
+  tabs($("ciTabs"), [["github", "GitHub Actions"], ["gitlab", "GitLab CI"]], ciTab, t => { ciTab = t; drawWorkflow(); });
+  $("ciWhere").textContent = CI_HOSTS[ciTab].where;
+  // Unchanged text is left alone, so a selection survives the periodic redraw.
+  if ($("ciWorkflow").textContent !== CI_HOSTS[ciTab].workflow) $("ciWorkflow").textContent = CI_HOSTS[ciTab].workflow;
+}
+const openCI = () => { $("ciError").textContent = ""; $("ciForm").elements.token.value = ""; pickCIHost(); $("ciDialog").showModal(); };
+$("ciOpen").onclick = openCI;
 $("ciForm").elements.url.oninput = e => {
   const base = /^https:\/\/[^\/]+/.exec(e.target.value)?.[0] ?? "https://gitlab.com";
   $("ciHelpGitLab").querySelector("a").href = base + "/-/user_settings/personal_access_tokens";
@@ -1769,37 +1863,40 @@ $("ciForm").elements.url.oninput = e => {
 $("ciForm").elements.provider.onchange = () => { $("ciError").textContent = ""; $("ciForm").elements.token.value = ""; pickCIHost(); };
 
 async function drawCI() {
-  pickCIHost();
+  drawWorkflow();
   const list = await (await api("/v1/ci")).json() ?? [];
   rows($("ciList"), list, c => {
     const state = cell(badge(c.error ? "failed" : c.checked_at ? "online" : "pending"));
     state.firstChild.textContent = c.error ? "problem" : c.checked_at ? "watching" : "starting";
-    state.append(el("span", c.error || (c.checked_at ? "Checked " + when(c.checked_at) : "First check within 30 seconds"), "sub"));
+    state.append(el("span", c.error || (c.checked_at ? "" : "First check within 30 seconds"), "sub"));
+    if (c.checked_at && !c.error) state.lastChild.append("Checked ", since(c.checked_at));
     const repo = el("td", c.repo, "name");
     repo.append(el("span", c.provider === "gitlab" ? c.url ? `GitLab · ${c.url.slice(8)}` : "GitLab" : "GitHub", "sub"));
-    return [repo, state, el("td", `${c.cpu} CPU · ${c.mem_mb} MB`), el("td", c.builds),
-      actions(button("Disconnect", async () => {
+    return [repo, state, el("td", `${c.cpu} CPU · ${amount(c.mem_mb)}`), el("td", c.builds, "right"),
+      dots(c.repo, () => [["Disconnect", async () => {
         if (!await ask({ title: `Disconnect ${c.repo}?`, text: "Its token is deleted and new builds are no longer picked up.", ok: "Disconnect", danger: true })) return;
         await api(`/v1/ci/${c.id}`, { method: "DELETE" });
         await drawCI();
-      }))];
-  }, "No repository is connected yet.");
+      }, { danger: true }]])];
+  }, blank("No repository yet", "Connect one, and its builds run on your own machines.", button("Connect repository", openCI, "")));
   // Builds run only on your own machines, so say so before they sit waiting.
-  const need = list.length ? Math.max(...list.map(c => c.mem_mb)) : +$("ciForm").elements.mem.value;
+  const need = list.length ? Math.max(...list.map(c => c.mem_mb)) : 1024;
   const fits = nodes.some(n => n.online && !n.paused && n.mem_mb >= need && (n.isolated || n.sandboxed || !n.shared));
   $("ciWarn").hidden = fits;
-  $("ciWarn").textContent = `No machine of your own is online with ${need} MB of memory, so builds will wait. ` +
+  $("ciWarn").textContent = `No machine of your own is online with ${amount(need)} of memory, so builds will wait. ` +
     (me.provider ? "Add one on the Hardware page." : "Turn on hardware sharing in Settings, then add one.");
 }
 $("ciForm").onsubmit = e => {
   e.preventDefault();
-  const form = e.target, f = form.elements, send = form.querySelector("button");
+  const form = e.target, f = form.elements, send = form.querySelector("button:not([type])");
   $("ciError").textContent = "";
   send.disabled = true;
   run(async () => {
     try {
-      await api("/v1/ci", { method: "POST", body: JSON.stringify({ provider: f.provider.value, url: f.provider.value === "gitlab" ? f.url.value : "", repo: f.repo.value, token: f.token.value, cpu: +f.cpu.value, mem_mb: +f.mem.value, arch: f.arch.value }) });
+      await api("/v1/ci", { method: "POST", body: JSON.stringify({ provider: f.provider.value, url: f.provider.value === "gitlab" ? f.url.value : "", repo: f.repo.value, token: f.token.value, cpu: +f.cpu.value, mem_mb: Math.round(+f.mem.value * 1024), arch: f.arch.value }) });
+      ciTab = f.provider.value;
       f.repo.value = f.token.value = "";
+      $("ciDialog").close();
       await drawCI();
     } catch (error) {
       $("ciError").textContent = error.message;
@@ -1808,7 +1905,6 @@ $("ciForm").onsubmit = e => {
     }
   });
 };
-$("ciCopy").onclick = () => run(async () => navigator.clipboard.writeText($("ciWorkflow").textContent));
 
 // ---- AI assistants ----
 const KEY_ROLES = {
@@ -1834,23 +1930,29 @@ function drawRoles() {
   $("roleCannot").replaceChildren(...[...(role === KEY_ROLES.manager && !me.consumer ? ["Deploy or cancel jobs"] : role.cannot), ...(role === KEY_ROLES.admin ? [] : NOT_ADMIN)].map(t => el("li", t)));
 }
 $("keyCreate").onchange = () => { drawRoles(); drawSetup(); };
+let aiView = "";
 let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
 
 async function drawKeys() {
   drawRoles();
   drawSetup();
   const keys = await (await api("/v1/keys")).json() ?? [];
+  // Someone who has keys mostly comes back to look after them.
+  aiView ||= keys.length ? "keys" : "connect";
+  tabs($("aiView"), [["connect", "Connect an assistant"], ["keys", "Access keys", keys.length]], aiView, t => { aiView = t; return drawKeys(); });
+  $("aiConnect").hidden = aiView !== "connect";
+  $("aiKeys").hidden = aiView !== "keys";
   const used = keys.filter(k => k.used_at).map(k => k.used_at).sort().at(-1);
-  $("aiState").textContent = used ? "Connected · last used " + when(used) : keys.length ? "Waiting for first use" : "Not set up";
+  $("aiState").textContent = used ? "Last used " + when(used) : keys.length ? "Waiting for first use" : "Not set up";
   $("aiState").className = "badge " + (used ? "online" : keys.length ? "pending" : "");
-  rows($("keyList"), keys, k => [el("td", k.name, "name"), cell(badge(KEY_ROLES[k.role]?.name ?? k.role)), el("td", k.created_by), el("td", when(k.created_at)),
-    el("td", k.used_at ? when(k.used_at) : "Never"),
+  rows($("keyList"), keys, k => [el("td", k.name, "name"), cell(chip(KEY_ROLES[k.role]?.name ?? k.role, k.role === "admin" ? "amber" : "")), (() => { const by = el("td", k.created_by); const at = el("span", "", "sub"); at.append(since(k.created_at)); by.append(at); return by; })(),
+    k.used_at ? cell(since(k.used_at)) : el("td", "Never", "muted"),
     el("td", !k.expires_at ? "No end" : (Date.parse(k.expires_at) < Date.now() ? "Ended " : "") + new Date(k.expires_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })), actions(button("Revoke", async () => {
       if (!await ask({ title: `Revoke "${k.name}"?`, text: "Tools using this key stop working at once.", ok: "Revoke key", danger: true })) return;
       await api(`/v1/keys/${k.id}`, { method: "DELETE" });
       forgetKey();
       await drawKeys();
-    }))], "No access keys yet. Create one in step 1.");
+    }))], blank("No access keys yet", "An assistant needs a key to act for you.", button("Connect an assistant", () => { aiView = "connect"; return drawKeys(); }, "")));
 }
 
 // How each assistant is connected. Those that can reach a web address use the
@@ -1925,6 +2027,8 @@ addEventListener("hashchange", forgetKey);
 // Amounts arrive in millionths of a euro.
 const money = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toFixed(4);
 // €0.35, and €0.0042 where the small digits matter.
+// Totals read best in whole cents; only amounts under ten cents need more digits.
+const euro = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) >= 1e5 ? 2 : 4 });
 const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const hourly = price => price ? `${price2(price)} per hour` : "No price set";
 const BILLING_RULES = "Billed per second of running time, at least 1 minute. The price is fixed when the job is deployed, and the machine is released when the job ends.";
@@ -1932,21 +2036,52 @@ const kinds = { credit: "Credit", charge: "Job charge", earning: "Earning", fee:
 
 async function drawBilling() {
   const b = await (await api("/v1/billing?page=" + at.bills)).json(), p = me.pricing;
-  pager($("billPager"), "bills", b.total_entries, 25, () => run(drawBilling));
-  $("bLabel").textContent = me.admin ? "Platform fees" : "Balance";
-  $("bBalance").textContent = money(b.balance);
-  $("bReserved").textContent = money(b.reserved);
-  $("bSpent").textContent = money(b.spent);
-  $("bEarned").textContent = money(b.earned);
-  $("bPrices").textContent = `${BILLING_RULES} Providers set an hourly price per machine and receive ${100 - p.fee_percent}%. ` +
-    "A machine needs a price before partners can use it. " +
-    "A job whose own program fails is charged for the time it used. Runs that fail because of the machine, and jobs on your own machines, are free.";
+  $("bSub").textContent = me.admin ? "Platform fees, and what each company paid and earned." : me.consumer && me.provider ? "What your company spent and earned." : me.provider ? "What your company earned." : "Your credit, and what each job cost.";
+  $("bKpis").replaceChildren(
+    kpi(me.admin ? "Platform fees" : "Balance", euro(b.balance), me.admin ? "Earned by the platform" : me.consumer ? "The operator adds credit" : "Earnings so far"),
+    ...(me.consumer ? [kpi(me.admin ? "Paid by consumers this month" : "Spent this month", euro(b.month_spent), `${euro(b.spent)} in total`)] : []),
+    ...(me.consumer && !me.admin ? [kpi("Held", euro(b.reserved), "For jobs that have not ended")] : []),
+    ...(me.provider ? [kpi(me.admin ? "Earned by providers" : "Earned", euro(b.earned), me.admin ? "In total" : "From partners' jobs, in total")] : []));
+  $("bRules").replaceChildren(...[
+    "Billed per second of running time, at least 1 minute.",
+    "The price is fixed when the job is deployed.",
+    "Jobs on your own machines are free, and so are runs that fail because of the machine.",
+    "A job whose own program fails is charged for the time it used.",
+    ...(me.provider ? [`Providers set an hourly price and receive ${100 - p.fee_percent}% of it.`] : [])].map(t => el("li", t)));
+  const costs = (b.month_by_job ?? []).slice(0, 5);
+  $("costCard").hidden = !costs.length;
+  $("bCosts").replaceChildren(...costs.map(c => {
+    const li = el("li"), name = el("a", c.name || "Job #" + c.job_id), bar = el("i");
+    name.href = "#/jobs/" + c.job_id;
+    bar.style.width = Math.max(2, 100 * c.amount / costs[0].amount) + "%";
+    li.append(name, el("span", euro(c.amount)), bar);
+    return li;
+  }));
   $("accountsCard").hidden = !me.admin;
-  if (me.admin) rows($("bAccounts"), b.accounts ?? [], a => [el("td", org(a.name)), el("td", money(a.balance)),
-    cell(button("Add credit", () => addCredit(a)), "right")], "No accounts yet.");
-  rows($("bEntries"), b.entries ?? [], e => [el("td", when(e.created_at)), el("td", org(e.account)), el("td", kinds[e.kind]),
-    el("td", e.job_id ? "#" + e.job_id : "–"), el("td", money(e.amount), "right")], "No transactions yet.");
+  accountList = b.accounts ?? [];
+  if (me.admin) drawAccounts();
+  $("bWho").hidden = !me.admin;
+  pager($("billPager"), "bills", b.total_entries, 25, () => run(drawBilling));
+  rows($("bEntries"), b.entries ?? [], e => {
+    const what = el("td"), about = el("span", e.job_id ? "Job #" + e.job_id : "", "sub");
+    if (e.job_name && e.kind === "charge") {
+      const link = el("a", e.job_name);
+      link.href = "#/jobs/" + e.job_id;
+      about.prepend(link, " · ");
+    }
+    what.append(el("strong", kinds[e.kind]), about);
+    return [el("td", when(e.created_at)), what, ...(me.admin ? [el("td", org(e.account))] : []),
+      el("td", (e.amount > 0 ? "+" : "") + money(e.amount), "right num" + (e.amount > 0 ? " plus" : ""))];
+  }, blank("No transactions yet", "Credit, job charges and earnings appear here."));
 }
+
+let accountList = [];
+function drawAccounts() {
+  const shown = accountList.filter(a => matches("accountSearch", a.name, org(a.name)));
+  rows($("bAccounts"), paged("accountPager", "accounts", shown, 10, drawAccounts), a => [identityCell(org(a.name), a.name), el("td", euro(a.balance), "right num"),
+    cell(button("Add credit", () => addCredit(a)), "right")], accountList.length ? "No company matches." : "No companies yet.");
+}
+$("accountSearch").oninput = () => { at.accounts = 1; drawAccounts(); };
 
 function addCredit(account) {
   const form = $("creditForm"), field = form.elements.euros;
@@ -2045,7 +2180,7 @@ function drawMembers() {
   };
   const access = m => [m.admin && chip("Admin", "blue"), m.consumer && chip("Runs jobs"), m.provider && chip("Shares hardware")].filter(Boolean);
   const shown = teamList.filter(m => matches("memberSearch", m.first_name, m.last_name, m.email));
-  rows($("members"), shown, m => [identityCell(`${m.first_name} ${m.last_name}`, m.email),
+  rows($("members"), shown, m => [identityCell(`${m.first_name} ${m.last_name}${m.email === me.email ? " (you)" : ""}`, m.email),
     badges(access(m).length ? access(m) : [chip("No access", "amber")]), badges([!m.enabled ? chip("Removed", "red") : m.pending ? chip("Invited", "amber") : chip("Active", "green")]),
     dots(m.email, () => m.enabled ? [
       ...m.pending ? [["Resend invitation", () => run(async () => {
@@ -2069,9 +2204,9 @@ async function drawTeam() {
   teamList = await (await api(teamURL())).json();
   const active = teamList.filter(m => m.enabled);
   $("teamKpis").replaceChildren(
-    kpi("Active members", String(active.length), plural(teamList.length - active.length, "removed account")),
-    kpi("Admins", String(active.filter(m => m.admin).length), "Can manage people and partners"),
-    kpi("Can run jobs", String(active.filter(m => m.consumer).length), `${active.filter(m => m.provider).length} can share hardware`));
+    kpi("People", String(active.length), `${plural(active.filter(m => m.admin).length, "admin")}${teamList.length > active.length ? ` · ${teamList.length - active.length} removed` : ""}`),
+    kpi("Can run jobs", String(active.filter(m => m.consumer).length), `${active.filter(m => m.provider).length} can share hardware`),
+    kpi("Invitations open", String(active.filter(m => m.pending).length), "Invited, not signed in yet"));
   drawMembers();
 }
 
@@ -2170,14 +2305,14 @@ $("signupForm").onsubmit = async e => {
 function route() {
   const [, page = "overview", id] = location.hash.split("/");
   if (page === "jobs" && +id && me.consumer) return { page: "job", id: +id };
-  const allowed = ["overview", me.consumer && "jobs", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
+  const allowed = ["overview", "notifications", me.consumer && "jobs", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
   return { page: allowed.includes(page) ? page : "overview" };
 }
 
 function draw() {
   if (!key) return;
   const { page, id } = route();
-  for (const p of ["overview", "jobs", "job", "hardware", "billing", "market", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
+  for (const p of ["overview", "notifications", "jobs", "job", "hardware", "billing", "market", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
   document.querySelectorAll("nav a").forEach(a =>
     a.ariaCurrent = a.dataset.page === (page === "job" ? "jobs" : page === "team" && me.admin ? "admin" : page) ? "page" : "false");
   if (page === "overview") drawOverview();
@@ -2367,7 +2502,6 @@ $("asYaml").onclick = () => {
 
 // Speaks up before Deploy only when there is something to do or to wait for,
 // and always with the next step.
-const amount = mb => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 function readiness(f) {
   const chosen = +f.node.value, networked = f.network.checked;
   const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
@@ -2597,7 +2731,7 @@ function signalForm() {
   f.outobject.placeholder = "results/output.txt";
 }
 
-async function openDeploy(from = 0, node = 0) {
+async function openDeploy(from = 0, node = 0, file = "") {
   cloneFrom = me.signal_only ? 0 : from; // a copied input would pass through the server
   $("submitForm").reset();
   $("submitError").textContent = "";
@@ -2617,7 +2751,10 @@ async function openDeploy(from = 0, node = 0) {
   $("webBox").hidden = !me.web_apps;
   $("submit").showModal();
   document.querySelector("#submit .body").scrollTop = 0;
-  run(fillBucket);
+  run(async () => {
+    await fillBucket();
+    if (file) $("submitForm").elements[/\.(gguf|safetensors)$/.test(file) ? "model" : "object"].value = file;
+  });
 }
 $("submitForm").onsubmit = async e => {
   e.preventDefault();
@@ -2689,7 +2826,7 @@ function showCommand() {
 function watchConnect() {
   const added = nodes.find(n => !knownNodes.has(n.id));
   $("connect").textContent = added
-    ? `✓ Connected: ${short(added.owner)} with ${added.cpu} CPUs, ${added.mem_mb} MB memory. It is ready.`
+    ? `✓ Connected: ${short(added.owner)} with ${added.cpu} CPUs, ${amount(added.mem_mb)} memory. It is ready.`
     : "Waiting for your machine to connect…";
   $("connect").className = added ? "succeeded" : "muted";
 }

@@ -211,7 +211,7 @@ label.check input{width:auto}
 
 /* sharing and marketplace */
 .sub{white-space:normal}
-#mTabs{display:flex;gap:4px;margin-bottom:16px}
+#mTabs{display:flex;gap:4px}
 #offerBox{display:grid;gap:16px}
 .companies{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .company{display:flex;flex-direction:column;gap:14px}
@@ -336,8 +336,6 @@ nav .navgroup{display:grid;gap:2px;margin-top:16px}
 nav .navgroup p{margin:0;padding:0 10px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7280}
 nav .navgroup:not(:has(a:not([hidden]))){display:none}
 /* Team and administration */
-#page-team .head,#page-admin .head{align-items:flex-start;margin-bottom:20px}
-#page-team .head p,#page-admin .head p{margin:4px 0 0}
 .card.flush{padding:0;overflow:hidden;margin-bottom:16px}
 .card.flush .cardbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line)}
 .card.flush .cardbar h2{margin:0;font-size:16px}
@@ -375,10 +373,6 @@ table.people tbody tr:last-child td{border-bottom:0}
 main h1{font-size:24px;letter-spacing:-.01em}
 .pageHead{align-items:flex-start;margin-bottom:20px}
 main section>.card+.card{margin-top:16px}
-#accountsCard+.card{margin-top:16px}
-#kpis{display:flex;flex-wrap:wrap}
-#kpis>*{flex:1 1 220px}
-#page-overview .split{grid-template-columns:minmax(0,1fr)}
 main .kpis+.card,main .kpis+p{margin-top:0}
 main .card h2{font-size:16px}
 main .card>h2{margin-bottom:10px}
@@ -391,18 +385,14 @@ main tbody tr:last-child td{border-bottom:0}
 td .sub.wide{max-width:260px;margin-top:4px}
 td.nowrap{white-space:nowrap}
 td.nowrap button+button{margin-left:6px}
-#setTabs{margin-bottom:16px}
 [data-set]{display:grid;gap:16px;max-width:760px}
 [data-set]>.card{margin:0!important}
 .title{display:flex;gap:12px;align-items:center}
 #storageSetup{margin-top:0}
 #storageForm{display:grid;gap:12px}
 #storageForm h2,#storageForm p{margin:0}
-#bucketCard{margin-bottom:16px}
-#storageError:empty{display:none}
 #companyFilters{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 /* marketplace */
-#mTabs{margin-bottom:16px}
 .toolrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .toolrow input,.toolrow select{margin:0;width:auto}
 .toolrow .grow{flex:1 1 240px;min-width:0}
@@ -549,7 +539,6 @@ h2{font-weight:700}
 th{text-transform:uppercase;letter-spacing:.05em;font-size:11px;font-weight:700}
 .pageHead h1{font-size:28px;font-weight:800}
 .pageHead{padding-bottom:16px;border-bottom:1px solid var(--line)}
-.kpi{border-top:3px solid var(--accent)}
 .kpi strong{font-weight:800}
 
 aside{background:var(--card);color:var(--text);border-right:1px solid var(--line)}
@@ -581,16 +570,6 @@ nav .navgroup p{color:var(--muted)}
 .pair{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 #shareMore summary{cursor:pointer;font-weight:600}
 #shareMore section{margin-top:16px}
-#partnerCard{margin-top:16px}
-.navbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-radius:8px;padding:8px 12px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-.navbtn:hover{background:var(--bg)}
-button.notice.wide{display:block;width:100%;text-align:left;cursor:pointer;margin-bottom:16px;font:inherit}
-.notices{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.notices li,.priceAsk{border:1px solid var(--line);border-radius:10px;padding:12px}
-.notices li.unread{border-left:3px solid var(--accent)}
-.notices small{display:block;color:var(--muted);margin-top:4px}
-.priceAsk{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
-.priceAsk button{align-self:flex-start}
 .watch{max-width:768px;margin:40px auto 0;padding:0 24px;display:grid;gap:8px}
 .watch img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 14px 40px #0b102026}
 .watch figcaption{text-align:center;color:var(--muted);font-size:13px}
@@ -605,7 +584,7 @@ table.people strong a{color:inherit;text-decoration:none}
 table.people strong a:hover{color:var(--accent);text-decoration:underline}
 #addCompanyForm h3{margin:4px 0 -4px;font-size:14px}
 /* marketplace */
-.switch{display:flex;width:max-content;max-width:100%;gap:2px;padding:3px;margin-bottom:16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.switch{display:flex;width:max-content;max-width:100%;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .switch[hidden]{display:none}
 .switch button{border:0;background:none;color:var(--muted);padding:6px 14px;border-radius:6px;font-weight:600}
 .switch button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
@@ -659,3 +638,92 @@ table.people strong a:hover{color:var(--accent);text-decoration:underline}
 .company p.offers.none{display:block;color:var(--muted)}
 .company footer .price .sub{font-weight:400;color:var(--muted);font-size:12px}
 .company .chips:empty{display:none}
+/* One calm layout for every page of the portal */
+aside nav a{justify-content:flex-start;align-items:center;gap:10px}
+aside nav a svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+aside nav a[aria-current=page] svg{opacity:1}
+aside nav a>:is(.count,.tally,.alert){margin-left:auto}
+main>section{gap:20px}
+main>section>:is(.head,.kpis,.split,.card,.notice,.crumbs,.tabs,.secret){margin-block:0}
+main section>.card+.card{margin-top:0}
+.pageHead{padding-bottom:0;border-bottom:0}
+.pageHead h1{font-size:26px}
+.kpi strong{font-size:26px;font-variant-numeric:tabular-nums}
+.stack{align-content:start}
+.stack>.card{margin:0}
+.link{background:none;border:0;padding:0;color:var(--accent);font-weight:600}
+.link:hover{text-decoration:underline}
+.link.folder::before{content:"";display:inline-block;width:16px;height:12px;margin-right:10px;vertical-align:-1px;border-radius:2px;background:color-mix(in srgb,var(--accent) 45%,transparent);box-shadow:inset 0 3px 0 var(--accent)}
+.tabs .n{margin-left:6px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--muted) 16%,transparent);font-size:12px;font-weight:600;line-height:18px;display:inline-block}
+.tabs [aria-selected=true] .n{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.since{display:inline-block}
+td>.since::first-letter,.notices .since::first-letter{text-transform:uppercase}
+.blank{display:grid;justify-items:center;gap:6px;padding:36px 20px;text-align:center;white-space:normal}
+.blank strong{color:var(--text);font-size:15px}
+.blank p{margin:0;max-width:440px}
+.blank button{margin:8px 0 0;padding:8px 16px}
+tbody tr:has(.blank):hover{background:none}
+.card.flush{margin-bottom:0}
+.card.flush .pager{margin:0;padding:12px 18px;border-top:1px solid var(--line)}
+main td.name a,.costs a{text-decoration:none;font-weight:600}
+main td.name a:hover,.costs a:hover{text-decoration:underline}
+#jobs td.check,#page-jobs th.check{padding-right:0}
+.attention{border-left:3px solid var(--warn)}
+.attention ul{list-style:none;margin:0;padding:0}
+.attention li{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.attention li:first-child{border-top:0;padding-top:4px}
+.attention li:last-child{padding-bottom:0}
+.attention li>div{flex:1;min-width:0}
+.attention .sub{display:block;color:var(--muted);font-size:13px}
+.capacity .sub{color:var(--muted);font-size:12px}
+.capacity li:first-child{border-top:0}
+#charts .chart figcaption{display:none}
+#charts .plot{height:200px}
+.notices{list-style:none;margin:0;padding:0}
+#noticeList h3{margin:0;padding:12px 18px 8px;background:var(--bg);border-bottom:1px solid var(--line);font-weight:600}
+.notices li{display:flex;gap:14px;align-items:flex-start;padding:14px 18px;border-bottom:1px solid var(--line)}
+#noticeList .notices:last-child li:last-child{border-bottom:0}
+.notices li>div{flex:1;min-width:0}
+.notices p{margin:2px 0 4px}
+.notices .since{color:var(--muted);font-size:12px}
+.notices li.unread{background:color-mix(in srgb,var(--accent) 5%,transparent);box-shadow:inset 3px 0 0 var(--accent)}
+.notices li:not(.unread) strong{font-weight:500}
+.sign{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:8px;font-weight:700;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.sign.stopped{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.sign.reclaimed{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+dl.across{display:flex;flex-wrap:wrap;gap:4px 8px}
+dl.across dd{margin-right:32px}
+dl.wide{gap:10px 24px}
+dl.wide dt{color:var(--text);font-weight:600}
+dl.wide dd{color:var(--muted)}
+.costs{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:14px}
+.costs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-variant-numeric:tabular-nums}
+.costs i{grid-column:1/-1;justify-self:start;height:6px;border-radius:3px;background:var(--series)}
+.num{font-variant-numeric:tabular-nums}
+.plus{color:var(--ok)}
+.can li,.cannot li{position:relative;padding-left:24px}
+.can li::before,.cannot li::before{position:absolute;left:0}
+#page-ai .split+.card{margin-top:0}
+#keyCreate .cards{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#keyCreate .choice{min-width:0}
+#keyCreate fieldset{margin:8px 0}
+#ciDialog,#invitePerson,#addCompany{width:min(560px,92vw);padding:24px;border-radius:12px}
+main>section>.card>.head,.split .head{margin-bottom:12px}
+main .error:empty{display:none}
+dialog a{color:var(--accent)}
+#tab-summary dl{grid-template-columns:150px minmax(0,1fr);gap:6px 16px}
+#tab-summary h3{margin-top:20px;font-size:14px;color:var(--text)}
+#ciDialog .unit input{padding-right:44px}
+@media(max-width:760px){
+  aside{gap:10px;padding:12px}
+  aside nav{flex-wrap:nowrap;overflow-x:auto}
+  aside nav .navgroup{display:flex;margin:0}
+  aside nav .navgroup p,aside nav a svg{display:none}
+  aside nav a{white-space:nowrap}
+  .profile{padding-top:10px}
+  main{padding:16px}
+  .attention li{flex-wrap:wrap}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .kpi strong{font-size:22px}
+  .two{grid-template-columns:minmax(0,1fr)}
+}

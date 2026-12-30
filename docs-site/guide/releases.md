@@ -5,6 +5,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- A clearer web app: Overview shows what needs your attention first, Notifications has its own page, Storage opens folders, and Billing names each of your jobs.
+- The marketplace has three parts: find capacity, your offer, and partners.
 - A job whose own program fails is now charged for the time it used, and runs only once. Runs that fail because of the machine stay free.
 - New access keys end after 90 days unless you choose another period. Existing keys are unchanged.
 - A job that writes more disk than it asked for is stopped.

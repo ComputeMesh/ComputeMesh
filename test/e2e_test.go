@@ -721,6 +721,8 @@ func TestBilling(t *testing.T) {
 	if err := sched.Complete(ctx, l.ID, node, scheduler.Result{Success: true, Seconds: 90}, "out"); !errors.Is(err, store.ErrLeaseGone) {
 		t.Fatalf("second completion: %v", err)
 	}
+	_, err = st.DB.Exec(ctx, `UPDATE jobs SET name='forecast' WHERE account_id=$1`, buyer)
+	must(t, err)
 	b, err := st.Billing(ctx, store.User{ID: &buyer}, 100, 0)
 	must(t, err)
 	p, err := st.Billing(ctx, store.User{ID: &seller}, 100, 0)
@@ -733,6 +735,18 @@ func TestBilling(t *testing.T) {
 	}
 	if p.Earned != cost-cost*20/100 || p.Balance != p.Earned || all.Balance != cost-p.Earned {
 		t.Fatalf("cost=%d seller=%d fee=%d", cost, p.Earned, all.Balance)
+	}
+
+	// Only the company that paid sees what its job was called.
+	for _, e := range b.Entries {
+		if (e.Kind == "charge") != (e.JobName == "forecast") {
+			t.Fatalf("buyer's entry %+v", e)
+		}
+	}
+	for _, e := range append(p.Entries, all.Entries...) {
+		if e.JobName != "" {
+			t.Fatalf("a job's name was shown to others: %+v", e)
+		}
 	}
 
 	if b.MonthSpent != cost || len(b.ByJob) != 1 || b.ByJob[0].Amount != cost || len(p.ByJob) != 0 || all.ByJob != nil {

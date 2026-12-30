@@ -189,6 +189,7 @@ func (s *Store) Settle(ctx context.Context, tx pgx.Tx, lease int64, reported flo
 type Entry struct {
 	Account string    `json:"account"`
 	Job     *int64    `json:"job_id"`
+	JobName string    `json:"job_name,omitempty"` // only for the company that paid for it
 	Kind    string    `json:"kind"`
 	Amount  int64     `json:"amount"`
 	Created time.Time `json:"created_at"`
@@ -246,8 +247,9 @@ func (s *Store) Billing(ctx context.Context, u User, limit, offset int) (b Billi
 			return b, err
 		}
 	}
-	rows, err := s.DB.Query(ctx, `SELECT COALESCE(a.name, 'ComputeMesh'), l.job_id, l.kind, l.amount, l.created_at
-		FROM ledger l LEFT JOIN accounts a ON a.id=l.account_id
+	rows, err := s.DB.Query(ctx, `SELECT COALESCE(a.name, 'ComputeMesh'), l.job_id,
+		CASE WHEN l.account_id = $1 AND l.kind = 'charge' THEN COALESCE(j.name, '') ELSE '' END, l.kind, l.amount, l.created_at
+		FROM ledger l LEFT JOIN accounts a ON a.id=l.account_id LEFT JOIN jobs j ON j.id=l.job_id
 		WHERE $1::bigint IS NULL OR l.account_id = $1 ORDER BY l.id DESC LIMIT $2 OFFSET $3`, u.ID, limit, offset)
 	if err != nil {
 		return b, err

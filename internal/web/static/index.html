@@ -82,22 +82,22 @@
   <aside>
     <div class="brand"><span class="logo"></span>ComputeMesh</div>
     <nav>
-      <a href="#/overview" data-page="overview">Overview</a>
-      <button type="button" id="bell" class="navbtn">Notifications <span id="nNotices" class="alert" hidden></span></button>
+      <a href="#/overview" data-page="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Overview</a>
+      <a href="#/notifications" data-page="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4"/></svg>Notifications <span id="nNotices" class="alert" hidden></span></a>
       <div class="navgroup"><p>Compute</p>
-      <a href="#/jobs" data-page="jobs">Jobs <span id="nJobs" class="count"></span></a>
-      <a href="#/hardware" data-page="hardware">Hardware <span id="nNodes" class="count"></span></a>
-      <a href="#/market" data-page="market">Marketplace <span class="tally"><span id="nPartners" class="alert" hidden></span><span id="nReviews" class="alert" hidden></span></span></a>
-      <a href="#/storage" data-page="storage">Storage</a>
+      <a href="#/jobs" data-page="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z"/></svg>Jobs <span id="nJobs" class="count"></span></a>
+      <a href="#/hardware" data-page="hardware"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg>Hardware <span id="nNodes" class="count"></span></a>
+      <a href="#/market" data-page="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l2-5h12l2 5M5 9v11h14V9M4 9h16M10 20v-6h4v6"/></svg>Marketplace <span class="tally"><span id="nPartners" class="alert" hidden></span><span id="nReviews" class="alert" hidden></span></span></a>
+      <a href="#/storage" data-page="storage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Storage</a>
       </div>
       <div class="navgroup"><p>Connect</p>
-      <a href="#/ci" data-page="ci">CI/CD</a>
-      <a href="#/ai" data-page="ai">AI assistants</a>
+      <a href="#/ci" data-page="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 01-9 9M6 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6z"/></svg>CI/CD</a>
+      <a href="#/ai" data-page="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg>AI assistants</a>
       </div>
       <div class="navgroup"><p>Manage</p>
-      <a href="#/billing" data-page="billing">Billing</a>
-      <a href="#/team" data-page="team">Team</a>
-      <a href="#/admin" data-page="admin">Administration</a>
+      <a href="#/billing" data-page="billing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3"/></svg>Billing</a>
+      <a href="#/team" data-page="team"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 000-6M22 21c0-3-1.5-5-4-5.7"/></svg>Team</a>
+      <a href="#/admin" data-page="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Administration</a>
       </div>
     </nav>
     <button type="button" id="profile" class="profile" aria-haspopup="menu">
@@ -108,49 +108,62 @@
 
   <main>
     <p id="banner" class="error" role="alert"></p>
-    <button type="button" id="priceAlert" class="notice wide" hidden></button>
 
     <section id="page-overview" hidden>
       <div class="head pageHead">
-        <div><p class="eyebrow" id="ovOrg"></p><h1>Overview</h1><p class="muted" id="ovSub"></p></div>
+        <div><p class="eyebrow" id="ovOrg"></p><h1>Overview</h1></div>
         <div class="toolbar-actions">
-          <a class="btn ghost" href="#/market" id="ovMarket">Browse marketplace</a>
           <button type="button" class="ghost" id="ovAdd">Add hardware</button>
           <button data-deploy>Deploy job</button>
         </div>
       </div>
-      <a class="notice" id="ovNotice" href="#/market/partners" hidden></a>
+      <div class="card" id="startCard" hidden><h2>Get started</h2><ul class="checks" id="startList"></ul></div>
+      <div class="card attention" id="attention" hidden><h2>Needs your attention</h2><ul id="attentionList"></ul></div>
       <div class="kpis" id="kpis"></div>
-      <div id="charts" class="charts"></div>
       <div class="split">
-        <div class="card" id="recentCard">
-          <div class="head"><h2>Recent jobs</h2><a href="#/jobs">View all</a></div>
-          <div class="scroll"><table>
-            <thead><tr><th>Name</th><th>Status</th><th>Machine</th><th>Submitted</th><th></th></tr></thead>
-            <tbody id="recent"></tbody>
-          </table></div>
+        <div class="card">
+          <div class="head"><h2>Last 14 days</h2><nav class="switch" id="chartTabs" aria-label="Chart"></nav></div>
+          <div id="charts"></div>
         </div>
         <div class="card">
           <div class="head"><h2 id="capTitle"></h2><a id="capLink"></a></div>
           <ul class="capacity" id="capacityList"></ul>
         </div>
       </div>
+      <div class="card flush" id="recentCard">
+        <div class="cardbar"><h2>Recent jobs</h2><a href="#/jobs">View all</a></div>
+        <div class="scroll"><table class="people">
+          <thead><tr><th>Name</th><th>Status</th><th>Machine</th><th>Submitted</th><th></th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="page-notifications" hidden>
+      <div class="head pageHead"><div><h1>Notifications</h1><p class="muted">What changed on the machines you use, and what needs your answer.</p></div>
+        <div class="toolbar-actions"><button type="button" class="ghost" id="noticeSettings">Email and chat settings</button><button type="button" class="ghost" id="readAll">Mark all as read</button></div></div>
+      <p id="noticeError" class="error" role="alert"></p>
+      <div class="card attention" id="priceBoxes" hidden><h2>Needs your answer</h2><ul id="priceAsks"></ul></div>
+      <div class="card flush">
+        <nav class="tabs inCard" id="noticeTabs"></nav>
+        <div id="noticeList"></div>
+      </div>
     </section>
 
     <section id="page-jobs" hidden>
-      <div class="head pageHead"><div><h1>Jobs</h1><p class="muted">Every job you have run, with its status, machine and result.</p></div><button data-deploy>Deploy job</button></div>
-      <div class="card">
-        <div id="tabs" class="tabs"></div>
-        <div class="toolbar">
+      <div class="head pageHead"><div><h1>Jobs</h1><p class="muted">Your company's jobs, where they ran and how they ended.</p></div><button data-deploy>Deploy job</button></div>
+      <div class="card flush">
+        <nav id="tabs" class="tabs inCard"></nav>
+        <div class="cardbar">
           <input id="search" type="search" placeholder="Search by name, ID or machine" aria-label="Search jobs">
-          <div class="bulk">
+          <div class="bulk" id="bulk" hidden>
             <span id="selected" class="muted"></span>
             <button id="bulkRun" class="ghost" disabled>Run again</button>
             <button id="bulkCancel" class="ghost danger" disabled>Cancel</button>
           </div>
         </div>
-        <div class="scroll"><table>
-          <thead><tr><th class="check"><input id="all" type="checkbox" aria-label="Select all"></th><th>Status</th><th>Name</th><th>Machine</th><th>Duration</th><th>Submitted</th><th class="right">Actions</th></tr></thead>
+        <div class="scroll"><table class="people">
+          <thead><tr><th class="check"><input id="all" type="checkbox" aria-label="Select all"></th><th>Name</th><th>Status</th><th>Machine</th><th>Duration</th><th>Submitted</th><th></th></tr></thead>
           <tbody id="jobs"></tbody>
         </table></div>
         <div class="pager" id="jobPager" hidden></div>
@@ -167,7 +180,7 @@
       <p id="dNotes" class="muted" hidden></p>
       <div class="card">
         <div id="dTabs" class="tabs"></div>
-        <div id="tab-summary"><div id="dRanOn" hidden><h3>Ran on</h3><dl id="dNodeFacts"></dl></div><dl id="dFacts"></dl><h3>Command</h3><pre id="dCommand"></pre><div id="dLatency" hidden></div></div>
+        <div id="tab-summary"><div id="dRanOn" hidden><h3>Ran on</h3><dl id="dNodeFacts"></dl></div><h3>Settings</h3><dl id="dFacts"></dl><h3>Command</h3><pre id="dCommand"></pre><div id="dLatency" hidden></div></div>
         <div id="tab-logs" hidden><pre id="dLogs" class="console"></pre></div>
         <div id="tab-yaml" hidden><button id="copyYaml" class="ghost">Copy</button><pre id="dYaml"></pre></div>
         <div id="tab-attempts" hidden><div class="scroll"><table>
@@ -284,10 +297,14 @@
     </section>
     <section id="page-team" hidden>
       <p class="crumbs" id="teamBack" hidden><a href="#/admin">Administration</a> / <span></span></p>
-      <div class="head"><div><h1 id="teamTitle">Team</h1><p class="muted" id="teamSub"></p></div><button type="button" id="openInvite">Invite colleague</button></div>
+      <div class="head pageHead"><div><h1 id="teamTitle">Team</h1><p class="muted" id="teamSub"></p></div><button type="button" id="openInvite">Invite colleague</button></div>
       <div class="secret" id="secretNote" role="status" hidden></div>
       <div class="kpis" id="teamKpis"></div>
       <div class="card flush"><div class="cardbar"><h2>Members</h2><input id="memberSearch" type="search" placeholder="Search by name or email" aria-label="Search members"></div><div class="scroll"><table class="people"><thead><tr><th>Member</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody id="members"></tbody></table></div></div>
+      <div class="card"><h2>What each access allows</h2><dl class="wide">
+        <dt>Admin</dt><dd>Invite people, accept partners, connect storage and repositories, and set conditions</dd>
+        <dt>Runs jobs</dt><dd>Deploy jobs, read their results, and spend the company's credit</dd>
+        <dt>Shares hardware</dt><dd>Add machines and set their price</dd></dl></div>
     </section>
     <section id="page-admin" hidden>
       <div class="head pageHead"><div><h1>Administration</h1><p class="muted">Approve new companies and manage existing ones.</p></div><div class="toolbar-actions"><button type="button" id="openAddCompany">Add company</button></div></div>
@@ -301,24 +318,27 @@
         <div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th class="right">Machines</th><th class="right">Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
     </section>
     <section id="page-storage" hidden>
-      <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Connect your own S3 bucket. Jobs read their input from it and write results back.</p></div>
-        <button type="button" data-deploy>Deploy job</button></div>
+      <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Your own S3 bucket. Jobs read their input from it and write results back.</p></div></div>
       <p class="error" id="storageError" role="alert"></p>
       <div class="card" id="bucketCard" hidden>
         <div class="head"><div class="title"><h2 id="bucketTitle"></h2><span class="badge online">connected</span></div>
           <div class="toolbar-actions" id="bucketActions"><button type="button" id="storageEdit" class="ghost">Change connection</button><button type="button" id="storageRemove" class="ghost danger">Disconnect</button></div></div>
-        <dl id="bucketFacts"></dl>
+        <dl id="bucketFacts" class="across"></dl>
       </div>
       <div class="split" id="storageSetup" hidden>
         <form class="card" id="storageForm">
           <h2>Connect a bucket</h2>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="service" value="aws" checked><strong>Amazon S3</strong><span>A bucket in your AWS account</span></label>
+            <label class="choice"><input type="radio" name="service" value="other"><strong>Other S3 storage</strong><span>MinIO, Ceph or another compatible service</span></label>
+          </div>
           <div class="two">
             <label>Bucket name<input name="bucket" required autocomplete="off" placeholder="my-company-data"></label>
             <label>Region<input name="region" autocomplete="off" placeholder="us-east-1"></label>
             <label>Access key<input name="access_key" required autocomplete="off"></label>
             <label>Secret key<input name="secret_key" type="password" required autocomplete="new-password"></label>
           </div>
-          <label>Service address (leave empty for Amazon S3)<input name="endpoint" type="url" autocomplete="off" placeholder="https://storage.example.com"></label>
+          <label id="storageAddress" hidden>Service address<input name="endpoint" type="url" autocomplete="off" placeholder="https://storage.example.com"></label>
           <p id="storageMessage" class="muted" role="status"></p>
           <div class="toolbar-actions"><button>Connect</button><button type="button" id="storageCancel" class="ghost" hidden>Cancel</button></div>
         </form>
@@ -334,8 +354,8 @@
         </div>
       </div>
       <p class="card muted" id="storageNone" hidden>No bucket is connected yet. Ask your company admin to connect one.</p>
-      <div class="card flush" id="filesCard" hidden><div class="cardbar"><h2>Files</h2><input id="fileSearch" type="search" placeholder="Search files" aria-label="Search files"></div>
-        <div class="scroll"><table class="people"><thead><tr><th>Name</th><th class="right">Size</th></tr></thead><tbody id="files"></tbody></table></div>
+      <div class="card flush" id="filesCard" hidden><div class="cardbar"><h2 id="filePath">Files</h2><input id="fileSearch" type="search" placeholder="Search files" aria-label="Search files"></div>
+        <div class="scroll"><table class="people"><thead><tr><th>Name</th><th class="right">Size</th><th></th></tr></thead><tbody id="files"></tbody></table></div>
         <div class="pager" id="filePager" hidden></div></div>
     </section>
     <section id="page-settings" hidden>
@@ -398,86 +418,65 @@
     </section>
 
     <section id="page-billing" hidden>
-      <div class="head pageHead"><div><h1>Billing</h1><p class="muted">Balance, spending, earnings and every transaction.</p></div></div>
-      <div class="kpis">
-        <div class="card kpi"><span class="muted" id="bLabel">Balance</span><strong id="bBalance">–</strong></div>
-        <div class="card kpi consumer"><span class="muted">Held for unfinished jobs</span><strong id="bReserved">–</strong></div>
-        <div class="card kpi consumer"><span class="muted">Spent</span><strong id="bSpent">–</strong></div>
-        <div class="card kpi provider"><span class="muted">Earned</span><strong id="bEarned">–</strong></div>
-      </div>
-      <p id="bPrices" class="muted"></p>
-      <div class="card" id="accountsCard" hidden>
-        <h2>Accounts</h2>
-        <div class="scroll"><table>
-          <thead><tr><th>Account</th><th>Balance</th><th class="right">Actions</th></tr></thead>
+      <div class="head pageHead"><div><h1>Billing</h1><p class="muted" id="bSub"></p></div></div>
+      <div class="kpis" id="bKpis"></div>
+      <div class="card flush" id="accountsCard" hidden>
+        <div class="cardbar"><h2>Company balances</h2><input id="accountSearch" type="search" placeholder="Search companies" aria-label="Search companies"></div>
+        <div class="scroll"><table class="people">
+          <thead><tr><th>Company</th><th class="right">Balance</th><th></th></tr></thead>
           <tbody id="bAccounts"></tbody>
         </table></div>
+        <div class="pager" id="accountPager" hidden></div>
       </div>
-      <div class="card">
-        <h2>Transactions</h2>
-        <div class="scroll"><table>
-          <thead><tr><th>Date</th><th>Account</th><th>Type</th><th>Job</th><th class="right">Amount</th></tr></thead>
-          <tbody id="bEntries"></tbody>
-        </table></div>
-        <div class="pager" id="billPager" hidden></div>
+      <div class="split">
+        <div class="card flush">
+          <div class="cardbar"><h2>Transactions</h2></div>
+          <div class="scroll"><table class="people">
+            <thead><tr><th>Date</th><th>Description</th><th id="bWho">Company</th><th class="right">Amount</th></tr></thead>
+            <tbody id="bEntries"></tbody>
+          </table></div>
+          <div class="pager" id="billPager" hidden></div>
+        </div>
+        <div class="stack">
+          <div class="card" id="costCard" hidden><h2>Most expensive jobs this month</h2><ul class="costs" id="bCosts"></ul></div>
+          <div class="card"><h2>How billing works</h2><ul class="can" id="bRules"></ul></div>
+        </div>
       </div>
     </section>
     <section id="page-ci" hidden>
-      <div class="head pageHead"><div><h1>CI/CD</h1><p class="muted">Run your GitHub Actions and GitLab CI builds on your company's own machines.</p></div></div>
+      <div class="head pageHead"><div><h1>CI/CD</h1><p class="muted">Run GitHub Actions and GitLab CI builds on your company's own machines.</p></div><button type="button" id="ciOpen">Connect repository</button></div>
       <p class="notice" id="ciWarn" hidden></p>
-      <div class="split">
-        <div class="card">
-          <h2>Connected repositories</h2>
-          <div class="scroll"><table>
-            <thead><tr><th>Repository</th><th>State</th><th>Build size</th><th>Builds</th><th class="right">Actions</th></tr></thead>
-            <tbody id="ciList"></tbody>
-          </table></div>
-          <h3>Then add this to your repository</h3>
-          <p class="muted" id="ciWhere"></p>
-          <pre id="ciWorkflow">name: build
-on: workflow_dispatch
-jobs:
-  build:
-    runs-on: [self-hosted, computemesh]
-    steps:
-      - run: echo hello from ComputeMesh</pre>
-          <div class="toolbar-actions"><button type="button" class="ghost" id="ciCopy">Copy</button></div>
-        </div>
-        <form class="card" id="ciForm">
-          <h2>Connect a repository</h2>
-          <label>Where is your code?<select name="provider"><option value="github">GitHub</option><option value="gitlab">GitLab</option></select></label>
-          <label id="ciServer" hidden>GitLab server<input name="url" type="url" placeholder="https://gitlab.com (or your own server)" autocomplete="off"></label>
-          <label>Private repository<input name="repo" required placeholder="your-name/your-repo" autocomplete="off"></label>
-          <label><span id="ciTokenLabel">GitHub token</span><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
-          <p class="muted" id="ciHelpGitHub">Create it on GitHub: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">new fine-grained token</a>. Select only this repository, set <b>Administration</b> to read and write and <b>Actions</b> to read. It is stored encrypted and never shown again.</p>
-          <p class="muted" id="ciHelpGitLab" hidden>Create it on GitLab: <a href="https://gitlab.com/-/user_settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">new access token</a> with the <b>read_api</b> and <b>create_runner</b> scopes. You need the Maintainer role on the project. It is stored encrypted and never shown again.</p>
-          <div class="pair">
-            <label>CPUs per build<input name="cpu" type="number" min="1" max="64" value="2" required></label>
-            <label>Memory per build, MB<input name="mem" type="number" min="1024" value="2048" required></label>
-          </div>
-          <label>Machine type<select name="arch"><option value="amd64">Intel or AMD</option><option value="arm64">ARM, including Apple Silicon</option></select></label>
-          <p class="error" id="ciError" role="alert"></p>
-          <button>Connect repository</button>
-        </form>
+      <div class="card flush">
+        <div class="cardbar"><h2>Repositories</h2></div>
+        <div class="scroll"><table class="people">
+          <thead><tr><th>Repository</th><th>Status</th><th>Build size</th><th class="right">Builds</th><th></th></tr></thead>
+          <tbody id="ciList"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>Send a build to your machines</h2><nav class="switch" id="ciTabs" aria-label="Service"></nav></div>
+        <p class="muted" id="ciWhere"></p>
+        <div class="code"><pre id="ciWorkflow"></pre><button type="button" class="copy" data-copy="ciWorkflow">Copy</button></div>
       </div>
     </section>
     <section id="page-ai" hidden>
-      <div class="head pageHead"><div><p class="eyebrow">Model Context Protocol</p><h1>AI assistants</h1><p class="muted">Let Claude or another assistant run jobs on your compute, by asking in plain words.</p></div>
+      <div class="head pageHead"><div><h1>AI assistants</h1><p class="muted">Let an assistant such as Claude, Cursor or VS Code run jobs for you. Works with any that supports MCP.</p></div>
         <span class="badge" id="aiState"></span></div>
-      <div class="split">
+      <nav class="tabs" id="aiView"></nav>
+      <div class="split" id="aiConnect">
         <div class="card">
           <ol class="steps">
             <li><h3>Create an access key</h3>
               <form id="keyCreate" class="inline">
                 <label>Name this connection<input name="name" required maxlength="60" placeholder="My laptop"></label>
                 <label>Works for<select name="days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="0">Until I revoke it</option></select></label>
-                <button>Create access key</button>
                 <fieldset><legend>Role</legend><div class="cards">
                   <label class="choice"><input type="radio" name="role" value="viewer"><strong>Viewer</strong><span>Look only: jobs, machines, spending, partners</span></label>
                   <label class="choice"><input type="radio" name="role" value="jobs" checked><strong>Jobs</strong><span>Viewer, plus deploy and cancel jobs</span></label>
                   <label class="choice"><input type="radio" name="role" value="manager"><strong>Manager</strong><span>Jobs, plus machine price and sharing</span></label>
                   <label class="choice"><input type="radio" name="role" value="admin"><strong>Admin</strong><span>Full control of your company account</span></label>
                 </div></fieldset>
+                <button>Create access key</button>
               </form>
               <p class="error" id="keyError" role="alert"></p>
               <p class="notice" id="keyFresh" hidden>Key created. It is filled into the commands below and is not shown again, so copy them now.</p>
@@ -507,10 +506,9 @@ jobs:
           </div>
         </div>
       </div>
-      <div class="card">
-        <h2>Access keys</h2>
-        <div class="scroll"><table>
-          <thead><tr><th>Name</th><th>Role</th><th>Created by</th><th>Created</th><th>Last used</th><th>Ends</th><th class="right">Actions</th></tr></thead>
+      <div class="card flush" id="aiKeys" hidden>
+        <div class="scroll"><table class="people">
+          <thead><tr><th>Name</th><th>Role</th><th>Created by</th><th>Last used</th><th>Ends</th><th></th></tr></thead>
           <tbody id="keyList"></tbody>
         </table></div>
       </div>
@@ -532,6 +530,25 @@ jobs:
 </div>
 
 <div id="menu" class="menu" role="menu" hidden></div>
+
+<dialog id="ciDialog" class="modal" aria-labelledby="ciTitle">
+  <form id="ciForm">
+    <h2 id="ciTitle">Connect a repository</h2>
+    <label>Where is your code?<select name="provider"><option value="github">GitHub</option><option value="gitlab">GitLab</option></select></label>
+    <label id="ciServer" hidden>GitLab server<input name="url" type="url" placeholder="https://gitlab.com (or your own server)" autocomplete="off"></label>
+    <label>Private repository<input name="repo" required placeholder="your-name/your-repo" autocomplete="off"></label>
+    <label><span id="ciTokenLabel">GitHub token</span><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…"></label>
+    <p class="muted" id="ciHelpGitHub">Create it on GitHub: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">new fine-grained token</a>. Select only this repository, set <b>Administration</b> to read and write and <b>Actions</b> to read. It is stored encrypted and never shown again.</p>
+    <p class="muted" id="ciHelpGitLab" hidden>Create it on GitLab: <a href="https://gitlab.com/-/user_settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">new access token</a> with the <b>read_api</b> and <b>create_runner</b> scopes. You need the Maintainer role on the project. It is stored encrypted and never shown again.</p>
+    <div class="pair">
+      <label>CPUs per build<input name="cpu" type="number" min="1" max="64" value="2" required></label>
+      <label>Memory per build<span class="unit"><input name="mem" type="number" min="1" step="any" value="2" required><em>GB</em></span></label>
+    </div>
+    <label>Machine type<select name="arch"><option value="amd64">Intel or AMD</option><option value="arm64">ARM, including Apple Silicon</option></select></label>
+    <p class="error" id="ciError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Connect repository</button></div>
+  </form>
+</dialog>
 
 <dialog id="rent" class="modal" aria-labelledby="rentTitle">
   <form id="rentForm">
@@ -706,18 +723,6 @@ jobs:
       </details>
     </div>
     <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
-  </form>
-</dialog>
-
-<dialog id="notices" class="drawer" aria-labelledby="noticesTitle">
-  <form method="dialog">
-    <header><div><h2 id="noticesTitle">Notifications</h2><p class="muted">Price changes and jobs that lost their machine.</p></div></header>
-    <div class="body">
-      <p id="noticeError" class="error" role="alert"></p>
-      <div id="priceAsks"></div>
-      <ul id="noticeList" class="notices"></ul>
-    </div>
-    <footer><span></span><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
   </form>
 </dialog>
 
