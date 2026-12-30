@@ -32,7 +32,11 @@ const example = `{
   "context": "https://w3id.org/gaia-x/2.5.0#",
   "company": {"name": "REPLACE", "country": "DE", "street": "REPLACE", "city": "REPLACE", "postal_code": "REPLACE", "number_type": "vat-id", "number": "REPLACE"},
   "gaiax_terms_hash": "REPLACE with the hash in the current Gaia-X registry",
-  "service": {"name": "ComputeMesh", "description": "REPLACE", "terms_url": "https://REPLACE", "terms_file": "REPLACE with the path of a copy of those terms"}
+  "service": {"name": "ComputeMesh", "description": "REPLACE", "version": "REPLACE", "provision_type": "public",
+    "contact_url": "https://REPLACE", "contact_email": "REPLACE with a business address, it is published",
+    "terms_url": "https://REPLACE", "terms_file": "REPLACE with the path of a copy of those terms",
+    "privacy_url": "https://REPLACE", "portability_url": "https://REPLACE", "pricing_url": "https://REPLACE",
+    "deletion_methods": ["REPLACE"], "deletion_timeframe": "REPLACE"}
 }
 `
 

@@ -14,6 +14,7 @@ Short answers for a security or purchasing review. They describe the software. W
 | Is it ready for production? | No. It is an [early preview](./status), not meant for sensitive or regulated data |
 | Has it had an outside security review? | No |
 | Is it certified, for example to ISO 27001 or SOC 2? | No |
+| Is it Gaia-X compliant? | Not today. It is being prepared: see [Gaia-X readiness](./gaia-x) |
 | Can we read the source code? | Yes, it is open source under Apache 2.0 |
 | Can we run it ourselves? | Yes. See [Host your own server](./hosting) |
 
@@ -26,6 +27,7 @@ Short answers for a security or purchasing review. They describe the software. W
 | Can the operator read our data? | The app does not show the operator your jobs. Whoever controls the server can technically reach what it stores |
 | Can we keep work in one country or the EU? | You can require it. A location that is not marked as verified is not proof. See [Location](./placement) |
 | How long is data kept? | Job files on the machine are deleted when the job ends. The operator sets the period for job details and logs. See [Data protection](./data-protection) |
+| Can we take our data with us? | Yes. A company admin can [download it](./data-protection#download-your-data) as one JSON file |
 | Can all our data be deleted? | Not automatically yet. Ask the operator |
 | Is there a data processing agreement? | The software does not provide one. Ask the operator, and agree one with your partner where the law requires it |
 

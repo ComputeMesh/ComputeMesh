@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -39,8 +40,20 @@ type Config struct {
 	Service        struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
-		TermsURL    string `json:"terms_url"`
-		TermsFile   string `json:"terms_file"` // a local copy of the same document, to fingerprint
+		Version     string `json:"version"`
+		// Provision is public, private or hybrid: used by several customers, one, or both.
+		Provision    string `json:"provision_type"`
+		ContactURL   string `json:"contact_url"`
+		ContactEmail string `json:"contact_email"` // a business address: it is published
+		TermsURL     string `json:"terms_url"`
+		TermsFile    string `json:"terms_file"` // a local copy of the same document, to fingerprint
+		// PrivacyURL describes the data protection measures, PortabilityURL how a
+		// customer takes its data out, and PricingURL what that costs.
+		PrivacyURL     string   `json:"privacy_url"`
+		PortabilityURL string   `json:"portability_url"`
+		PricingURL     string   `json:"pricing_url"`
+		Deletion       []string `json:"deletion_methods"`
+		DeletedWithin  string   `json:"deletion_timeframe"`
 		// Extra adds or replaces properties of the service offering.
 		Extra map[string]any `json:"extra,omitempty"`
 	} `json:"service"`
@@ -74,9 +87,21 @@ func (c Config) Check() error {
 	need(sha.MatchString(c.GaiaXTermsHash), "gaiax_terms_hash")
 	need(filled(c.Service.Name), "service.name")
 	need(filled(c.Service.Description), "service.description")
-	u, err := url.Parse(c.Service.TermsURL)
-	need(err == nil && u.Scheme == "https" && filled(c.Service.TermsURL), "service.terms_url")
+	link := func(s, what string) {
+		u, err := url.Parse(s)
+		need(err == nil && u.Scheme == "https" && u.Host != "" && filled(s), what)
+	}
+	need(filled(c.Service.Version), "service.version")
+	need(slices.Contains([]string{"public", "private", "hybrid"}, c.Service.Provision), "service.provision_type")
+	link(c.Service.ContactURL, "service.contact_url")
+	need(strings.Contains(c.Service.ContactEmail, "@") && filled(c.Service.ContactEmail), "service.contact_email")
+	link(c.Service.TermsURL, "service.terms_url")
 	need(filled(c.Service.TermsFile), "service.terms_file")
+	link(c.Service.PrivacyURL, "service.privacy_url")
+	link(c.Service.PortabilityURL, "service.portability_url")
+	link(c.Service.PricingURL, "service.pricing_url")
+	need(len(c.Service.Deletion) > 0 && !slices.ContainsFunc(c.Service.Deletion, func(s string) bool { return !filled(s) }), "service.deletion_methods")
+	need(filled(c.Service.DeletedWithin), "service.deletion_timeframe")
 	if len(wrong) > 0 {
 		return errors.New("fill in: " + strings.Join(wrong, ", "))
 	}
@@ -157,6 +182,9 @@ func (c Config) credential(file, kind string, now time.Time, subject map[string]
 	}
 }
 
+// link refers to an address, rather than stating it as text.
+func link(address string) map[string]string { return map[string]string{"id": address} }
+
 // The files the company signs. The registration number is signed by the notary.
 const (
 	LegalPersonFile  = "legal-person.jwt"
@@ -175,12 +203,31 @@ func (c Config) Credentials(terms []byte, now time.Time) map[string]map[string]a
 			"vcard:street-address": c.Company.Street, "vcard:locality": c.Company.City, "vcard:postal-code": c.Company.PostalCode}
 	}
 	sum := sha256.Sum256(terms)
+	// Compliance Document 4.0.0, criteria for general digital services. The
+	// comments name the criterion each property answers.
+	document := func(address string, kind ...string) map[string]any {
+		return map[string]any{"type": kind, "gx:url": link(address), "gx:governingLawCountries": []string{c.Company.Country}}
+	}
+	conditions := func(kind string) []any {
+		return []any{map[string]any{"type": kind, "gx:url": link(c.Service.TermsURL), "gx:hash": hex.EncodeToString(sum[:])}}
+	}
+	contact := map[string]any{"type": "gx:ContactInformation", "gx:url": link(c.Service.ContactURL), "gx:email": c.Service.ContactEmail}
 	offering := map[string]any{
-		"schema:name": c.Service.Name, "schema:description": c.Service.Description,
-		"gx:providedBy": map[string]string{"id": c.URL(LegalPersonFile) + "#cs"},
-		"gx:serviceOfferingTermsAndConditions": []any{map[string]string{"type": "gx:TermsAndConditions",
-			"gx:url": c.Service.TermsURL, "gx:hash": hex.EncodeToString(sum[:])}},
-		"gx:dataProtectionRegime": []string{"GDPR2016"},
+		"schema:name": c.Service.Name, "schema:description": c.Service.Description, // DS1.1.1
+		"gx:version":                    c.Service.Version,                                                                                // DS1.1.2
+		"gx:providerContactInformation": contact,                                                                                          // DS1.2.2
+		"gx:usageTermsAndConditions":    conditions("gx:UsageTermsAndConditions"),                                                         // DS1.3.2
+		"gx:provisionType":              c.Service.Provision,                                                                              // DS1.3.3
+		"gx:legalDocuments":             []any{document(c.Service.PrivacyURL, "gx:DataProtectionRegulationMeasures", "gx:LegalDocument")}, // DS1.4.2
+		"gx:dataAccountExport": []any{map[string]string{"type": "gx:DataAccountExport", // DS1.4.3: the app's own export
+			"gx:requestType": "API", "gx:accessType": "digital", "gx:formatType": "application/json"}},
+		"gx:dataPortability": []any{map[string]any{"type": "gx:DataPortability", // DS1.4.4
+			"gx:resource": "Account data", "gx:means": []string{"Download in the web app or through the API"}, "gx:formats": []string{"application/json"},
+			"gx:documentations": []any{link(c.Service.PortabilityURL)}, "gx:legalDocument": document(c.Service.TermsURL, "gx:LegalDocument"),
+			"gx:deletionMethods": c.Service.Deletion, "gx:deletionTimeframe": c.Service.DeletedWithin, "gx:pricing": link(c.Service.PricingURL)}},
+		"gx:providedBy":                        link(c.URL(LegalPersonFile) + "#cs"), // DS1.2.1
+		"gx:serviceOfferingTermsAndConditions": conditions("gx:TermsAndConditions"),  // DS1.3.1
+		"gx:dataProtectionRegime":              []string{"GDPR2016"},                 // DS1.4.1
 	}
 	maps.Copy(offering, c.Service.Extra)
 	return map[string]map[string]any{
@@ -188,7 +235,7 @@ func (c Config) Credentials(terms []byte, now time.Time) map[string]map[string]a
 			"schema:name": c.Company.Name, "gx:registrationNumber": map[string]string{"id": c.URL(NumberFile) + "#cs"},
 			"gx:headquartersAddress": address(), "gx:legalAddress": address()}),
 		TermsFile:    c.credential(TermsFile, "gx:Issuer", now, map[string]any{"gaiaxTermsAndConditions": c.GaiaXTermsHash}),
-		OfferingFile: c.credential(OfferingFile, "gx:ServiceOffering", now, offering),
+		OfferingFile: c.credential(OfferingFile, "gx:DigitalServiceOffering", now, offering),
 	}
 }
 

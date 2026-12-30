@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"math/big"
@@ -71,8 +72,27 @@ func TestCredentials(t *testing.T) {
 	c.Company.NumberType, c.Company.Number = "vat-id", "DE123456789"
 	c.GaiaXTermsHash = strings.Repeat("a", 64)
 	c.Service.Name, c.Service.Description, c.Service.TermsURL, c.Service.TermsFile = "S", "D", "https://example.com/terms", "terms.txt"
+	c.Service.Version, c.Service.Provision, c.Service.ContactURL, c.Service.ContactEmail = "1", "public", "https://example.com/contact", "office@example.com"
+	c.Service.PrivacyURL, c.Service.PortabilityURL, c.Service.PricingURL = "https://example.com/privacy", "https://example.com/export", "https://example.com/pricing"
+	c.Service.Deletion, c.Service.DeletedWithin = []string{"Deleted by the operator"}, "REPLACE"
+	if err := c.Check(); err == nil || err.Error() != "fill in: service.deletion_timeframe" {
+		t.Fatal("a placeholder passed: ", err)
+	}
+	c.Service.DeletedWithin = "as agreed"
 	if err := c.Check(); err != nil {
 		t.Fatal(err)
+	}
+	// GAIAX_DUMP writes the unsigned credentials, to check them against the official shapes.
+	if out := os.Getenv("GAIAX_DUMP"); out != "" {
+		for name, credential := range c.Credentials([]byte("terms"), time.Now()) {
+			data, err := json.Marshal(credential)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(out, name+".json"), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	var tokens []string
 	for name, credential := range c.Credentials([]byte("terms"), time.Now()) {

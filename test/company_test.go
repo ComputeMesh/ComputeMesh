@@ -126,6 +126,7 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 			t.Fatal("invite ", c.company, ": ", res.StatusCode, string(out))
 		}
 	}
+	exports(t, st, call)
 	// With registration off, the form is refused and nothing is kept.
 	closed := httptest.NewServer((&api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Directory: dir, NoSignup: true}).Handler())
 	defer closed.Close()
@@ -327,6 +328,50 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	must(t, err)
 	if code, _ := call("new-co-key", "GET", "/v1/jobs", nil); code != 200 {
 		t.Fatal("not let back: ", code)
+	}
+}
+
+// An account can take its data along: all of it, nobody else's and no secrets.
+func exports(t *testing.T, st *store.Store, call func(key, method, path string, in any) (int, string)) {
+	ctx := context.Background()
+	for _, name := range []string{"mover", "neighbour"} {
+		must(t, st.CreateAccount(ctx, name, api.Hash(name+"-key")))
+		u, err := st.UserByKey(ctx, api.Hash(name+"-key"))
+		must(t, err)
+		for _, sql := range []string{
+			`INSERT INTO jobs (account_id, name, image, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, state, env, logs)
+				VALUES ($1, $2||'-job', 'i', 1, 1, 1, 1, 'amd64', '', 'succeeded', ARRAY['A=secret-env'], 'secret-log')`,
+			`INSERT INTO audit (account_id, actor, action) VALUES ($1, $2||'-person', 'x')`,
+			`INSERT INTO ledger (account_id, kind, amount) SELECT $1, 'credit', length($2)`,
+			`INSERT INTO storage (account_id, endpoint, region, bucket, access_key, secret) VALUES ($1, '', '', $2||'-bucket', 'secret-id', 'secret-key')`,
+		} {
+			_, err := st.DB.Exec(ctx, sql, u.ID, name)
+			must(t, err)
+		}
+		must(t, st.CreateAccessKey(ctx, u, name+"-tool", "viewer", api.Hash(name+"-viewer"), 0))
+	}
+	code, out := call("mover-key", "POST", "/v1/export", nil)
+	var file map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(out), &file); code != 200 || err != nil {
+		t.Fatal("export: ", code, err, out)
+	}
+	for part, want := range map[string]string{"account": "mover", "jobs": "mover-job", "activity": "mover-person", "billing": `"amount": 5`,
+		"storage": "mover-bucket", "access_keys": "mover-tool", "machines": "[]", "format": "computemesh-export/1"} {
+		if !strings.Contains(string(file[part]), want) {
+			t.Errorf("export: %s is %s", part, file[part])
+		}
+	}
+	if strings.Contains(out, "neighbour") || strings.Contains(out, "secret-") || strings.Contains(out, api.Hash("mover-key")) {
+		t.Error("the export holds a secret or another account's data: ", out)
+	}
+	if code, _ := call("mover-viewer", "POST", "/v1/export", nil); code != 403 {
+		t.Error("a viewer key may export: ", code)
+	}
+	if code, _ := call("k", "POST", "/v1/export", nil); code != 403 {
+		t.Error("the operator may export without a company: ", code)
+	}
+	if _, log := call("mover-key", "GET", "/v1/activity", nil); !strings.Contains(log, "/v1/export") {
+		t.Error("the export is not in the activity log: ", log)
 	}
 }
 

@@ -68,6 +68,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `GET /v1/market` | Companies, offers and requests | Viewer |
 | `GET /v1/billing` | Balance and records | Viewer |
 | `POST /v1/nodes/{id}/price` | Sets a machine's price | Manager |
+| `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |
 
 ## Job states
 

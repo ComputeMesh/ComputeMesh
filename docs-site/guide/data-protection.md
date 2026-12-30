@@ -44,6 +44,14 @@ All connections from browsers and machines to a hosted server use HTTPS. See [Wh
 
 Ask the operator which periods apply. Deleting one company's data completely is not automated yet.
 
+## Download your data
+
+A company admin can take a copy at any time: open **Settings**, **Activity and data**, and choose **Download data**. Programs use `POST /v1/export` with an [Admin key](./roles#access-keys-for-programs).
+
+- **Included:** company profile, people, partners and agreements, machines, jobs, billing, access key names, notifications and activity, as one JSON file.
+- **Left out:** passwords, keys, tokens, webhook addresses, job variables, job logs and job files. Files in your own storage are already yours. Download results and logs that a server holds from each job's page.
+- The file contains names and email addresses, so keep it private. The activity log shows who downloaded it.
+
 ## Where work runs
 
 You can require a [country or EU only](./placement). Each machine shows where its country comes from: its cloud provider, its owner, or an operator's check. A location that is not verified is not proof.
