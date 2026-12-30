@@ -157,6 +157,8 @@ func confidentialJobs(t *testing.T, st *store.Store, blobs *blob.Store, sched sc
 		t.Error("run again without its key: ", code)
 	}
 	must(t, st.Cancel(ctx, ordinary))
-	must(t, st.RemoveNode(ctx, store.User{}, plain))
-	must(t, st.RemoveNode(ctx, store.User{}, sealed))
+	must(t, st.RemoveNode(ctx, store.User{}, plain, 0))
+	must(t, sched.Expire(ctx))
+	must(t, st.RemoveNode(ctx, store.User{}, sealed, 0))
+	must(t, sched.Expire(ctx))
 }

@@ -64,6 +64,7 @@ func main() {
 	schedule := flag.String("schedule", "", `hours to run, for example "22-7"`)
 	kind := flag.String("runtime", "", `"vm", "firecracker", "confidential", "gvisor", "docker" or "k8s" (default: the strongest this machine can run)`)
 	kube := flag.String("context", "", "kubeconfig context of the cluster, for -runtime k8s")
+	green := flag.Bool("green", false, "say that this machine runs on renewable energy")
 	homeDir := flag.String("home", "", "where this agent keeps its identity (default ~/.computemesh)")
 	connectOnly := flag.Bool("connect-only", false, "add this machine, then exit (used by the installer)")
 	flag.Parse()
@@ -159,7 +160,7 @@ func main() {
 			agent.Secure(pki.Pinned(*caHash))
 		}
 		body, _ := json.Marshal(api.EnrollRequest{Token: *enroll, CSR: string(csr), Node: store.Node{
-			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker" || *kind == "confidential", BatchOnly: *kind == "firecracker" || *kind == "confidential", Confidential: *kind == "confidential", Sandboxed: *kind == "gvisor" || sandbox != ""}})
+			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker" || *kind == "confidential", BatchOnly: *kind == "firecracker" || *kind == "confidential", Confidential: *kind == "confidential", Sandboxed: *kind == "gvisor" || sandbox != "", Green: *green}})
 		res, err := agent.HTTP.Post(*server+"/v1/nodes/enroll", "application/json", bytes.NewReader(body))
 		if err != nil {
 			log.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -136,7 +137,8 @@ func TestEndToEnd(t *testing.T) {
 		result := make(chan error, 1)
 		go func() { result <- a.Run(ctx) }()
 		<-started
-		must(t, st.RemoveNode(ctx, store.User{}, id))
+		must(t, st.RemoveNode(ctx, store.User{}, id, 0))
+		must(t, sched.Expire(ctx))
 		select {
 		case err := <-result:
 			if !errors.Is(err, agent.ErrRemoved) {
@@ -154,6 +156,68 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal(s.State)
 		}
 		must(t, st.Cancel(ctx, j))
+	})
+
+	t.Run("a machine says whether it can be reached", func(t *testing.T) {
+		const token = "reach-token"
+		id := node(fmt.Sprintf("%x", sha256.Sum256([]byte(token))))
+		srv := &api.Server{Sched: sched, Blobs: blobs, AdminKey: "k", Secret: make([]byte, 32)}
+		app := httptest.NewServer(srv.Handler())
+		defer app.Close()
+		running, stop := context.WithCancel(ctx)
+		ended := make(chan struct{})
+		a := &agent.Agent{Server: app.URL, ID: id, Token: token, Home: t.TempDir(), Runtime: endless{make(chan struct{}), make(chan struct{})}, Interval: 50 * time.Millisecond}
+		go func() { defer close(ended); _ = a.Run(running) }()
+		defer func() { stop(); <-ended }()
+		free := func() int {
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			must(t, err)
+			defer l.Close()
+			return l.Addr().(*net.TCPAddr).Port
+		}
+		check := func(port int) store.NodeSummary {
+			must(t, st.AskReach(ctx, store.User{}, id, port))
+			for range 200 {
+				list, err := st.Nodes(ctx, store.User{})
+				must(t, err)
+				for _, n := range list {
+					if n.ID == id && n.Reach != "" {
+						return n
+					}
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			t.Fatal("no answer")
+			return store.NodeSummary{}
+		}
+		// This server never connects to a private address.
+		if n := check(free()); n.Reach != "private" || n.ReachSSH {
+			t.Fatalf("private address: %+v", n)
+		}
+		srv.ReachAny = true
+		if n := check(free()); n.Reach != "open" || n.ReachAsked {
+			t.Fatalf("open port: %+v", n)
+		}
+		taken, err := net.Listen("tcp", ":0")
+		must(t, err)
+		defer taken.Close()
+		if n := check(taken.Addr().(*net.TCPAddr).Port); n.Reach != "busy" {
+			t.Fatalf("port in use: %+v", n)
+		}
+		// Without its owner asking, a machine cannot make the server connect anywhere.
+		req, err := http.NewRequest("POST", fmt.Sprintf("%s/v1/nodes/%d/reached", app.URL, id), strings.NewReader(`{"port":22001,"word":"aaaaaaaaaaaaaaaaaaaa"}`))
+		must(t, err)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			t.Fatal("unasked check: ", res.StatusCode)
+		}
+		stop()
+		<-ended
+		must(t, st.RemoveNode(ctx, store.User{}, id, 0))
+		must(t, sched.Expire(ctx))
 	})
 
 	t.Run("a connected repository gets builds, and its token stays secret", func(t *testing.T) {
@@ -395,7 +459,8 @@ func TestEndToEnd(t *testing.T) {
 
 	t.Run("no job for a removed machine", func(t *testing.T) {
 		m := node("gone")
-		must(t, st.RemoveNode(ctx, store.User{}, m))
+		must(t, st.RemoveNode(ctx, store.User{}, m, 0))
+		must(t, sched.Expire(ctx))
 		_, err := st.CreateJob(ctx, store.Job{Image: "x", Target: m, Arch: "amd64", CPU: 1, MemMB: 1, TimeoutS: 1})
 		if !errors.Is(err, store.ErrGone) {
 			t.Fatal(err)
@@ -1032,7 +1097,8 @@ func TestMarketplace(t *testing.T) {
 	must(t, st.Cancel(ctx, builds))
 	// A removed machine is cut off.
 	admin := store.User{ID: &b, Company: true, CompanyAdmin: true}
-	must(t, st.RemoveNode(ctx, admin, node))
+	must(t, st.RemoveNode(ctx, admin, node, 0))
+	must(t, sched.Expire(ctx))
 	if _, err := st.NodeByToken(ctx, "node"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("removed machine can still sign in: %v", err)
 	}

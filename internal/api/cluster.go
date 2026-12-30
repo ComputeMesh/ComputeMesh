@@ -49,7 +49,7 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	var fits store.Node
 	if i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool {
-		return n.ID == req.Node && n.Isolated && !n.BatchOnly && n.Blocked == "" && (!u.Admin() || n.Operator)
+		return n.ID == req.Node && n.Isolated && !n.BatchOnly && n.Blocked == "" && n.RemoveAt == nil && (!u.Admin() || n.Operator)
 	}); i >= 0 {
 		fits = nodes[i].Node
 	} else {
@@ -60,7 +60,9 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 				return
 			}
 		}
-		i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == req.Node && o.Clusters && !o.Standard })
+		i = slices.IndexFunc(offers, func(o store.Offer) bool {
+			return o.Partner && o.ID == req.Node && o.EndsAt == nil && o.Clusters && !o.Standard
+		})
 		if i < 0 {
 			http.Error(w, "that machine does not offer clusters to you", http.StatusBadRequest)
 			return

@@ -21,8 +21,12 @@ async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers: { Authorization: "Bearer " + key } });
   if (res.status === 401) { signOut("That key was not accepted."); throw new Error("unauthorized"); }
   if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
+  // Countdowns follow the server's clock. Its date has whole seconds, so small differences mean nothing.
+  const ahead = Date.parse(res.headers.get("Date")) + 500 - Date.now();
+  if (Math.abs(ahead - clockAhead) > 1500) clockAhead = ahead;
   return res;
 }
+let clockAhead = 0;
 
 const report = e => $("banner").textContent = e.message;
 const run = action => action().catch(report);
@@ -177,6 +181,26 @@ const group = j => j.state === "assigned" ? "running" : j.state;
 const offersSSH = n => n.pods && !!n.ssh_host;
 const offersWeb = n => n.web && !!n.ssh_host;
 const offered = (ssh, web) => !ssh ? "SSH not offered" : web && me.web_apps ? "SSH and web apps offered" : "SSH offered";
+// Seconds until a time the server gave, and "1:45" that counts down on its own.
+const left = at => Math.max(0, Math.ceil((new Date(at) - Date.now() - clockAhead) / 1000));
+const clock = s => s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : duration(s);
+function countdown(at) {
+  const e = el("time", clock(left(at)), "countdown");
+  e.dataset.at = at;
+  return e;
+}
+setInterval(() => {
+  for (const e of document.querySelectorAll(".countdown")) e.textContent = clock(left(e.dataset.at));
+  for (const e of document.querySelectorAll(".ending i")) e.style.width = Math.min(100, left(e.dataset.at) / 1.2) + "%";
+}, 1000);
+function words(className, ...parts) {
+  const e = el("span", "", className);
+  e.append(...parts);
+  return e;
+}
+// When a machine is taken away: by removing it, or by taking it back.
+const leaving = n => n.remove_at ? { at: n.remove_at, removing: true } : n.reclaim_at ? { at: n.reclaim_at, removing: false } : null;
+
 const nodeState = n => n.blocked ? "blocked" : n.paused ? "paused" : n.online ? "online" : "offline";
 const badge = s => el("span", s, "badge " + s);
 
@@ -349,6 +373,7 @@ async function clone(id) {
   if (job.country && ![...f.country.options].some(o => o.value === job.country)) f.country.add(new Option(countryName(job.country), job.country));
   f.country.value = job.country ?? "";
   f.green.checked = !!job.green;
+  pick("plan", job.interruptible ? "spot" : "ondemand");
   if (job.max_latency) {
     if (job.latency_target) setSource(job.latency_target);
     const limit = job.latency_target ? job.max_latency : job.max_latency + myPing;
@@ -652,7 +677,7 @@ function drawAvailable(body) {
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
     ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · interruptible ${hourly(o.spot_price)}` : ""), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -712,10 +737,12 @@ function machineRow(m, best) {
   const distance = el("div", "", "distance");
   distance.append(el("span", "Latency", "label"), meter(m, best));
   const buy = el("div", "", "buy"), price = el("div", "", "price");
-  price.append(el("strong", m.own ? "Free" : m.amount ? price2(m.amount) : "No price"), el("span", m.own ? "your machine" : "per hour", "sub"));
+  price.append(el("strong", m.own ? "Free" : m.amount ? price2(m.amount) : "No price"), el("span", m.own ? "your machine" : m.spotOnly ? "per hour, Spot only" : "per hour", "sub"));
+  if (m.spot && !m.spotOnly) price.append(el("span", `Spot ${price2(m.spot)}`, "sub"));
   const act = el("div", "", "row-actions");
-  if (m.rentable && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
-  act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
+  if (m.ends_at) act.append(leavesIn(m));
+  if (m.rentable && !m.ends_at && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
+  if (!m.ends_at) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
   return row;
@@ -813,7 +840,7 @@ function drawCapacity() {
     ...deployable().filter(n => nodeState(n) !== "offline").map(n => capacityRow(`${short(n.owner)} #${n.id}`, `Your company · ${n.cpu} CPU · ${amount(n.mem_mb)}`, nodeState(n),
       button("Deploy", () => openDeploy(0, n.id)))),
     ...offers.filter(o => o.partner).map(o => capacityRow(`${org(o.company)} #${o.id}`, `${o.cpu} CPU · ${amount(o.mem_mb)}${cardText(o) ? " · " + cardText(o) : ""} · ${hourly(o.price)}`, o.busy ? "busy" : "online",
-      button("Deploy", () => openDeploy(0, o.id))))]
+      o.ends_at ? leavesIn(o) : button("Deploy", () => openDeploy(0, o.id))))]
     : nodes.map(n => capacityRow(`${short(n.owner)} #${n.id}`, `${n.cpu} CPU · ${amount(n.mem_mb)} · ${sharingState(n).label} · ${hourly(n.price)}`, nodeState(n),
       button("Manage", () => openShare(n.id))));
   $("capTitle").textContent = me.consumer ? "Available machines" : "Your machines";
@@ -846,9 +873,43 @@ const canCI = () => me.consumer && (!me.company || me.company_admin);
 const canManage = () => me.admin || !me.company || me.company_admin;
 
 async function removeNode(n) {
-  if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It is disconnected at once and has to be added again.", ok: "Remove machine", danger: true })) return;
-  await api(`/v1/nodes/${n.id}/remove`, { method: "POST" });
+  if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It leaves ComputeMesh in 2 minutes.", ok: "Remove machine", danger: true,
+    points: ["Everyone using it sees the countdown.", "Jobs still running then stop, On demand ones too. They go back in the queue, and you are not paid for those runs.", "You can change your mind until the countdown ends."] })) return;
+  await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: "{}" });
   await refresh();
+}
+const keepNode = n => run(async () => {
+  await api(`/v1/nodes/${n.id}/remove`, { method: "POST", body: JSON.stringify({ cancel: true }) });
+  await refresh();
+});
+
+// What is about to end, on every page: the owner's machines and the customer's jobs.
+function drawEndings() {
+  const bars = [];
+  const bar = (at, heading, text, act) => {
+    const b = el("div", "", "ending"), say = el("div"), line = el("i");
+    line.dataset.at = at;
+    line.style.width = Math.min(100, left(at) / 1.2) + "%";
+    const title = el("strong", heading + " in ");
+    title.append(countdown(at));
+    say.append(title, el("p", text));
+    b.append(say, act, line);
+    bars.push(b);
+  };
+  for (const n of nodes.filter(ownMachine)) {
+    const l = leaving(n);
+    if (!l || !left(l.at)) continue;
+    const name = `${short(n.owner)} #${n.id}`;
+    if (l.removing) bar(l.at, `${name} is removed`, "Its jobs run on until then. New ones do not start.", canManage() ? button("Keep machine", () => keepNode(n)) : "");
+    else bar(l.at, `${name} is yours again`, "Partners' Spot jobs stop then. On demand jobs finish first.", canManage() ? button("Keep sharing", () => reclaim(n, { cancel: true })) : "");
+  }
+  for (const j of allJobs) {
+    if (active(j) && j.ends_at && left(j.ends_at)) bar(j.ends_at, `Job #${j.id} “${title(j)}” stops`,
+      "The provider takes its machine back. The job then goes back in the queue and starts again on another machine. You do not pay for this run.",
+      button("Open job", () => { location.hash = "#/jobs/" + j.id; }));
+  }
+  $("endings").replaceChildren(...bars.slice(0, 4), ...bars.length > 4 ? [el("p", `and ${bars.length - 4} more`, "muted")] : []);
+  $("endings").hidden = !bars.length;
 }
 
 // ---- sharing ----
@@ -872,29 +933,6 @@ const countryOptions = (select, codes, none) => select.replaceChildren(new Optio
   ...codes.map(c => new Option(countryName(c), c)).sort((a, b) => a.text.localeCompare(b.text)));
 const place = n => [whereText(n), whereFrom(n), n.green && "renewable power", n.ping_ms && `${n.ping_ms} ms to server`].filter(Boolean).join(" · ");
 
-let placing; // the machine whose location is being set
-function openPlace(n) {
-  placing = n.id;
-  const f = $("placeForm").elements;
-  countryOptions(f.country, COUNTRIES, "Not stated");
-  f.country.value = n.country;
-  f.country.disabled = !!n.cloud;
-  $("placeCloud").hidden = !n.cloud;
-  $("placeCloud").textContent = n.cloud ? `The country comes from the cloud provider (${n.cloud}).` : "";
-  f.green.checked = n.green;
-  f.probes.checked = n.probes;
-  $("placeError").textContent = "";
-  $("placeDialog").showModal();
-}
-$("placeForm").onsubmit = async e => {
-  e.preventDefault();
-  const f = e.target.elements;
-  try {
-    await api(`/v1/nodes/${placing}/place`, { method: "POST", body: JSON.stringify({ country: f.country.value, green: f.green.checked, probes: f.probes.checked }) });
-    $("placeDialog").close();
-    await refresh();
-  } catch (err) { $("placeError").textContent = err.message; }
-};
 
 // What a job probably used: a rough figure per CPU, per GB and per GPU.
 function wattHours(job) {
@@ -944,82 +982,151 @@ function access(n) {
   return td;
 }
 
-function openShare(id) {
+let shareTab = "sharing", reachFor = 0; // the machine whose port is being checked
+function openShare(id, tab = "sharing") {
   sharing = id;
+  shareTab = tab;
+  reachFor = 0;
   $("shareError").textContent = $("shareSaved").textContent = "";
   delete $("shareForm").dataset.edited;
-  $("shareMore").open = false;
   $("shareForm").elements.about.value = market.mine.about ?? "";
   drawShare();
   $("share").showModal();
+  document.querySelector("#share .body").scrollTop = 0;
   // Otherwise the first choice is outlined, and looks chosen.
   document.activeElement?.blur();
 }
 
 function step(id, done, text) {
   $(id).className = "step " + (done ? "done" : "todo");
+  $(id).hidden = done;
   $(id).querySelector("p").textContent = text;
 }
 
 function drawShare() {
   const n = nodes.find(n => n.id === sharing);
   if (!n) return $("share").close();
-  const s = sharingState(n), f = $("shareForm").elements, capable = n.isolated || n.sandboxed;
-  $("shareTitle").textContent = "Share " + short(n.owner);
-  $("shareSub").textContent = `#${n.id} · ${n.cpu} CPUs · ${amount(n.mem_mb)} · ${n.arch} · ${level(n)}`;
+  const s = sharingState(n), f = $("shareForm").elements, capable = n.isolated || n.sandboxed, mine = canManage();
+  $("shareTitle").textContent = `${short(n.owner)} #${n.id}`;
+  $("shareSub").textContent = [`${n.cpu} CPU`, amount(n.mem_mb), cardText(n), n.arch, level(n)].filter(Boolean).join(" · ");
+  const l = leaving(n);
+  $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
+  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network and SSH"], ["place", "Energy and location"], ...mine ? [["control", "Take back or remove"]] : []],
+    shareTab, t => { shareTab = t; drawShare(); });
+  for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
   // Typed values are kept: the page redraws itself every few seconds.
   if (!$("shareForm").dataset.edited) {
     const price = n.price || n.last_price, spot = n.price ? n.spot_price : n.last_spot_price;
     f.who.value = n.private || !capable ? "own" : "market";
+    f.plan.value = n.spot_only ? "spot" : "both";
     f.price.value = price ? (price / 1e6).toFixed(4) : "";
     f.spot.value = spot ? (spot / 1e6).toFixed(4) : "";
     f.sshhost.value = n.ssh_host;
     f.sshport.value = n.ssh_port || "";
     f.partnerpods.checked = n.partner_pods;
     f.clusters.checked = n.clusters;
+    countryOptions(f.country, COUNTRIES, "Not stated");
+    f.country.value = n.country;
+    f.green.checked = n.green;
+    f.probes.checked = n.probes;
   }
   $("priceNote").hidden = !(!n.price && n.last_price);
   $("priceNote").textContent = "Filled in from the last time this machine was shared. You can change it.";
-  f.who[1].disabled = !capable || !canManage();
-  f.who[0].disabled = !canManage();
+  for (const i of [...f.plan, ...f.who, f.green, f.probes, f.country]) i.disabled = !mine;
+  f.who[1].disabled = !capable || !mine;
+  f.country.disabled = !mine || !!n.cloud;
+  $("placeCloud").hidden = !n.cloud;
+  $("placeCloud").textContent = n.cloud ? `The country comes from the cloud provider (${n.cloud}).` : "";
+  drawNetwork(n);
+  drawControl(n, l);
   drawShareFields(n);
   $("shareSteps").hidden = n.private || !capable || n.operator || !me.company;
   if ($("shareSteps").hidden) return;
   const { listed, approved } = market.mine;
-  step("stepLevel", true, n.isolated ? "Each job runs in its own VM. Partners can use it by default."
-    : "Each job runs under gVisor. Partners use it only for jobs that choose \"Standard or better\".");
-  step("stepListing", listed, listed ? "Your company is listed in the marketplace."
-    : me.company_admin ? "Describe your offer and publish it." : "Ask your company admin to publish it.");
+  step("stepListing", listed, me.company_admin ? "One step is left: describe your offer and publish it, so companies can find you." : "Ask your company admin to publish it.");
   $("publishBox").hidden = listed || !me.company_admin;
-  step("stepApproval", listed && approved, !listed ? "Starts after you publish." : approved ? "Approved."
-    : "Waiting for the operator. Nothing for you to do.");
-  const requests = market.incoming ?? [];
-  step("stepPartners", partnered().length, !requests.length ? "No requests yet. Companies ask from the Marketplace page."
-    : "These companies may, or want to, use your machines:");
-  $("sharePartners").replaceChildren(...requests.map(r => {
+  step("stepApproval", !listed || approved, "Waiting for the operator. Nothing for you to do.");
+  const asked = (market.incoming ?? []).filter(r => !r.accepted);
+  step("stepPartners", !asked.length, "These companies want to use your machines:");
+  $("sharePartners").replaceChildren(...asked.map(r => {
     const row = el("div", "", "request");
-    row.append(el("strong", org(r.company)), badge(r.accepted ? "partner" : "requested"));
+    row.append(el("strong", org(r.company)), badge("requested"));
     return row;
-  }), ...requests.some(r => !r.accepted) ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
+  }), ...asked.length ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
+}
+
+// What the agent found, and what the last check from the internet said.
+function drawNetwork(n) {
+  const f = $("shareForm").elements, facts = [
+    ["Public address", n.public_ip ? `${n.public_ip}, ${n.public_direct ? "the machine's own" : "behind a router or cloud firewall"}` : n.online ? "None found" : "Not known while offline"],
+    ["SSH server on the machine", !n.host_ssh ? "Not found on port 22" : n.reach_at ? n.reach_ssh ? "Running, and open to the internet" : "Running, not reachable from the internet" : "Running on port 22"],
+    ["SSH into jobs", offersSSH(n) ? `Offered at ${n.ssh_host}, port ${n.ssh_port}` : n.pods ? "Not offered" : "Not possible on this kind of machine"]];
+  $("netFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  $("useAddress").hidden = !n.public_ip || f.sshhost.value.trim() === n.public_ip;
+  $("useAddress").textContent = `Use ${n.public_ip}`;
+  $("reachCheck").disabled = n.reach_asked || !n.online;
+  const said = {
+    open: ["ok", `Port ${n.reach_port} can be reached from the internet. SSH will work here.`],
+    closed: ["bad", `Port ${n.reach_port} cannot be reached. Allow it in the machine's firewall, and in the cloud's security group if it has one. A machine behind a home or office router cannot offer SSH, but still runs all other jobs.`],
+    busy: ["", `Port ${n.reach_port} is in use on the machine, perhaps by a running job. Try again later, or use another port.`],
+    private: ["bad", "The machine connects to this server from a private address, so it could not be checked from the internet. Without a public address it cannot offer SSH, but still runs all other jobs."],
+  }[n.reach] ?? (n.reach_asked ? ["", "Checking… this takes a few seconds."] : reachFor === n.id ? ["bad", "The machine did not answer. It may be offline, or its agent has not updated itself yet."] : null);
+  $("reachNote").hidden = !said;
+  if (said) [$("reachNote").className, $("reachNote").textContent] = ["reach " + said[0], said[1] + (n.reach && n.reach_at ? ` Checked ${when(n.reach_at)}.` : "")];
+}
+$("useAddress").onclick = () => {
+  const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
+  if (!n) return;
+  f.sshhost.value = n.public_ip;
+  f.sshport.value ||= n.reach === "open" ? n.reach_port : 22001;
+  f.partnerpods.checked = true;
+  $("shareForm").dataset.edited = "1";
+  drawShare();
+};
+$("reachCheck").onclick = async () => {
+  const id = sharing;
+  $("shareError").textContent = "";
+  $("reachCheck").disabled = true;
+  try {
+    await api(`/v1/nodes/${id}/check`, { method: "POST", body: JSON.stringify({ port: +$("shareForm").elements.sshport.value || 22001 }) });
+    reachFor = id;
+    await refresh();
+  } catch (e) { $("shareError").textContent = e.message; $("reachCheck").disabled = false; }
+};
+
+function drawControl(n, l) {
+  const back = l && !l.removing, over = l && !left(l.at), box = (id, ...parts) => $(id).replaceChildren(...parts);
+  $("takeText").textContent = l?.removing ? "This machine is being removed."
+    : back ? over ? "The machine is yours: only your company's jobs start here. A partner's On demand job that was running finishes first."
+      : "Partners see the countdown. Their Spot jobs stop at the end, On demand jobs finish first." : "Partners see a 2 minute countdown. Then their Spot jobs stop, On demand jobs finish, and no new ones start until you share it again.";
+  box("takeAct", ...l?.removing ? [] : back ? [...over ? [] : [countdown(l.at)], button(over ? "Share again" : "Keep sharing", () => reclaim(n, { cancel: true }))] : [button("Take back", () => askReclaim(n))]);
+  $("removeText").textContent = l?.removing ? "All its jobs stop at the end of the countdown and move to other machines."
+    : "The machine leaves ComputeMesh after a 2 minute countdown. All jobs on it stop then, On demand ones too.";
+  box("removeAct", ...l?.removing ? [countdown(l.at), button("Keep machine", () => keepNode(n))] : [button("Remove machine", () => removeNode(n), "ghost danger")]);
 }
 
 // What the form shows follows what is chosen in it, saved or not.
 function drawShareFields(n) {
-  const f = $("shareForm").elements, market = f.who.value === "market";
+  const f = $("shareForm").elements, market = f.who.value === "market", spot = f.plan.value === "spot";
+  $("planBox").hidden = !market;
   $("priceBox").hidden = !market || !me.pricing || !canManage();
-  $("podsBox").hidden = n.batch_only || !canManage();
+  $("priceLabel").textContent = spot ? "Spot" : "On demand";
+  $("spotField").hidden = spot;
+  $("podsBox").hidden = n.batch_only || !canManage() || (n.online && !n.pods && !n.ssh_host);
   $("partnerShell").hidden = !market;
-  $("clusterBox").hidden = !market || !n.isolated || n.batch_only || !canManage();
-  $("shareMore").hidden = $("podsBox").hidden && $("clusterBox").hidden;
-  $("shareSave").hidden = !canManage();
+  $("clusterBox").hidden = !market || spot || !n.isolated || n.batch_only || !canManage() || me.signal_only;
+  $("shareSave").hidden = !canManage() || shareTab === "control";
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
+  drawEarnings();
 }
 
 function drawEarnings() {
-  const price = Math.round((+$("shareForm").elements.price.value || 0) * 1e6), share = 100 - (me.pricing?.fee_percent ?? 15);
-  $("earnings").textContent = price ? `Consumers pay ${hourly(price)}. You receive €${(price * share / 100 / 1e6).toFixed(4)} per busy hour (${share}%).`
-    : `Partners can use this machine only once it has a price. You receive ${share}% of it.`;
+  const f = $("shareForm").elements, share = 100 - (me.pricing?.fee_percent ?? 15), micros = v => Math.round((+v || 0) * 1e6);
+  const price = micros(f.price.value), spot = f.plan.value === "both" ? micros(f.spot.value) : 0;
+  const gets = p => `€${(p * share / 100 / 1e6).toFixed(4)}`;
+  $("earnings").textContent = !price ? `Partners can use this machine once it has a price. You receive ${share}% of it.`
+    : `You receive ${gets(price)} per busy hour${spot ? `, ${gets(spot)} for Spot` : ""} (${share}%). Billed per second, at least 1 minute.`;
 }
 const shareTyped = e => {
   if (e.target.name === "about") return;
@@ -1027,28 +1134,28 @@ const shareTyped = e => {
   $("shareSaved").textContent = $("shareError").textContent = "";
   const n = nodes.find(n => n.id === sharing);
   if (n) drawShareFields(n);
-  drawEarnings();
 };
 $("shareForm").oninput = $("shareForm").onchange = shareTyped;
 // One button saves it all, in an order that never shares a machine without its price.
 $("shareForm").onsubmit = e => {
   e.preventDefault();
   const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
-  if (!n) return;
-  const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6);
+  if (!n || shareTab === "control") return;
+  const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6), spotOnly = f.plan.value === "spot";
   const post = (what, body) => api(`/v1/nodes/${n.id}/${what}`, { method: "POST", body: JSON.stringify(body) });
-  if (market && me.pricing && !me.admin && !micros(f.price.value)) {
-    $("shareError").textContent = "Enter a price per hour first.";
-    f.price.focus();
-    return;
-  }
+  const stop = (tab, text, field) => { shareTab = tab; drawShare(); $("shareError").textContent = text; field.focus(); };
+  const price = micros(f.price.value), spot = spotOnly ? 0 : micros(f.spot.value);
+  if (market && me.pricing && !me.admin && !price) return stop("sharing", "Enter a price per hour first.", f.price);
+  if (market && me.pricing && spot > price) return stop("sharing", "The Spot price cannot be higher than the On demand price.", f.spot);
   $("shareSave").disabled = true;
   (async () => {
     if (!market) await post("access", { private: true });
-    if (market && me.pricing) await post("price", { price: micros(f.price.value), spot_price: micros(f.spot.value) });
+    if (f.country.value !== n.country || f.green.checked !== n.green || f.probes.checked !== n.probes)
+      await post("place", { country: f.country.value, green: f.green.checked, probes: f.probes.checked });
+    if (market) await post("price", { price: me.pricing ? price : n.price, spot_price: me.pricing ? spot : n.spot_price, spot_only: spotOnly });
     if (!$("podsBox").hidden) {
       const host = f.sshhost.value.trim();
-      await post("pods", { host, port: +f.sshport.value, on: market && f.partnerpods.checked });
+      await post("pods", { host, port: +f.sshport.value || (host ? 22001 : 0), on: market && f.partnerpods.checked });
     }
     if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
     if (market) await post("access", { private: false });
@@ -1071,12 +1178,13 @@ const reclaim = (n, body) => run(async () => {
   await refresh();
 });
 async function askReclaim(n) {
-  if (await ask({ title: `Reclaim ${short(n.owner)} #${n.id}?`, text: "Interruptible jobs of other companies stop in 10 minutes and move to another machine. Guaranteed jobs finish. No new jobs from others start until you give it back.", ok: "Reclaim" }))
-    return reclaim(n, { minutes: 10 });
+  if (await ask({ title: `Take back ${short(n.owner)} #${n.id}?`, text: "Partners see a 2 minute countdown.", ok: "Take back",
+    points: ["Their Spot jobs stop then and move to another machine. You are not paid for those runs.", "Their On demand jobs finish first.", "Only your company's jobs start here until you share it again."] }))
+    return reclaim(n, { minutes: 2 });
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { price: ["Price change", "€"], stopped: ["Job stopped", "!"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_KINDS = { price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -1088,7 +1196,7 @@ function drawNotices() {
   $("priceBoxes").hidden = !prices.length;
   $("priceAsks").replaceChildren(...prices.map(p => {
     const from = offers.find(o => o.id === p.node_id)?.company;
-    const spot = p.new_spot_price !== p.new_price || p.spot_price !== p.price ? ` Interruptible jobs: ${price2(p.spot_price)} → ${price2(p.new_spot_price)}.` : "";
+    const spot = p.new_spot_price !== p.new_price || p.spot_price !== p.price ? ` Spot: ${price2(p.spot_price)} → ${price2(p.new_spot_price)}.` : "";
     return taskRow(`${from ? org(from) + ", machine" : "Machine"} #${p.node_id}: ${price2(p.price)} → ${price2(p.new_price)} per hour`,
       `You keep paying the old price until you accept.${spot}`,
       me.company_admin || !me.company ? button("Accept new price", () => acceptPrice(p), "") : el("span", "Your company admin can accept it", "muted"));
@@ -1124,6 +1232,10 @@ async function acceptPrice(p) {
 $("readAll").onclick = () => run(async () => { await api("/v1/notices/read", { method: "POST", body: "{}" }); await refresh(); });
 $("noticeSettings").onclick = () => { settingsTab = "notifications"; location.hash = "#/settings"; };
 
+const offerPrice = o => o.spot_only ? `Spot ${hourly(o.price)}` : hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : "");
+// A machine its provider takes away stays in view until it is gone.
+const leavesIn = o => left(o.ends_at) ? words("sub ending-text", "Leaves in ", countdown(o.ends_at)) : el("span", "Taken back. Your On demand job finishes first.", "sub ending-text");
+
 // Partners' machines are not yours to manage, so they are listed apart.
 function drawPartnerNodes() {
   const list = me.consumer ? offers.filter(o => o.partner) : [];
@@ -1131,10 +1243,11 @@ function drawPartnerNodes() {
   rows($("partnerNodes"), list, o => {
     const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
-    const actions = cell(button("Deploy", () => openDeploy(0, o.id)));
+    const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id))), state = cell(badge(o.busy ? "busy" : "online"));
     actions.className = "right";
-    return [el("td", `Machine #${o.id}`, "name"), el("td", org(o.company)), cell(badge(o.busy ? "busy" : "online")), size,
-      el("td", o.price ? hourly(o.price) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
+    if (o.ends_at) state.append(leavesIn(o));
+    return [el("td", `Machine #${o.id}`, "name"), el("td", org(o.company)), state, size,
+      el("td", o.price ? offerPrice(o) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
   });
 }
 
@@ -1147,44 +1260,44 @@ function drawHardware() {
     kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs"),
     kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
-    const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), sharing = cell(el("span", s.label, "badge " + s.tone));
-    const where = el("td");
-    if (n.country) where.append(el("strong", whereText(n)), el("span", whereFrom(n), "sub"));
-    else if (ownMachine(n) && canManage()) where.append(button("Set location", () => openPlace(n)));
-    else where.append(el("span", "Not stated", "muted"));
-    if (n.green) where.append(leaf());
-    if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
-    name.append(el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
-    sharing.append(el("span", s.text, "sub wide"));
-    if (n.reclaim_at) sharing.append(el("span", new Date(n.reclaim_at) > new Date() ? "Reclaimed from " + new Date(n.reclaim_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Reclaimed: only your jobs start here", "sub wide blocked-why"));
-    if (n.blocked) name.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
+    const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), l = leaving(n), manage = ownMachine(n) && canManage();
+    name.append(el("span", level(n), "sub"), el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
+    const state = cell(badge(nodeState(n)));
+    if (l) state.append(!left(l.at) ? el("span", "Taken back", "sub") : words("sub ending-text", l.removing ? "Removed in " : "Yours in ", countdown(l.at)));
+    if (n.blocked) state.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
     if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
     size.append(el("span", `${amount(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
-    size.append(el("span", offered(offersSSH(n), offersWeb(n)), "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
+    const sharing = cell(el("span", s.label, "badge " + s.tone));
+    if (!n.private && n.price) sharing.append(el("span", n.spot_only ? `Spot only ${price2(n.price)}/h` : `On demand ${price2(n.price)}/h · Spot ${price2(n.spot_price || n.price)}/h`, "sub price"));
+    sharing.append(el("span", s.text, "sub wide"));
+    const where = el("td", n.country ? whereText(n) : "");
+    if (n.country) where.append(el("span", whereFrom(n), "sub"));
+    else where.append(manage ? button("Set location", () => openShare(n.id, "place")) : el("span", "Not stated", "muted"));
+    if (n.green) where.append(leaf());
+    where.append(el("span", offered(offersSSH(n), offersWeb(n)) + (n.public_ip ? ` · ${n.public_direct ? "public address" : "address behind a router or firewall"}` : n.online ? " · no public address" : ""), "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
-      ...(ownMachine(n) && canManage() ? [["Location and power…", () => openPlace(n)]] : []),
+      ...(manage ? [["Network and SSH…", () => openShare(n.id, "network")], ["Energy and location…", () => openShare(n.id, "place")]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
       })]] : []),
-      ...(ownMachine(n) && canManage() ? [n.reclaim_at ? ["Give back to sharing", () => reclaim(n, { cancel: true })] : ["Reclaim…", () => askReclaim(n)]] : []),
-      ...(ownMachine(n) ? [["Manage sharing…", () => openShare(n.id)],
-        ...n.partners.map(c => [`Stop sharing with ${org(c)}`, () => setPartner(n.id, c, false), { danger: true }])] : []),
+      ...(ownMachine(n) && canManage() ? [n.remove_at ? ["Keep machine", () => keepNode(n)] : n.reclaim_at ? ["Share again", () => reclaim(n, { cancel: true })] : ["Take back…", () => askReclaim(n)]] : []),
+      ...(ownMachine(n) ? [...n.partners.map(c => [`Stop sharing with ${org(c)}`, () => setPartner(n.id, c, false), { danger: true }])] : []),
       ...(me.admin ? [n.blocked ? ["Unblock machine", () => blockNode(n, "")] : ["Block machine…", () => {
         const reason = prompt("Why is this machine blocked? Its owner sees this.")?.trim();
         if (reason) return blockNode(n, reason);
       }, { danger: true }]] : []),
-      ...(canManage() ? [["Remove machine", () => removeNode(n), { danger: true }]] : []),
+      ...(canManage() && !n.remove_at ? [["Remove machine…", () => removeNode(n), { danger: true }]] : []),
       ["Copy machine name", () => navigator.clipboard.writeText(n.owner)],
     ]);
     if (ownMachine(n)) menu.prepend(button(n.private ? "Share" : "Manage", () => openShare(n.id)));
     menu.className = "right nowrap";
-    return [name, cell(badge(nodeState(n))), where, size, el("td", level(n)), sharing, menu];
+    return [name, state, size, sharing, where, menu];
   }, "No machines yet. Choose Add hardware.");
 }
 
@@ -1198,6 +1311,10 @@ async function drawJob(id) {
   $("dState").className = "badge " + job.state;
   $("dWaiting").textContent = job.waiting ?? "";
   $("dWaiting").hidden = !job.waiting;
+  if (job.ends_at && left(job.ends_at) && !allJobs.some(j => j.id === job.id)) { // else the bar on top says it
+    $("dWaiting").replaceChildren("The provider takes this machine back. The job stops in ", countdown(job.ends_at), " and starts again on another machine. You do not pay for this run.");
+    $("dWaiting").hidden = false;
+  }
   $("dNotes").textContent = jobNotes(job);
   $("dNotes").hidden = !$("dNotes").textContent;
   run(() => drawJobLatency(job));
@@ -1217,6 +1334,7 @@ async function drawJob(id) {
   const facts = [["Image", job.image], ["Size", `${job.cpu} CPU · ${amount(job.mem_mb)} memory · ${amount(job.disk_mb)} disk${job.gpus ? ` · ${job.gpus} GPU` : ""}`],
     ["Processor", job.arch], ["Time limit", duration(job.timeout_s)],
     ["Run on", job.node_id ? "Machine #" + job.node_id : "Any available machine"],
+    ...(job.network ? [] : [["Runs as", job.interruptible ? "Spot: the provider can take the machine back with 2 minutes' notice" : "On demand: it runs to its end when the provider takes the machine back"]]),
     ...(job.country ? [["Location", countryName(job.country)]] : []),
     ...(job.green ? [["Power", "Prefers renewable"]] : []),
     ...footprint(job)];
@@ -1258,10 +1376,10 @@ let settingsShown = false, settingsTab = "profile";
 const ACTIONS = [
   [/^POST \/v1\/admin\/signups\//, "Decided a company request"], [/^POST \/v1\/admin\/companies\/(.+)/, "Changed company "],
   [/^POST \/v1\/team$/, "Added a person"], [/^POST \/v1\/team\//, "Changed a person’s access"],
-  [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed or kept machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
-  [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed location and power of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Reclaimed or gave back machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed energy and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/pods/, "Changed SSH and web apps of machine #"], [/^POST \/v1\/nodes\/(\d+)\/verify/, "Checked the location of machine #"],
   [/^POST \/v1\/prices\//, "Accepted a new price"], [/^(?:POST|DELETE) \/v1\/latency/, "Changed the places for latency"],
   [/^POST \/v1\/notices\/read/, "Marked notifications as read"], [/^POST \/v1\/email/, "Changed email notifications"],
@@ -1606,7 +1724,7 @@ const endAccess = async c => await ask({ title: c.status === "partner" ? `End th
   ok: c.status === "partner" ? "End partnership" : "Withdraw", danger: true }) && send("requests", { owner: c.id, end: true });
 
 // Deploys to a company's machine: the cheapest free one if there is one.
-const runnable = c => offers.filter(o => o.partner && o.company === c.name && takesForms(o)).sort((a, b) => !!a.busy - !!b.busy || a.price - b.price);
+const runnable = c => offers.filter(o => o.partner && o.company === c.name && takesForms(o) && !o.ends_at).sort((a, b) => !!a.busy - !!b.busy || a.price - b.price);
 function runWith(c) {
   const b = button("Run a job", () => openDeploy(0, runnable(c)[0].id), "");
   b.disabled = !runnable(c).length;
@@ -2376,6 +2494,7 @@ async function refresh() {
   offers = shared ?? [];
   inbox = await (await api("/v1/notices")).json();
   drawNotices();
+  drawEndings();
   $("app").hidden = false;
   $("login").hidden = true;
   $("who").textContent = displayName();
@@ -2523,7 +2642,8 @@ $("asYaml").onclick = () => {
 function readiness(f) {
   const chosen = +f.node.value, networked = f.network.checked;
   const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
-  let list = [...own, ...(networked ? [] : offers.filter(o => takesForms(o) && (o.partner || f.public.checked)))];
+  const spot = f.plan.value === "spot";
+  let list = [...own, ...(networked ? [] : offers.filter(o => takesForms(o) && !o.ends_at && (o.partner || f.public.checked)))];
   if (chosen) list = list.filter(m => m.id === chosen);
   // A ready-made type may need more memory than the size chosen.
   const type = types.find(t => t.id === f.type.value), least = type?.mem_mb ?? 0;
@@ -2532,6 +2652,9 @@ function readiness(f) {
   const safe = m => m.mine || !m.standard || f.isolation.value === "standard";
   const there = m => inPlace(m, f.country.value);
   const market = ["Find a machine", () => { $("submit").close(); location.hash = "#/market"; }];
+  if (!spot && list.length && list.every(m => m.spot_only && !m.mine)) return { tone: "todo", text: chosen ? "This machine takes Spot jobs only." : "The machines you can use take Spot jobs only.",
+    fix: ["Use Spot", () => { pick("plan", "spot"); drawCardsAgain(); }] };
+  list = list.filter(m => spot || m.mine || !m.spot_only);
   // A pod can only run where SSH is offered.
   if (f.sshkey.value.trim()) {
     const reachable = list.filter(m => m.ssh);
@@ -2644,7 +2767,7 @@ function summarise() {
   const own = nodes.some(n => n.id === +f.node.value);
   if (me.pricing && !me.admin && !yamlMode && !own && !f.network.checked) {
     const asked = Math.round((+f.maxprice.value || 0) * 1e6), chosen = chosenOffer();
-    const rate = chosen ? chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
+    const rate = chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
     max = rate * Math.max(+f.timeout.value, 60) / 3600;
   }
   $("summary").textContent = `Run ${what} on ${where}${size}` + (max ? ` · at most ${money(max)}` : f.network.checked ? " · free on your own machines" : "");
@@ -2658,6 +2781,9 @@ $("submitForm").addEventListener("change", e => {
   if (e.target.name === "size" && !e.target.value) $("advanced").open = true;
   // A gVisor machine takes only Standard jobs; say so rather than leave the job waiting.
   if (e.target.name === "node" && chosenOffer()?.standard) f.isolation.value = "standard";
+  if (e.target.name === "node" && chosenOffer()?.spot_only) pick("plan", "spot");
+  if (e.target.name === "plan" && chosenOffer()?.spot_only && e.target.value !== "spot") pick("node", "0");
+  if (e.target.name === "plan") drawCardsAgain();
   if (e.target.name === "isolation" && chosenOffer()?.standard && e.target.value !== "standard") pick("node", "0");
   if (["node", "size", "type"].includes(e.target.name)) fitSize();
   checkFit();
@@ -2691,14 +2817,15 @@ function pickRow(m, title, from, best) {
   const distance = el("span", "", "distance");
   distance.append(m.offline ? el("span", "–", "muted") : meter(m, best));
   const price = el("span", "", "price");
-  price.append(el("strong", m.mine ? "Free" : m.price ? price2(m.price) : "–"), el("span", m.mine ? "yours" : "per hour", "sub"));
+  const spot = $("submitForm").elements.plan.value === "spot", cost = (spot && m.spot_price) || m.price;
+  price.append(el("strong", m.mine ? "Free" : cost ? price2(cost) : "–"), el("span", m.mine ? "yours" : m.spot_only ? "per hour, Spot only" : "per hour", "sub"));
   label.append(size, distance, price);
   return label;
 }
 
 const candidates = () => [
   ...deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
-  ...offers.filter(o => o.partner && takesForms(o)).map(o => ({ ...o, from: org(o.company), title: `Machine #${o.id}` }))];
+  ...offers.filter(o => o.partner && takesForms(o) && !o.ends_at).map(o => ({ ...o, from: org(o.company), title: `Machine #${o.id}` }))];
 
 function drawMachineCards() {
   // Offline machines go last.
@@ -2716,6 +2843,7 @@ function markRows(f) {
     if (!row) continue;
     const why = m.cpu < +f.cpu.value || m.mem_mb < mem || m.disk_mb < +f.disk.value || m.gpus < +f.gpu.value ? "Too small for this job"
       : !m.mine && m.standard && f.isolation.value !== "standard" ? "Needs Standard protection"
+      : !m.mine && m.spot_only && f.plan.value !== "spot" ? "Takes Spot jobs only"
       : !inPlace(m, f.country.value) ? "Another location"
       : limit && !(msOf(m) > 0 && msOf(m) <= limit) ? "Over your latency limit"
       : !m.mine && f.network.checked ? "No network access on partner machines" : "";
@@ -2764,6 +2892,7 @@ async function openDeploy(from = 0, node = 0, file = "") {
     drawMachineCards();
     pick("node", String(node));
     if (chosenOffer()?.standard) $("submitForm").elements.isolation.value = "standard";
+    if (chosenOffer()?.spot_only) pick("plan", "spot");
     fitSize();
   checkFit();
   $("webBox").hidden = !me.web_apps;
@@ -2780,7 +2909,7 @@ $("submitForm").onsubmit = async e => {
   try {
     // From this browser the server only knows its own part of the way.
     const from = source(), limit = +f.maxlat.value;
-    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.interruptible.checked, volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
+    const extra = { keep_logs: f.keeplogs.checked, interruptible: f.plan.value === "spot", volume: f.volume.value.trim(), ssh_key: f.sshkey.value.trim(), web_port: me.web_apps ? +f.webport.value || 0 : 0, gpu_mem_mb: Math.round((+f.gpumem.value || 0) * 1024), latency_target: limit ? from : 0, max_latency: limit ? (from ? limit : Math.max(1, limit - myPing)) : 0, input_url: f.inputurl.value.trim(), output_url: f.outputurl.value.trim(),
       split: !me.signal_only && +f.split.value > 1 ? +f.split.value : 0, verify: f.verify.checked,
       model_object: f.model.value, endpoint: +f.endpoint.value || 0, input_object: f.object.value, output_object: f.object.value || f.outobject.value ? f.outobject.value.trim() : "" };
     const file = f.file.files[0];
@@ -2821,10 +2950,12 @@ function showCommand() {
   $("offerK8s").hidden = kind === "machine" || kind === "firecracker";
   $("gvisorStep").hidden = true;
   const flags = limits.flatMap(([k, v]) => ["-" + k, v]);
+  if (f.green.checked) flags.push("-green");
   const noTypes = kind === "k8s" || kind === "firecracker";
   $("jobTypesBox").hidden = noTypes;
   if (!noTypes && f.jobtypes.checked) flags.push("-job-types");
   const install = (...more) => [`curl -fsSL ${location.origin}/install.sh | sh -s --`, location.origin, enrollToken, ...agentFlags, ...more, ...flags].join(" ");
+  if (f.green.checked) limits.push(["green", 1]);
   const query = limits.length ? "?" + new URLSearchParams(limits) : "";
   $("command").textContent = !enrollToken ? "Creating your command…" :
     kind === "k8s" ? `kubectl apply -f "${location.origin}/import/${enrollToken}.yaml${query}"` :
@@ -2844,8 +2975,10 @@ function showCommand() {
 function watchConnect() {
   const added = nodes.find(n => !knownNodes.has(n.id));
   $("connect").textContent = added
-    ? `✓ Connected: ${short(added.owner)} with ${added.cpu} CPUs, ${amount(added.mem_mb)} memory. It is ready.`
+    ? `✓ Connected: ${short(added.owner)} with ${added.cpu} CPUs, ${amount(added.mem_mb)} memory${added.green ? ", on renewable energy" : ""}. Only your company can use it until you share it.`
     : "Waiting for your machine to connect…";
+  $("connectShare").hidden = !added || !canManage() || !(added.isolated || added.sandboxed);
+  $("connectShare").onclick = () => { $("hardware").close(); openShare(added.id); };
   $("connect").className = added ? "succeeded" : "muted";
 }
 

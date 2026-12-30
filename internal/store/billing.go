@@ -110,6 +110,16 @@ func (s *Store) SetSpotPrice(ctx context.Context, u User, node, price int64) err
 		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, price)
 }
 
+// SetSpotOnly says whether a machine takes only other companies' interruptible
+// jobs, so its owner can always have it back after the notice.
+func (s *Store) SetSpotOnly(ctx context.Context, u User, node int64, only bool) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	return s.changed(ctx, `UPDATE nodes SET spot_only=$3 WHERE id=$1 AND NOT removed
+		AND account_id IS NOT DISTINCT FROM $2::bigint`, node, u.ID, only)
+}
+
 // Reclaim takes a machine back after the notice: other companies' interruptible
 // jobs stop then, guaranteed ones finish, and no new ones start. A negative
 // notice gives the machine back to sharing.

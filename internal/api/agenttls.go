@@ -23,6 +23,7 @@ func (s *Server) AgentHandler() http.Handler {
 		})
 	}
 	m.HandleFunc("POST /v1/nodes/{id}/heartbeat", certified(s.heartbeat))
+	m.HandleFunc("POST /v1/nodes/{id}/reached", certified(s.reached))
 	m.HandleFunc("POST /v1/nodes/{id}/claim", certified(s.claim))
 	m.HandleFunc("POST /v1/leases/{id}/renew", certified(s.renew))
 	m.HandleFunc("POST /v1/leases/{id}/release", certified(s.release))

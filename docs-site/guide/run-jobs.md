@@ -20,16 +20,28 @@ The input appears in the job as `/in/input`. Write the output to `/out/result`. 
 - Jobs can also be described as a Kubernetes `Job` file, using a supported subset of fields.
 - Ready-made task types must first be installed on the provider's machine.
 
-## Interruptible jobs
+## On demand and Spot
 
-A job is **guaranteed** unless you tick **Interruptible**. An interruptible job costs less where the machine's owner offers a lower price, but the owner can take the machine back.
+On another company's machine, a job runs in one of two ways. You choose when you deploy it.
 
-- **Warning:** the job is sent `SIGTERM` when the notice starts. This works on container machines and Mac virtual machines, not on Firecracker or Kubernetes machines. A program that does not handle the signal carries on until the notice ends.
-- **Restart:** it goes back in the queue and starts on another approved machine that fits, within your price limit, even if you had chosen one machine. It starts from the beginning.
-- **Cost:** you pay nothing for the interrupted run.
-- **No other machine:** it waits until one is free or the reclaimed one is given back.
+| | On demand | Spot |
+|---|---|---|
+| Price | The machine's normal price | Often lower, as the provider sets it |
+| The provider takes the machine back | The job runs to its end | It stops after 2 minutes |
+| The provider removes the machine | It stops after 2 minutes | It stops after 2 minutes |
+| The machine fails or loses its connection | No warning is possible | No warning is possible |
+| Good for | SSH sessions, web apps, long training | Work that can start again |
 
-If your job must not start over, save its progress in your own storage as it goes, or run it as guaranteed.
+**You see it coming.** When a provider takes back or removes a machine your job runs on, a 120 second countdown appears on every page, and you get a notification. The machine stays in your list until it is over.
+
+**Warning the program.** At the start of the countdown, the job is sent `SIGTERM`. This works on container machines and Mac virtual machines, not on Firecracker or Kubernetes machines. A program that does not handle the signal carries on until the end.
+
+**Afterwards.** You pay nothing for a run that was cut short.
+
+- After a countdown, the job goes to another approved machine that fits, within your price limit, even if you had chosen one machine. If there is none, it waits.
+- After a failure, ComputeMesh notices within about a minute. The job is tried again, up to three times in all. An On demand job for which you chose one machine waits for that machine: clone it to choose another.
+
+A job always starts again from the beginning. If it must not lose its work, save its progress in your own storage as it goes. On demand is not a promise that a machine stays available: it belongs to another company, and it can fail.
 
 ## Split a big job
 

@@ -130,5 +130,8 @@ func (s *Server) importCluster(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("schedule"); scheduleArg.MatchString(v) {
 		limits = append(limits, "-schedule", v)
 	}
+	if q.Get("green") == "1" {
+		limits = append(limits, "-green")
+	}
 	reply(w, importList(server, file[1], strings.Join(limits, " ")))
 }

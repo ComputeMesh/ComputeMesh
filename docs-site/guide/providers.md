@@ -4,7 +4,7 @@ For companies that own GPUs, servers or other computers and want to earn from th
 
 ## Add a machine
 
-Choose **Add hardware**, then run the command shown on the machine. It reports its own size and by default offers half. See [Supported platforms](./platforms) for what each kind of machine needs.
+Choose **Add hardware**, then run the command shown on the machine. It reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
 
 ## You stay in control
 
@@ -13,7 +13,7 @@ Choose **Add hardware**, then run the command shown on the machine. It reports i
 - Set the hourly price for each machine. A new machine is for your company only, and you can share it once it has a price.
 - When you add a machine again, its previous price is filled in for you to confirm.
 - Limit processors, memory and hours of the day.
-- Remove a machine; it disconnects immediately.
+- Take a machine back, or remove it, after a [2 minute countdown](#take-a-machine-back).
 
 The agent reconnects by itself after a network problem and restarts after a reboot.
 
@@ -31,32 +31,45 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 ## Take a machine back
 
-Need your hardware? Choose **Reclaim…** in the machine's menu.
+You choose for each machine how you lend it, in **Manage**:
 
-- **Interruptible** jobs of other companies get a 10 minute notice, then stop and go back in the queue.
-- **Guaranteed** jobs run to their end.
-- No new jobs from others start until you choose **Give back to sharing**. Your own company's jobs still run.
+- **On demand and Spot:** On demand jobs run to their end. Spot jobs give way when you need the machine. You can set a lower price for them.
+- **Spot only:** you can always have the machine back in 2 minutes.
 
-You are not paid for a run that was interrupted. In **Manage**, you can set a lower price for interruptible jobs.
+Nothing disappears without warning. You and the companies that use the machine see the same countdown of 120 seconds.
+
+| You choose | Spot jobs of others | On demand jobs of others | Your own jobs |
+|---|---|---|---|
+| **Take back** | Stop after the countdown | Run to their end | Keep running, and new ones start |
+| **Remove machine** | Stop after the countdown | Stop after the countdown | Stop after the countdown |
+
+- No new jobs from others start once the countdown begins.
+- Jobs that stop go back in the queue. You are not paid for those runs.
+- During the countdown you can change your mind with **Keep sharing** or **Keep machine**. A machine you took back can be shared again at any time. A removed one has to be added again.
+- Please take back, rather than remove, a machine that is running an On demand job for a partner.
 
 ## Offer SSH
 
 Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it.
 
-1. Open the machine's **Share** dialog and open **Optional: SSH, web apps and Kubernetes clusters**.
-2. Enter the machine's **public IP address or host name**, and a **port** from 1024 to 65535.
-3. Allow that port in your firewall. Behind a router, also forward it to the machine.
-4. To let partners use it, tick the box, then save.
+1. Open **Manage**, then **Network and SSH**. It shows what the agent found: the machine's public address, whether that address is its own or a router's, and whether an SSH server runs on port 22.
+2. Choose **Use** next to the address, or enter a host name, and a **port** from 1024 to 65535.
+3. Allow that port in your firewall, then choose **Check from the internet**.
+4. To let partners use it, tick **Offer it to partners**, then save.
 
-- The port is open only while a pod runs, and accepts only that pod's key, or people allowed to open its web app. Both use the same port.
+For the check, the agent opens the port for a few seconds and the ComputeMesh server connects to it once. It also looks whether port 22 answers. The server connects only to the address the machine itself calls from, only when you ask, and never to a private one.
+
+ComputeMesh does not use the machine's own SSH server, and gives nobody access to it. If port 22 is open to the internet and you do not need that, close it.
+
+- Apart from a check, the port is open only while a pod runs. It accepts only that pod's key, or people allowed to open its web app. Both use the same port.
 - People who connect see the address you entered.
-- Without a public address, leave the field empty. The machine still runs other jobs.
+- Without a public address, or behind a home or office router, leave the field empty. The machine still runs other jobs.
 
 ## Location and renewable power
 
-In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Consumers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
+Open **Manage**, then **Energy and location**, to state a machine's country and whether it runs on renewable power. Consumers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
 
-Consumers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
+Consumers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off in the same place.
 
 On cloud servers the agent can read its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
 

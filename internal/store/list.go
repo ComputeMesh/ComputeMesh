@@ -19,6 +19,8 @@ type JobSummary struct {
 	Seconds  float64   `json:"seconds"`
 	Machine  string    `json:"machine"`           // where it last ran, or the chosen one
 	Waiting  string    `json:"waiting,omitempty"` // why it is still pending
+	// EndsAt is when its machine is taken away from it; nil if it is not.
+	EndsAt *time.Time `json:"ends_at,omitempty"`
 }
 
 type NodeSummary struct {
@@ -36,7 +38,6 @@ type NodeSummary struct {
 	Lost     int      `json:"lost"`     // jobs it disappeared during
 	Blocked  string   `json:"blocked"`  // why the operator stopped it
 	Country  string   `json:"country"`  // as the owner says
-	Green    bool     `json:"green"`    // on renewable power, as the owner says
 	PingMS   int      `json:"ping_ms"`  // round trip to this server; 0 unknown
 	Probes   bool     `json:"probes"`   // measures latency to customers' places
 	Cloud    string   `json:"cloud"`    // region as the cloud reports it, or ""
@@ -45,6 +46,8 @@ type NodeSummary struct {
 	ConfidentialHW string     `json:"confidential_hw"`
 	SpotPrice      int64      `json:"spot_price"` // per hour for interruptible jobs; 0: same as price
 	ReclaimAt      *time.Time `json:"reclaim_at"` // the owner takes it back then
+	RemoveAt       *time.Time `json:"remove_at"`  // it leaves for good then
+	SpotOnly       bool       `json:"spot_only"`  // others' interruptible jobs only
 	GPUModel       string     `json:"gpu_model"`
 	GPUMemMB       int        `json:"gpu_mem_mb"` // of one card
 	PartnerPods    bool       `json:"partner_pods"`
@@ -55,6 +58,15 @@ type NodeSummary struct {
 	// What a machine of the same name cost before, offered when it is added again.
 	LastPrice int64 `json:"last_price"`
 	LastSpot  int64 `json:"last_spot_price"`
+	// How the internet sees it. Reach is about the last check its owner asked for.
+	PublicIP     string     `json:"public_ip"`     // "": none found
+	PublicDirect bool       `json:"public_direct"` // its own, not a router's
+	HostSSH      bool       `json:"host_ssh"`      // an SSH server runs on it
+	ReachAsked   bool       `json:"reach_asked"`   // a check is under way
+	ReachPort    int        `json:"reach_port"`
+	Reach        string     `json:"reach"` // open, closed, busy, private; "" is not checked
+	ReachSSH     bool       `json:"reach_ssh"`
+	ReachAt      *time.Time `json:"reach_at"`
 }
 
 // JobFilter narrows and pages the job list.
@@ -70,7 +82,8 @@ type JobFilter struct {
 func (s *Store) Jobs(ctx context.Context, u User, f JobFilter) ([]JobSummary, map[string]int, error) {
 	const matching = `WITH matching AS (
 		SELECT j.*, COALESCE((SELECT n.owner || ' #' || n.id FROM nodes n WHERE n.id = COALESCE(
-			(SELECT node_id FROM leases l WHERE l.job_id=j.id ORDER BY l.id DESC LIMIT 1), j.target_node)), '') AS machine
+			(SELECT node_id FROM leases l WHERE l.job_id=j.id ORDER BY l.id DESC LIMIT 1), j.target_node)), '') AS machine,
+		(SELECT ` + EndsAt + ` FROM leases l JOIN nodes n ON n.id = l.node_id WHERE l.job_id = j.id AND l.active) AS ends_at
 		FROM jobs j WHERE j.account_id IS NOT DISTINCT FROM $1::bigint),
 		found AS (SELECT *, CASE state WHEN 'assigned' THEN 'running' ELSE state END AS grp FROM matching
 			WHERE strpos(lower('#' || id || ' ' || name || ' ' || array_to_string(command, ' ') || ' ' || machine), lower($2)) > 0) `
@@ -85,13 +98,13 @@ func (s *Store) Jobs(ctx context.Context, u User, f JobFilter) ([]JobSummary, ma
 		return nil, nil, err
 	}
 	rows, err = s.DB.Query(ctx, matching+`SELECT id, name, command, image, state, attempts, created_at,
-		COALESCE((SELECT sum(seconds) FROM usage u WHERE u.job_id=found.id), 0), machine
+		COALESCE((SELECT sum(seconds) FROM usage u WHERE u.job_id=found.id), 0), machine, ends_at
 		FROM found WHERE $3 = '' OR grp = $3 ORDER BY id DESC LIMIT $4 OFFSET $5`, u.ID, f.Query, f.State, f.Limit, f.Offset)
 	if err != nil {
 		return nil, nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (j JobSummary, err error) {
-		err = r.Scan(&j.ID, &j.Name, &j.Command, &j.Image, &j.State, &j.Attempts, &j.Created, &j.Seconds, &j.Machine)
+		err = r.Scan(&j.ID, &j.Name, &j.Command, &j.Image, &j.State, &j.Attempts, &j.Created, &j.Seconds, &j.Machine, &j.EndsAt)
 		return j, err
 	})
 	return list, counts, err
@@ -103,14 +116,16 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
 		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
-		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0)
+		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
+		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_at
 		FROM nodes n
-		WHERE NOT removed AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
+		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now()) AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot)
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachAt)
 		return n, err
 	})
 }
@@ -145,10 +160,14 @@ type Offer struct {
 	SSH            bool   `json:"ssh"`          // the caller could open a shell in a pod here
 	Confidential   bool   `json:"confidential"` // runs sealed jobs only
 	Web            bool   `json:"web"`          // the caller could open a web app here
+	SpotOnly       bool   `json:"spot_only"`    // interruptible jobs only
+	// EndsAt is when its owner takes it back or removes it. It takes no new jobs.
+	EndsAt *time.Time `json:"ends_at"`
 }
 
 // Offers lists online shareable machines that belong to someone else. With
-// billing on, only those with a price.
+// billing on, only those with a price. One its owner takes back stays until the
+// notice is over, and longer while it still runs a job of the caller's.
 func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 	rows, err := s.DB.Query(ctx, `SELECT cpu, mem_mb, disk_mb, gpus, arch,
 		EXISTS (SELECT 1 FROM leases l WHERE l.node_id=n.id AND l.active),
@@ -157,12 +176,13 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		CASE WHEN n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN n.id ELSE 0 END,
 		CASE WHEN n.account_id IS NULL THEN 'ComputeMesh' WHEN EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN (SELECT name FROM accounts o WHERE o.id = n.account_id) ELSE '' END,
 		price_for(n.id, $1, false),
-		clusters AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
+		clusters AND NOT spot_only AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
-		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods
-		FROM nodes n WHERE NOT removed AND reclaim_at IS NULL AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
+		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at)
+		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
+		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND NOT private AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
@@ -305,29 +325,42 @@ func (s *Store) BlockNode(ctx context.Context, node int64, reason string) error 
 // manages is true for the operator, a company's admin, or a person's own machine.
 func manages(u User) bool { return u.Admin() || !u.Company || u.CompanyAdmin }
 
-// RemoveNode cuts a machine off for good: its token stops working, and jobs it
-// was running go back to the queue. History is kept.
-func (s *Store) RemoveNode(ctx context.Context, u User, node int64) error {
+// EndsAt is when a job (j) loses the machine (n) it runs on, or NULL. Removing a
+// machine stops every job; taking it back, only other companies' interruptible ones.
+const EndsAt = `LEAST(n.remove_at, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END)`
+
+// TakeBackNotice is how long jobs keep a machine that its owner takes back or removes.
+const TakeBackNotice = 2 * time.Minute
+
+// JobEnds is when a running job loses its machine; nil if it does not.
+func (s *Store) JobEnds(ctx context.Context, job int64) (at *time.Time, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT (SELECT `+EndsAt+` FROM leases l JOIN nodes n ON n.id = l.node_id WHERE l.job_id = j.id AND l.active)
+		FROM jobs j WHERE j.id=$1`, job).Scan(&at)
+	return at, err
+}
+
+// RemoveNode takes a machine out for good after the notice. Until then its jobs
+// run on and it takes no new ones. A negative notice keeps the machine after all.
+func (s *Store) RemoveNode(ctx context.Context, u User, node int64, notice time.Duration) error {
 	if !manages(u) {
 		return ErrNotFound
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE nodes SET removed=true WHERE id=$1 AND NOT removed
+	if notice < 0 {
+		return s.changed(ctx, `UPDATE nodes SET remove_at=NULL WHERE id=$1 AND NOT removed AND remove_at > now()
 			AND ($2::bigint IS NULL OR account_id = $2)`, node, u.ID)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
-		}
-		if _, err := tx.Exec(ctx, `WITH dead AS (
-			UPDATE leases SET active=false, ended_at=now(), outcome='lost' WHERE node_id=$1 AND active RETURNING job_id)
-			UPDATE jobs SET state = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'pending' END
-			WHERE id IN (SELECT job_id FROM dead) AND state IN ('assigned','running')`, node, MaxAttempts); err != nil {
-			return err
-		}
-		// Jobs waiting for this machine may now run elsewhere.
-		_, err = tx.Exec(ctx, `UPDATE jobs SET target_node=NULL WHERE target_node=$1 AND state='pending'`, node)
-		return err
-	})
+	}
+	// Asking again never puts the deadline off.
+	return s.changed(ctx, `UPDATE nodes SET remove_at=LEAST(remove_at, now() + $3::interval) WHERE id=$1 AND NOT removed
+		AND ($2::bigint IS NULL OR account_id = $2)`, node, u.ID, notice.String())
+}
+
+// FinishRemovals cuts off the machines whose notice is over and whose jobs have
+// been taken off: their tokens stop working. History is kept.
+func (s *Store) FinishRemovals(ctx context.Context) error {
+	_, err := s.DB.Exec(ctx, `WITH gone AS (
+		UPDATE nodes n SET removed=true, public_ip='' WHERE NOT removed AND remove_at <= now()
+			AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.node_id=n.id AND l.active) RETURNING id)
+		-- jobs waiting for such a machine may now run elsewhere
+		UPDATE jobs SET target_node=NULL WHERE state='pending' AND target_node IN (SELECT id FROM gone)`)
+	return err
 }

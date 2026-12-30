@@ -18,7 +18,7 @@ var exported = []struct{ name, sql string }{
 		FROM partners p JOIN accounts a ON a.id=p.owner WHERE p.company=$2 AND p.owner<>$1 ORDER BY a.name`},
 	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at
 		FROM partners WHERE owner=$1 AND $2::text IS NOT NULL ORDER BY company`},
-	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed,
+	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed, spot_only, public_ip,
 		private, price, spot_price, schedule, country, green, verified, ssh_host, ssh_port
 		FROM nodes WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"jobs", `SELECT id, name, image, command, state, attempts, created_at, cpu, mem_mb, disk_mb, gpus, gpu_mem_mb, timeout_s, arch,

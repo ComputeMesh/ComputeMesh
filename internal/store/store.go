@@ -47,6 +47,7 @@ type Node struct {
 	BatchOnly bool `json:"batch_only"`
 	// Confidential machines run sealed jobs only, in encrypted virtual machines.
 	Confidential bool `json:"confidential"`
+	Green        bool `json:"green"` // on renewable power, as the owner says
 }
 
 type Job struct {
@@ -101,6 +102,8 @@ type Job struct {
 	Always   bool   `json:"always,omitempty"`
 	Restarts int    `json:"restarts,omitempty"`
 	Waiting  string `json:"waiting,omitempty"` // why it is still pending
+	// EndsAt is when the machine is taken away from it; nil if it is not.
+	EndsAt *time.Time `json:"ends_at,omitempty"`
 	// Signed links into the customer's own storage, used instead of uploads.
 	InputURL  string `json:"input_url,omitempty"`
 	OutputURL string `json:"output_url,omitempty"`
@@ -188,7 +191,7 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 			// A job for a removed machine would wait forever. The lock keeps it
 			// from being removed before the job is stored.
 			var found bool
-			err := tx.QueryRow(ctx, `SELECT true FROM nodes WHERE id=$1 AND NOT removed FOR SHARE`, j.Target).Scan(&found)
+			err := tx.QueryRow(ctx, `SELECT true FROM nodes WHERE id=$1 AND NOT removed AND remove_at IS NULL FOR SHARE`, j.Target).Scan(&found)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrGone
 			} else if err != nil {

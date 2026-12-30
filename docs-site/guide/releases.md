@@ -14,13 +14,16 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Only a company admin can change a machine's sharing and location, and a Viewer key no longer shows a job's variables.
 - The limit on unfinished jobs also counts jobs that are run again, and a job run again keeps its highest price.
 - A job that writes more disk than it asked for is stopped.
+- Taking a machine back now has a notice of 2 minutes instead of 10. Removing a machine has the same notice and can be undone during it. Providers and consumers see the countdown.
+- Managing a machine is one panel: sharing and price, network and SSH, energy and location, take back or remove.
 
 **New**
 - [Download your company's data](./data-protection#download-your-data) as one file
 - [A local server with one Docker command](./try-it#a-real-server-with-docker)
 - [Pods with SSH](./pods), straight to the machine
 - [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
-- [Interruptible jobs](./run-jobs#interruptible-jobs) at a lower price, and taking a machine back
+- [On demand and Spot](./run-jobs#on-demand-and-spot) jobs, and machines lent for Spot only. Interruptible jobs are now called Spot
+- A [check from the internet](./providers#offer-ssh) that shows whether a machine can offer SSH
 - [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs
 - [Signal-only mode](./hosting#signal-only)
 - Agreements that ComputeMesh enforces, and partner approval of price increases

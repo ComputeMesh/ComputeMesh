@@ -17,7 +17,7 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Pods with SSH](./pods) | Yes | Yes |
 | [Web apps in pods](./web-apps) | Not yet | Yes, once set up |
 | [AI agents](./agents) on your own machines | Yes | Yes |
-| [Interruptible jobs](./run-jobs#interruptible-jobs) | Yes | Yes |
+| [On demand and Spot jobs](./run-jobs#on-demand-and-spot) | Yes | Yes |
 | [CI/CD builds](./integrations#ci-cd) on your own machines | Yes | Yes |
 | [AI assistants](./integrations#ai-assistants) | Jobs on files in your storage | Yes |
 | [Notebooks](./notebooks) | No | Yes |

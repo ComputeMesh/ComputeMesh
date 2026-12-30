@@ -457,11 +457,11 @@ BEGIN
     DELETE FROM notices WHERE account_id = buyer AND node_id = NEW.id AND kind = 'price' AND read_at IS NULL;
     IF NEW.price > had OR spot > had_spot THEN
       INSERT INTO agreed_prices VALUES (buyer, NEW.id, had, had_spot) ON CONFLICT DO NOTHING;
-      said := format('Machine #%s: the owner raised the price from %s to %s per hour (interruptible %s to %s). You keep paying the old price until you accept.',
+      said := format('Machine #%s: the owner raised the price from %s to %s per hour (Spot %s to %s). You keep paying the old price until you accept.',
         NEW.id, euros(had), euros(NEW.price), euros(had_spot), euros(spot));
     ELSE
       DELETE FROM agreed_prices WHERE account_id = buyer AND node_id = NEW.id;
-      said := format('Machine #%s now costs %s per hour (interruptible %s).', NEW.id, euros(NEW.price), euros(spot));
+      said := format('Machine #%s now costs %s per hour (Spot %s).', NEW.id, euros(NEW.price), euros(spot));
     END IF;
     INSERT INTO notices (account_id, node_id, kind, text) VALUES (buyer, NEW.id, 'price', said);
   END LOOP;
@@ -480,18 +480,24 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER job_stopped AFTER UPDATE OF active ON leases FOR EACH ROW
   WHEN (OLD.active AND NOT NEW.active AND NEW.outcome IN ('lost', 'released', 'reclaimed')) EXECUTE FUNCTION job_stopped();
--- The owner asked for the machine back: say so while the job still runs.
+-- A machine being removed leaves at this time; NULL: it stays.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS remove_at timestamptz;
+-- The owner asked for the machine back, or removes it: say so while the job still
+-- runs. Taking it back stops other companies' Spot jobs; removing it stops them all.
 CREATE OR REPLACE FUNCTION machine_ending() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE removing boolean := OLD.remove_at IS NULL AND NEW.remove_at IS NOT NULL;
 BEGIN
   INSERT INTO notices (account_id, node_id, kind, text)
-  SELECT j.account_id, NEW.id, 'ending', format('Machine #%s is being taken back. Job #%s stops at %s UTC and moves to another machine.',
-    NEW.id, j.id, to_char(NEW.reclaim_at AT TIME ZONE 'UTC', 'HH24:MI'))
+  SELECT j.account_id, NEW.id, 'ending', format('Machine #%s is being %s by its owner. Job #%s stops at %s UTC and moves to another machine.',
+    NEW.id, CASE WHEN removing THEN 'removed' ELSE 'taken back' END, j.id,
+    to_char(CASE WHEN removing THEN NEW.remove_at ELSE NEW.reclaim_at END AT TIME ZONE 'UTC', 'HH24:MI:SS'))
   FROM leases l JOIN jobs j ON j.id = l.job_id
-  WHERE l.node_id = NEW.id AND l.active AND j.interruptible AND j.account_id IS DISTINCT FROM NEW.account_id;
+  WHERE l.node_id = NEW.id AND l.active AND (removing OR j.interruptible) AND j.account_id IS NOT NULL
+    AND j.account_id IS DISTINCT FROM NEW.account_id;
   RETURN NEW;
 END $$;
-CREATE OR REPLACE TRIGGER machine_ending AFTER UPDATE OF reclaim_at ON nodes FOR EACH ROW
-  WHEN (OLD.reclaim_at IS NULL AND NEW.reclaim_at IS NOT NULL) EXECUTE FUNCTION machine_ending();
+CREATE OR REPLACE TRIGGER machine_ending AFTER UPDATE OF reclaim_at, remove_at ON nodes FOR EACH ROW
+  WHEN ((OLD.reclaim_at IS NULL AND NEW.reclaim_at IS NOT NULL) OR (OLD.remove_at IS NULL AND NEW.remove_at IS NOT NULL)) EXECUTE FUNCTION machine_ending();
 
 -- An old job whose details were deleted. Its size, machine and charges stay, as billing records.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS forgotten boolean NOT NULL DEFAULT false;
@@ -515,3 +521,17 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_cert_at timestamptz;
 
 -- The highest price a job's owner chose, kept for running it again; 0 is none.
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS max_price bigint NOT NULL DEFAULT 0;
+
+-- The owner lends the machine for Spot jobs only, so it can always be taken back.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS spot_only boolean NOT NULL DEFAULT false;
+-- How the internet sees a machine. Only its owner is shown this.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS public_ip text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS public_direct boolean NOT NULL DEFAULT false; -- the address is the machine's own
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS host_ssh boolean NOT NULL DEFAULT false;      -- an SSH server runs on it
+-- The last check of whether a port on it can be reached, asked for by its owner.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_ask int NOT NULL DEFAULT 0; -- the port to check; 0: nothing asked
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_asked timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_port int NOT NULL DEFAULT 0;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_result text NOT NULL DEFAULT ''; -- open, closed, busy or private
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_ssh boolean NOT NULL DEFAULT false; -- port 22 answers from outside
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS reach_at timestamptz;

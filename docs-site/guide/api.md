@@ -48,7 +48,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `max_price` | Highest hourly price |
 | `country`, `max_latency` | Two-letter country code; longest latency in milliseconds |
 | `allow_standard` | `true` also allows partners' gVisor machines |
-| `interruptible` | `true` accepts [interruption](./run-jobs#interruptible-jobs) for a lower price |
+| `interruptible` | `true` makes it a [Spot](./run-jobs#on-demand-and-spot) job. Otherwise it is On demand |
 | `volume` | Name of a [volume](./storage#volumes-keep-files-between-runs) |
 | `ssh_key` | Your public key, to make the job a [pod](./pods) |
 | `web_port` | The port of a [web app](./web-apps) in the job, from 1024 to 65535 |
@@ -67,7 +67,10 @@ The answer holds the job's number: `{"id": 42}`.
 | `GET /v1/nodes` | Your machines | Viewer |
 | `GET /v1/market` | Companies, offers and requests | Viewer |
 | `GET /v1/billing` | Balance and records | Viewer |
-| `POST /v1/nodes/{id}/price` | Sets a machine's price | Manager |
+| `POST /v1/nodes/{id}/price` | Sets a machine's `price` and `spot_price`, and with `spot_only` whether it takes Spot jobs only | Manager |
+| `POST /v1/nodes/{id}/reclaim` | Takes a machine back after 2 minutes; `{"cancel": true}` shares it again | Manager |
+| `POST /v1/nodes/{id}/remove` | Removes a machine after 2 minutes; `{"cancel": true}` keeps it | Admin |
+| `POST /v1/nodes/{id}/check` | Checks whether a `port` on it can be reached from the internet | Manager |
 | `POST /v1/export` | [Downloads your company's data](./data-protection#download-your-data) | Admin |
 
 ## Job states

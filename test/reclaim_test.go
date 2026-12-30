@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,5 +111,96 @@ func TestReclaim(t *testing.T) {
 		t.Fatalf("after a warned exit: %+v", j)
 	}
 	must(t, st.Reclaim(ctx, owner, first, -1))
+	must(t, st.Cancel(ctx, id))
+
+	// The customer keeps seeing the machine, with its deadline, until it is over.
+	customer := store.User{ID: &buyer}
+	offered := func(node int64) *store.Offer {
+		list, err := st.Offers(ctx, customer)
+		must(t, err)
+		for _, o := range list {
+			if o.ID == node {
+				return &o
+			}
+		}
+		return nil
+	}
+	must(t, st.Heartbeat(ctx, first, false, nil, 1))
+	if o := offered(first); o == nil || o.EndsAt != nil {
+		t.Fatalf("before: %+v", o)
+	}
+	must(t, st.Reclaim(ctx, owner, first, store.TakeBackNotice))
+	if o := offered(first); o == nil || o.EndsAt == nil || time.Until(*o.EndsAt) > 121*time.Second || time.Until(*o.EndsAt) < 110*time.Second {
+		t.Fatalf("during the notice: %+v", o)
+	}
+	must(t, st.Reclaim(ctx, owner, first, 0))
+	if o := offered(first); o != nil {
+		t.Fatalf("after the notice: %+v", o)
+	}
+	must(t, st.Reclaim(ctx, owner, first, -1))
+
+	// Removing a machine gives every job the notice, an On demand one too.
+	id = create(false)
+	l, err = sched.Claim(ctx, first)
+	must(t, err)
+	must(t, sched.Renew(ctx, l.ID, first))
+	must(t, st.RemoveNode(ctx, owner, first, store.TakeBackNotice))
+	must(t, sched.Expire(ctx))
+	must(t, sched.Renew(ctx, l.ID, first))
+	if at, err := sched.ReclaimAt(ctx, l.ID); err != nil || at == nil {
+		t.Fatalf("the agent is not told: %v %v", at, err)
+	}
+	if at, err := st.JobEnds(ctx, id); err != nil || at == nil {
+		t.Fatalf("the customer is not told: %v %v", at, err)
+	}
+	if list, _, err := st.Jobs(ctx, customer, store.JobFilter{Limit: 1}); err != nil || list[0].EndsAt == nil {
+		t.Fatalf("job list: %+v %v", list, err)
+	}
+	if o := offered(first); o == nil || o.EndsAt == nil {
+		t.Fatalf("gone from the customer's list at once: %+v", o)
+	}
+	var told string
+	must(t, st.DB.QueryRow(ctx, `SELECT text FROM notices WHERE account_id=$1 AND kind='ending' ORDER BY id DESC LIMIT 1`, buyer).Scan(&told))
+	if !strings.Contains(told, "being removed") {
+		t.Fatal(told)
+	}
+	if _, err := st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 100, Arch: "amd64", InputKey: "in", AccountID: &buyer, Target: first}); !errors.Is(err, store.ErrGone) {
+		t.Fatalf("a new job for a leaving machine: %v", err)
+	}
+	// It can be kept. Asking twice does not put the deadline off.
+	must(t, st.RemoveNode(ctx, owner, first, -1))
+	if at, err := st.JobEnds(ctx, id); err != nil || at != nil {
+		t.Fatalf("kept, but the job still ends: %v %v", at, err)
+	}
+	must(t, st.RemoveNode(ctx, owner, first, 0))
+	must(t, st.RemoveNode(ctx, owner, first, store.TakeBackNotice))
+	if err := st.RemoveNode(ctx, owner, first, -1); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("kept after the notice: %v", err)
+	}
+	must(t, sched.Expire(ctx))
+	if err := sched.Renew(ctx, l.ID, first); !errors.Is(err, store.ErrLeaseGone) {
+		t.Fatalf("still running: %v", err)
+	}
+	if _, err := st.NodeByToken(ctx, "token-first"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a removed machine can sign in: %v", err)
+	}
+	if j, err = st.Job(ctx, id); err != nil || j.State != "pending" || j.Attempts != 0 || j.Target != 0 {
+		t.Fatalf("after removal: %+v %v", j, err)
+	}
+
+	// A machine lent for Spot only takes no On demand job from others.
+	must(t, st.SetSpotOnly(ctx, owner, second, true))
+	if _, err := sched.Claim(ctx, second); !errors.Is(err, store.ErrNoJob) {
+		t.Fatalf("Spot only took an On demand job: %v", err)
+	}
+	if why, err := sched.Waiting(ctx, []int64{id}); err != nil || !strings.Contains(why[id], "Spot jobs only") {
+		t.Fatalf("why it waits: %v %v", why, err)
+	}
+	must(t, st.SetSpotOnly(ctx, owner, second, false))
+	l, err = sched.Claim(ctx, second)
+	must(t, err)
+	must(t, sched.Complete(ctx, l.ID, second, scheduler.Result{Success: true, Seconds: 1}, "out"))
+	first = machine("third")
+	must(t, st.Heartbeat(ctx, first, false, nil, 1))
 	alerts(t, st, sched, owner, store.User{ID: &buyer}, first)
 }

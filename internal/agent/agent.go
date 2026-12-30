@@ -48,6 +48,7 @@ type Agent struct {
 	Schedule     string // "22-7" means 22:00 to 07:00; empty means always
 
 	offline atomic.Bool
+	network network
 	ping    atomic.Int64 // last heartbeat's round trip, ms
 	probes  probes
 	recent  recent
@@ -147,11 +148,13 @@ func (a *Agent) post(ctx context.Context, path string, in, out any) (int, error)
 var ErrRemoved = errors.New("this machine was removed from ComputeMesh")
 
 func (a *Agent) heartbeat(ctx context.Context) error {
+	ips, sshd := a.network.look(ctx)
 	start := time.Now()
 	var out struct {
 		Probe []api.Probe `json:"probe"`
+		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs()}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -164,6 +167,9 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	// Reported with the next one.
 	a.ping.Store(a.recent.add(max(1, time.Since(start).Milliseconds())))
 	a.probes.measure(ctx, out.Probe)
+	if out.Check > 0 {
+		a.answer(ctx, out.Check)
+	}
 	if a.offline.Swap(false) {
 		log.Print("connected to the server again")
 	}
@@ -238,6 +244,10 @@ func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string) (
 	}
 	if c.SSHPort == 0 {
 		return nil, errors.New("this machine has no SSH port set")
+	}
+	// A check of the port, which takes seconds, may be using it.
+	for i := 0; a.network.answering.Load() && i < 100 && ctx.Err() == nil; i++ {
+		time.Sleep(100 * time.Millisecond)
 	}
 	l, err := net.Listen("tcp", ":"+strconv.Itoa(c.SSHPort))
 	if err != nil {
@@ -320,7 +330,7 @@ func (a *Agent) Once(ctx context.Context) error {
 					log.Printf("could not warn the job: %v", werr) // try again next time
 				} else {
 					warned = true
-					log.Printf("warned the job: this machine is reclaimed at %s", notice.At.Local().Format(time.TimeOnly))
+					log.Printf("warned the job: this machine is taken back at %s", notice.At.Local().Format(time.TimeOnly))
 				}
 			}
 			if errors.Is(err, ErrRemoved) {

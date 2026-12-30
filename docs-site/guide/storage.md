@@ -24,7 +24,7 @@ If you prefer not to give ComputeMesh a key, paste **signed links** that you mak
 Give a job a **Volume** name. Its files are at `/data`, saved to your connected storage when the job ends, and restored for the next job with the same name, on any machine.
 
 - Saved when the job ends by itself, also with an error. A cancelled, cut-off or out-of-time job keeps the last saved copy.
-- A reclaimed job keeps its changes only if it stops during the notice.
+- A job whose machine is taken back keeps its changes only if it stops during the countdown.
 - Container and gVisor machines only, not virtual machines.
 - One job uses a volume at a time. It can hold up to the job's disk limit, 5 GB at most.
 - Links between files are not kept.

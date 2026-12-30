@@ -394,7 +394,7 @@ func (c *client) run(name string, p params) (string, error) {
 		}
 		return c.post(fmt.Sprintf("/v1/nodes/%d/reclaim", p.MachineID), body, "Done.")
 	case "remove_machine":
-		return c.post(fmt.Sprintf("/v1/nodes/%d/remove", p.MachineID), map[string]any{}, "Removed.")
+		return c.post(fmt.Sprintf("/v1/nodes/%d/remove", p.MachineID), map[string]any{"cancel": p.Cancel}, map[bool]string{false: "The machine leaves in 2 minutes. Its jobs run on until then, and it can still be kept.", true: "The machine stays."}[p.Cancel])
 	}
 	if name == "submit_job" {
 		return c.submit(p)
@@ -541,7 +541,7 @@ func tools() []any {
 				"gpus":          num("graphics cards needed; default none"),
 				"gpu_memory_gb": map[string]any{"type": "number", "description": "least memory each card needs"},
 				"volume":        map[string]any{"type": "string", "description": "name of files kept at /data between runs, in the user's storage"},
-				"interruptible": map[string]any{"type": "boolean", "description": "cheaper where the owner offers it; the owner can reclaim the machine, and the job then starts again from the beginning elsewhere"},
+				"interruptible": map[string]any{"type": "boolean", "description": "true makes this a Spot job: cheaper where the owner offers it, but the owner can take the machine back with 2 minutes' notice, and the job then starts again from the beginning elsewhere. false is On demand: it runs to its end"},
 				"keep_logs":     map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
 				"input_text":    str("input contents"), "input_file": str("or a local file to upload"),
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
@@ -565,9 +565,9 @@ func tools() []any {
 		tool("get_billing", "Balance, earnings, spending in total and this month, this month's costliest jobs, and recent transactions.", []string{}, map[string]any{}),
 		tool("list_partners", "Companies in the marketplace with their ids and terms, your partnerships and pending requests.", []string{}, map[string]any{}),
 		tool("set_machine_price", "Set one of your machines' hourly price. Confirm with the user first.", []string{"machine_id", "price_per_hour"},
-			map[string]any{"machine_id": num("your own machine"), "price_per_hour": map[string]any{"type": "number", "description": "euros per hour; 0 removes the price, and then only the owner can use the machine"}, "interruptible_price_per_hour": map[string]any{"type": "number", "description": "lower price for interruptible jobs; 0 is the normal price"}}),
-		tool("reclaim_machine", "Take one of your machines back: other companies' interruptible jobs stop after the notice and move elsewhere, guaranteed ones finish, and no new ones start. give_back shares it again. Confirm with the user first.", []string{"machine_id"},
-			map[string]any{"machine_id": num("your own machine"), "notice_minutes": num("2 to 60; default 10"), "give_back": map[string]any{"type": "boolean"}}),
+			map[string]any{"machine_id": num("your own machine"), "price_per_hour": map[string]any{"type": "number", "description": "euros per hour; 0 removes the price, and then only the owner can use the machine"}, "interruptible_price_per_hour": map[string]any{"type": "number", "description": "lower price for Spot jobs; 0 is the normal price"}}),
+		tool("reclaim_machine", "Take one of your machines back: other companies' Spot jobs stop after the notice and move elsewhere, On demand ones finish, and no new ones start. give_back shares it again. Confirm with the user first.", []string{"machine_id"},
+			map[string]any{"machine_id": num("your own machine"), "notice_minutes": num("2 to 60; default 2"), "give_back": map[string]any{"type": "boolean"}}),
 		tool("set_machine_sharing", "Limit one of your machines to your company, or offer it to partners. Confirm with the user first.", []string{"machine_id", "owner_only"},
 			map[string]any{"machine_id": num("your own machine"), "owner_only": map[string]any{"type": "boolean"}}),
 		tool("request_partnership", "Ask a company to share its machines with yours. This accepts its terms on the user's behalf: first show the user those terms from list_partners and get an explicit yes.", []string{"company_id", "terms_version", "user_accepted_terms"},
@@ -576,8 +576,8 @@ func tools() []any {
 			map[string]any{"company": str("company name from list_partners"), "accept": map[string]any{"type": "boolean"}, "user_accepted_terms": map[string]any{"type": "boolean", "description": "needed to accept: true only if the user agreed to the terms"}}),
 		tool("end_partnership", "Stop using a company's machines, or withdraw a request. Confirm with the user first.", []string{"company_id"},
 			map[string]any{"company_id": num("id from list_partners")}),
-		tool("remove_machine", "Disconnect one of your machines for good; it has to be added again by hand. Confirm with the user first.", []string{"machine_id"},
-			map[string]any{"machine_id": num("your own machine")}),
+		tool("remove_machine", "Remove one of your machines for good. All its jobs, On demand ones too, stop after 2 minutes and move elsewhere. give_back keeps the machine if the 2 minutes are not over. Confirm with the user first.", []string{"machine_id"},
+			map[string]any{"machine_id": num("your own machine"), "give_back": map[string]any{"type": "boolean"}}),
 	}
 }
 

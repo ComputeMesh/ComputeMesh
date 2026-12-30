@@ -36,7 +36,8 @@ var special = func() (list []netip.Prefix) {
 	return list
 }()
 
-func public(ip netip.Addr) bool {
+// Public is false for private, shared and special addresses.
+func Public(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !slices.ContainsFunc(special, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
@@ -49,7 +50,7 @@ func Client(address string, allowed []string) *http.Client {
 	if u, err := url.Parse(address); err != nil || !slices.Contains(allowed, strings.ToLower(u.Hostname())) {
 		dialer.Control = func(_, hostport string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(hostport)
-			if err != nil || !public(ap.Addr()) {
+			if err != nil || !Public(ap.Addr()) {
 				return errInternal
 			}
 			return nil

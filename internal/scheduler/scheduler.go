@@ -33,19 +33,23 @@ func (s Scheduler) Expire(ctx context.Context) error {
 	if _, err := s.DB.Exec(ctx, takeBack, 0); err != nil {
 		return err
 	}
+	if err := s.FinishRemovals(ctx); err != nil {
+		return err
+	}
 	// There is nothing to compare with if the first run never finished.
 	_, err = s.DB.Exec(ctx, `UPDATE jobs c SET state='cancelled' FROM jobs o
 		WHERE c.check_of=o.id AND c.state='pending' AND o.state IN ('failed','cancelled')`)
 	return err
 }
 
-// takeBack ends the runs of other companies' interruptible jobs on reclaimed
-// machines whose notice is over: all of them, or the lease $1. Nothing is
-// charged, no attempt is used up, and the job may go to another machine.
+// takeBack ends the runs whose machine's notice is over: other companies'
+// interruptible jobs on a reclaimed machine, and every job on one being removed.
+// It ends all of them, or the lease $1. Nothing is charged, no attempt is used
+// up, and the job may go to another machine.
 const takeBack = `WITH taken AS (
 	UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
 	WHERE l.active AND ($1::bigint = 0 OR l.id = $1) AND j.id=l.job_id AND n.id=l.node_id
-	  AND n.reclaim_at <= now() AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id
+	  AND ` + store.EndsAt + ` <= now()
 	RETURNING l.job_id)
 	UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL
 	WHERE id IN (SELECT job_id FROM taken) AND state IN ('assigned','running')`
@@ -53,8 +57,8 @@ const takeBack = `WITH taken AS (
 // ReclaimAt says when a lease's machine will be taken back from its job; nil if it will not.
 func (s Scheduler) ReclaimAt(ctx context.Context, lease int64) (*time.Time, error) {
 	var at *time.Time
-	err := s.DB.QueryRow(ctx, `SELECT n.reclaim_at FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id
-		WHERE l.id=$1 AND l.active AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id`, lease).Scan(&at)
+	err := s.DB.QueryRow(ctx, `SELECT `+store.EndsAt+` FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id
+		WHERE l.id=$1 AND l.active`, lease).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -92,8 +96,9 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 				WHERE l.active AND o.volume=j.volume AND o.account_id IS NOT DISTINCT FROM j.account_id)))
 			  -- a pod needs a machine that can serve one, and its owner's yes for others
 			  AND ((j.ssh_key = '' AND j.web_port = 0) OR (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)))
-			  -- a reclaimed machine runs only its owner's jobs
-			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  -- a reclaimed machine runs only its owner's jobs, and one being removed runs none
+			  AND (n.reclaim_at IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id) AND n.remove_at IS NULL
+			  AND (NOT n.spot_only OR j.interruptible OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- a suspended company neither runs jobs nor lends its machines
 			  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.suspended AND (a.id = j.account_id OR a.id = n.account_id))
 			  -- a ready-made job needs its image, if the machine says what it has
@@ -226,8 +231,7 @@ func (s Scheduler) Complete(ctx context.Context, lease, node int64, r Result, ou
 		if !r.Success {
 			tag, err := tx.Exec(ctx, `WITH taken AS (
 				UPDATE leases l SET active=false, ended_at=now(), outcome='reclaimed' FROM jobs j, nodes n
-				WHERE l.id=$1 AND j.id=l.job_id AND n.id=l.node_id AND n.reclaim_at IS NOT NULL
-				  AND j.interruptible AND j.account_id IS DISTINCT FROM n.account_id
+				WHERE l.id=$1 AND j.id=l.job_id AND n.id=l.node_id AND `+store.EndsAt+` IS NOT NULL
 				RETURNING l.job_id)
 				UPDATE jobs SET state='pending', attempts=attempts-1, target_node=NULL WHERE id IN (SELECT job_id FROM taken)`, lease)
 			if err != nil || tag.RowsAffected() > 0 {

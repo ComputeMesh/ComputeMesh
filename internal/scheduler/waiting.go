@@ -18,6 +18,7 @@ type candidate struct {
 	first, same, missing                       bool // see reason
 	elsewhere, holding, far                    bool
 	noSSH                                      bool
+	spotOnly, taken, leaving                   bool   // the owner's choice for the machine
 	breach                                     string // of the agreement with the machine's owner
 }
 
@@ -54,7 +55,10 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 			SELECT terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated)
 			FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END,
-		COALESCE((j.ssh_key <> '' OR j.web_port > 0) AND NOT (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false)
+		COALESCE((j.ssh_key <> '' OR j.web_port > 0) AND NOT (n.pods AND (j.web_port = 0 OR n.web) AND n.ssh_host <> '' AND (n.partner_pods OR j.account_id IS NOT DISTINCT FROM n.account_id)), false),
+		COALESCE(n.spot_only AND NOT j.interruptible AND j.account_id IS DISTINCT FROM n.account_id, false),
+		COALESCE(n.reclaim_at IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id, false),
+		COALESCE(n.remove_at IS NOT NULL, false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -63,7 +67,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving},
 		func() error { found[c.job] = append(found[c.job], c); return nil })
 	if err != nil {
 		return nil, err
@@ -90,10 +94,16 @@ func reason(list []candidate) string {
 		switch {
 		case c.removed:
 			return m + "was removed." + again
+		case c.leaving:
+			return m + "is being removed by its owner. The job then goes to another machine."
 		case c.private:
 			return m + "is limited to its owner." + again
 		case !c.partner:
 			return m + "is no longer shared with you. Check Marketplace."
+		case c.spotOnly:
+			return m + "takes Spot jobs only." + again
+		case c.taken:
+			return m + "was taken back by its owner. The job starts when it is shared again." + again
 		case c.breach != "":
 			return m + "is shared under an agreement that allows " + c.breach + "."
 		case !c.isolation:
@@ -127,11 +137,13 @@ func reason(list []candidate) string {
 		none string
 	}{
 		{func(c candidate) bool { return !c.removed && !c.private && c.partner }, "No machine is available to you. Add your own, or find a partner in Marketplace."},
+		{func(c candidate) bool { return !c.spotOnly }, "The machines available to you take Spot jobs only. Clone the job and choose Spot."},
 		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
 		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH and web apps."},
 		{func(c candidate) bool { return c.fits }, "No machine you can use is large enough (" + need + ")."},
 		{func(c candidate) bool { return !c.elsewhere }, "No machine you can use is in the country this job requires."},
 		{func(c candidate) bool { return !c.far }, "No machine you can use is within this job's latency limit."},
+		{func(c candidate) bool { return !c.taken && !c.leaving }, "The machines that fit were taken back by their owners. The job starts when one is free."},
 		{func(c candidate) bool { return c.online && !c.paused }, "The machines that fit are offline or paused."},
 		{func(c candidate) bool { return c.priced }, "The machines that are online have no price yet."},
 		{func(c candidate) bool { return c.price }, "The machines that are online cost more than this job's highest price."},

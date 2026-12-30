@@ -86,11 +86,13 @@ type Server struct {
 	MaxJobs   int       // unfinished jobs per account; 0: the default
 	// ClientIPHeader names the header a proxy in front sets to the caller's address.
 	ClientIPHeader string
-	signups        limiter
-	CA             *pki.CA
-	AgentURL       string
-	Blobs          *blob.Store
-	AdminKey       string
+	// ReachAny lets the port check connect to private addresses; tests only.
+	ReachAny bool
+	signups  limiter
+	CA       *pki.CA
+	AgentURL string
+	Blobs    *blob.Store
+	AdminKey string
 	// AdminIPs are the addresses that may use AdminKey, besides this computer.
 	// Empty: any address.
 	AdminIPs []netip.Prefix
@@ -303,6 +305,7 @@ func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("POST /v1/nodes/enroll", s.enroll)
 	m.HandleFunc("POST /v1/nodes/{id}/heartbeat", s.node(s.heartbeat))
+	m.HandleFunc("POST /v1/nodes/{id}/reached", s.node(s.reached))
 	m.HandleFunc("POST /v1/nodes/{id}/claim", s.node(s.claim))
 	m.HandleFunc("POST /v1/leases/{id}/renew", s.node(s.renew))
 	m.HandleFunc("POST /v1/leases/{id}/release", s.node(s.release))
@@ -393,6 +396,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/place", s.provider(s.place))
 	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
 	m.HandleFunc("POST /v1/nodes/{id}/reclaim", s.provider(s.reclaim))
+	m.HandleFunc("POST /v1/nodes/{id}/check", s.provider(s.checkReach))
 	m.HandleFunc("POST /v1/nodes/{id}/pods", s.provider(s.pods))
 	m.HandleFunc("GET /v1/capacity", s.consumer(s.capacity))
 	m.HandleFunc("GET /v1/stats", s.user(s.stats))
@@ -478,6 +482,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 			Model string `json:"model"`
 			MemMB int    `json:"mem_mb"`
 		} `json:"gpu"`
+		// Public addresses on the machine's own network cards. Absent from older agents.
+		PublicIPs *[]string `json:"public_ips"`
+		HostSSH   bool      `json:"host_ssh"`
 	}
 	if pathID(r) != node {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -516,6 +523,18 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
+	if req.PublicIPs != nil {
+		ip, direct := s.seenAt(r, *req.PublicIPs)
+		if err := s.Sched.SetNetwork(r.Context(), node, ip, direct, req.HostSSH); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	check, err := s.Sched.ReachAsked(r.Context(), node)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	for _, p := range req.Probes[:min(len(req.Probes), 10)] {
 		if err := s.Sched.Measured(r.Context(), node, p.ID, min(max(p.MS, -1), 60000)); err != nil {
 			fail(w, err)
@@ -531,7 +550,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 	for i, t := range due {
 		ask[i] = Probe{t.ID, t.Host}
 	}
-	reply(w, map[string]any{"probe": ask})
+	reply(w, map[string]any{"probe": ask, "check": check})
 }
 
 func outputKey(lease int64) string { return "out-" + strconv.FormatInt(lease, 10) }
@@ -734,7 +753,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 			fail(w, err)
 			return
 		}
-		i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool { return n.ID == target && n.Blocked == "" && (!u.Admin() || n.Operator) })
+		i := slices.IndexFunc(nodes, func(n store.NodeSummary) bool {
+			return n.ID == target && n.Blocked == "" && n.RemoveAt == nil && (!u.Admin() || n.Operator)
+		})
 		if i >= 0 {
 			j.Arch, fits = nodes[i].Arch, nodes[i].Node
 		} else {
@@ -745,9 +766,13 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 					return
 				}
 			}
-			i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == target })
+			i = slices.IndexFunc(offers, func(o store.Offer) bool { return o.Partner && o.ID == target && o.EndsAt == nil })
 			if i < 0 {
 				http.Error(w, "that machine is not available to you: it may be offline, not shared or have no price yet", http.StatusBadRequest)
+				return
+			}
+			if offers[i].SpotOnly && !j.Interruptible {
+				http.Error(w, "that machine takes Spot jobs only: choose Spot", http.StatusBadRequest)
 				return
 			}
 			if offers[i].Standard && !j.AllowStandard {
@@ -1023,6 +1048,10 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, u store.User) {
 	erased := envErased(j)
 	if erased || u.KeyRole == "viewer" { // they often hold passwords
 		j.Env = nil
+	}
+	if j.EndsAt, err = s.Sched.JobEnds(r.Context(), j.ID); err != nil {
+		fail(w, err)
+		return
 	}
 	why, err := s.Sched.Waiting(r.Context(), []int64{j.ID})
 	if err != nil {
@@ -1327,6 +1356,8 @@ func (s *Server) price(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
 		Price int64  `json:"price"`
 		Spot  *int64 `json:"spot_price"` // for interruptible jobs; 0 is the normal price
+		// SpotOnly takes no other jobs from partners. Absent: unchanged.
+		SpotOnly *bool `json:"spot_only"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -1341,6 +1372,12 @@ func (s *Server) price(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	if req.Spot != nil {
 		if err := s.Sched.SetSpotPrice(r.Context(), u, pathID(r), *req.Spot); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if req.SpotOnly != nil {
+		if err := s.Sched.SetSpotOnly(r.Context(), u, pathID(r), *req.SpotOnly); err != nil {
 			fail(w, err)
 		}
 	}
@@ -1404,7 +1441,7 @@ func (s *Server) reclaim(w http.ResponseWriter, r *http.Request, u store.User) {
 	req := struct {
 		Minutes int  `json:"minutes"`
 		Cancel  bool `json:"cancel"`
-	}{Minutes: 10}
+	}{Minutes: int(store.TakeBackNotice.Minutes())}
 	if !decode(w, r, &req) {
 		return
 	}
@@ -1515,8 +1552,19 @@ func (s *Server) verifyPlace(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 }
 
+// removeNode takes a machine out for good after the notice, or keeps it after all.
 func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u store.User) {
-	if err := s.Sched.RemoveNode(r.Context(), u, pathID(r)); err != nil {
+	var req struct {
+		Cancel bool `json:"cancel"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &req) {
+		return
+	}
+	notice := store.TakeBackNotice
+	if req.Cancel {
+		notice = -1
+	}
+	if err := s.Sched.RemoveNode(r.Context(), u, pathID(r), notice); err != nil {
 		fail(w, err)
 	}
 }

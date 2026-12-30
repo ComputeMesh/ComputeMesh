@@ -97,7 +97,7 @@ type Market struct {
 	Reviews   []Review  `json:"reviews,omitempty"` // operator only
 }
 
-const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
+const usable = `n.account_id = a.id AND NOT n.removed AND (n.isolated OR n.sandboxed) AND NOT n.private AND NOT n.paused AND n.blocked='' AND n.reclaim_at IS NULL AND n.remove_at IS NULL AND n.last_heartbeat > now() - interval '30 seconds' AND (NOT $3 OR n.price > 0)`
 
 func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	// The caller sees listed companies, and any it already has a partnership or request with.

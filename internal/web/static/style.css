@@ -568,8 +568,6 @@ nav .navgroup p{color:var(--muted)}
 .chips button{flex:1}
 .creditAfter{font-weight:700;margin:0;min-height:1.5em}
 .pair{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-#shareMore summary{cursor:pointer;font-weight:600}
-#shareMore section{margin-top:16px}
 .watch{max-width:768px;margin:40px auto 0;padding:0 24px;display:grid;gap:8px}
 .watch img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 14px 40px #0b102026}
 .watch figcaption{text-align:center;color:var(--muted);font-size:13px}
@@ -743,3 +741,37 @@ dialog a{color:var(--accent)}
 #login h2{text-wrap:balance}
 #login footer{padding:24px}
 @media(max-width:700px){#login .top a{display:none}#login .top{gap:14px}}
+
+/* managing a machine */
+#share .panel{display:flex;flex-direction:column;gap:24px}
+#share .tabs{margin:-8px 0 0}
+#share .tabs button{white-space:nowrap;flex:none}
+#share .panel p,#hardware section p{margin:0}
+#share .panel label.check{margin-top:0}
+#share header .chips{align-items:center;justify-content:flex-end}
+.act{flex-direction:row!important;justify-content:space-between;align-items:center;gap:20px!important;border:1px solid var(--line);border-radius:10px;padding:16px}
+.act p{margin:4px 0 0}
+.act>div:last-child{flex:none;display:flex;gap:12px;align-items:center}
+.found{display:grid;grid-template-columns:minmax(140px,max-content) 1fr;gap:8px 20px;margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.found dt{color:var(--muted)}
+.found dd{margin:0;overflow-wrap:anywhere}
+.reach{margin:0;padding:10px 12px;border-radius:8px;border:1px solid var(--line)}
+.reach.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 7%,transparent)}
+.reach.bad{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.greenToggle:has(input:checked){border-color:#16a34a;background:#16a34a12}
+td .sub.price{color:var(--text)}
+
+/* a machine on its way out */
+.countdown{font-variant-numeric:tabular-nums;font-weight:700}
+.ending-text{color:var(--warn)!important}
+.badge.ending-badge{color:var(--warn)}
+#endings{display:grid;gap:10px;margin-bottom:20px}
+.ending{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 16px 15px;border:1px solid var(--warn);border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,var(--card))}
+.ending p{margin:2px 0 0;color:var(--muted)}
+.ending button{flex:none}
+.ending i{position:absolute;left:0;bottom:0;height:3px;background:var(--warn);transition:width 1s linear}
+@media(max-width:640px){
+  .ending,.act{flex-direction:column!important;align-items:stretch!important}
+  .found{grid-template-columns:1fr;gap:2px}
+  .found dd{margin-bottom:8px}
+}

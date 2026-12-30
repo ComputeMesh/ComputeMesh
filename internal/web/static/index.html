@@ -134,6 +134,7 @@
   </aside>
 
   <main>
+    <div id="endings" hidden></div>
     <p id="banner" class="error" role="alert"></p>
 
     <section id="page-overview" hidden>
@@ -550,7 +551,7 @@
       <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Machines your company has connected, and partners' machines you can use.</p></div><button id="addNode">Add hardware</button></div>
       <div class="kpis" id="hwKpis"></div>
       <div class="card"><div class="scroll"><table>
-        <thead><tr><th>Machine</th><th>Status</th><th>Location</th><th>Resources</th><th>Isolation</th><th>Sharing</th><th class="right">Actions</th></tr></thead>
+        <thead><tr><th>Machine</th><th>Status</th><th>Capacity</th><th>Sharing and price</th><th>Location and network</th><th class="right">Actions</th></tr></thead>
         <tbody id="nodes"></tbody>
       </table></div>
       <div class="pager" id="nodePager" hidden></div></div>
@@ -634,7 +635,6 @@
         </div>
         <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
         <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends. Container machines only.</p>
-        <label class="check"><input type="checkbox" name="interruptible"> Interruptible: costs less where the owner offers it. The owner can take the machine back; the job then starts again from the beginning on another machine.</label>
         <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
@@ -678,6 +678,12 @@
           <button type="button" class="ghost placesButton">Add a place…</button>
         </div>
         <div id="machineCards" class="picker" role="radiogroup" aria-label="Machine"></div>
+        <div class="field"><p class="fieldName">On other companies' machines</p>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="plan" value="ondemand" checked><strong>On demand</strong><span>Keeps running to its end when the provider takes the machine back</span></label>
+            <label class="choice"><input type="radio" name="plan" value="spot"><strong>Spot</strong><span>Often cheaper. The provider can take the machine back: you see a 2 minute countdown, then the job starts again elsewhere</span></label>
+          </div>
+        </div>
         <div class="field"><p class="fieldName">Protection on other companies' machines</p>
           <div class="cards two">
             <label class="choice"><input type="radio" name="isolation" value="isolated" checked><strong>Isolated <em class="badge">Recommended</em></strong><span>Its own virtual machine for each job</span></label>
@@ -737,23 +743,27 @@
         <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
         <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
       </section>
-      <section><h3><b>2</b> Run this command</h3>
+      <section><h3><b>2</b> About this machine</h3>
+        <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
+        <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Install the ready-made AI job types</strong><small>With their models: a download of a few GB, the first time.</small></span></label>
+        <details><summary>Limit what you share (optional)</summary>
+          <p class="muted">Empty means automatic: half of the CPU and memory.</p>
+          <div class="row">
+            <label>Most CPUs<input name="cpu" type="number" min="1" placeholder="Automatic"></label>
+            <label>Most memory, MB<input name="mem" type="number" min="256" placeholder="Automatic"></label>
+            <label>Hours to run<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7"></label>
+          </div>
+        </details>
+      </section>
+      <section><h3><b>3</b> Run this command</h3>
         <pre id="command">Creating your command…</pre>
         <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted">Works once, for 1 hour.</span></div>
         <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>
       </section>
-      <section><h3><b>3</b> Connect</h3>
+      <section><h3><b>4</b> Set a price and share it</h3>
         <p id="connect" role="status"></p>
+        <div><button type="button" id="connectShare" hidden>Set price and share</button></div>
       </section>
-      <label class="check" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked> Install the ready-made AI job types, with their models (a download of a few GB, the first time)</label>
-      <details><summary>Limit what you share (optional)</summary>
-        <p class="muted">Empty means automatic: half of the CPU and memory.</p>
-        <div class="row">
-          <label>Most CPUs<input name="cpu" type="number" min="1" placeholder="Automatic"></label>
-          <label>Most memory, MB<input name="mem" type="number" min="256" placeholder="Automatic"></label>
-          <label>Hours to run<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7"></label>
-        </div>
-      </details>
     </div>
     <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
   </form>
@@ -762,51 +772,81 @@
 <dialog id="share" class="drawer" aria-labelledby="shareTitle">
   <form id="shareForm">
     <header>
-      <div><h2 id="shareTitle">Sharing</h2><p class="muted" id="shareSub"></p></div>
+      <div><h2 id="shareTitle">Manage machine</h2><p class="muted" id="shareSub"></p></div>
+      <div id="shareState" class="chips"></div>
     </header>
     <div class="body">
-      <p class="summary" id="shareSummary" role="status"></p>
-      <section><h3>Who can use this machine?</h3>
-        <div class="cards">
-          <label class="choice"><input type="radio" name="who" value="own"><strong>Only my company</strong><span>No one else's jobs run here</span></label>
-          <label class="choice"><input type="radio" name="who" value="market"><strong>Marketplace partners</strong><span>Companies you accept can run jobs, and you earn</span></label>
-        </div>
-      </section>
-      <section id="priceBox"><h3>Price</h3>
-        <div class="pair">
-          <label>Per hour, in euros<input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="For example 0.50"></label>
-          <label>Interruptible jobs (optional)<input name="spot" type="number" min="0" max="1000" step="0.0001" placeholder="Same as per hour"></label>
-        </div>
-        <p class="muted" id="priceNote" hidden></p>
-        <p class="muted" id="earnings"></p>
-        <p class="muted">Billed per second while a job runs, at least 1 minute.</p>
-      </section>
-      <details id="shareMore"><summary>Optional: SSH, web apps and Kubernetes clusters</summary>
-        <section id="podsBox"><h3>SSH and web apps</h3>
-          <p class="muted">Lets the owner of a job use plain <code>ssh</code>, and open the job's web app, straight on this machine. It needs a public address and one port open from the internet. Leave empty to offer neither.</p>
-          <div class="pair">
-            <label>Public address<input name="sshhost" maxlength="253" placeholder="203.0.113.10 or gpu.example.com"></label>
-            <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
+      <div class="tabs" id="shareTabs"></div>
+
+      <div class="panel" data-panel="sharing">
+        <p class="summary" id="shareSummary" role="status"></p>
+        <section><h3>Who can use this machine?</h3>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="who" value="own"><strong>Only my company</strong><span>No one else's jobs run here</span></label>
+            <label class="choice"><input type="radio" name="who" value="market"><strong>Marketplace partners</strong><span>Companies you accept can run jobs, and you earn</span></label>
           </div>
-          <label class="check" id="partnerShell"><input type="checkbox" name="partnerpods"> Partners can open a shell and web apps in their own jobs</label>
-          <p class="muted">Both stay inside the job's sandbox. The port is open only while a pod runs.</p>
+        </section>
+        <section id="planBox"><h3>How do you lend it?</h3>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="plan" value="both" checked><strong>On demand and Spot</strong><span>On demand jobs run until they finish. Spot jobs give way when you need the machine.</span></label>
+            <label class="choice"><input type="radio" name="plan" value="spot"><strong>Spot only</strong><span>You can always have the machine back in 2 minutes. Usually at a lower price.</span></label>
+          </div>
+        </section>
+        <section id="priceBox"><h3>Price per hour</h3>
+          <div class="pair">
+            <label><span id="priceLabel">On demand</span><span class="unit"><input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="0.50"><em>€</em></span></label>
+            <label id="spotField">Spot (optional)<span class="unit"><input name="spot" type="number" min="0" max="1000" step="0.0001" placeholder="Same as On demand"><em>€</em></span></label>
+          </div>
+          <p class="muted" id="priceNote" hidden></p>
+          <p class="muted" id="earnings"></p>
         </section>
         <section id="clusterBox"><h3>Kubernetes clusters</h3>
           <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>
           <p class="muted">Each cluster runs in its own VM with internet only. It needs 2 GB of memory and 4 GB of disk.</p>
         </section>
-      </details>
-      <div id="shareSteps">
-        <section class="step" id="stepLevel"><h3>Isolation</h3><p></p></section>
-        <section class="step" id="stepListing"><h3>Publish your company</h3><p></p>
-          <div id="publishBox">
-            <label>What do you offer?<textarea name="about" rows="2" maxlength="300" placeholder="For example: Linux servers in Germany, free at night"></textarea></label>
-            <button type="button" id="publish">Publish to marketplace</button>
-          </div>
+        <div id="shareSteps">
+          <section class="step" id="stepListing"><h3>Publish your company</h3><p></p>
+            <div id="publishBox">
+              <label>What do you offer?<textarea name="about" rows="2" maxlength="300" placeholder="For example: Linux servers in Germany, free at night"></textarea></label>
+              <button type="button" id="publish">Publish to marketplace</button>
+            </div>
+          </section>
+          <section class="step" id="stepApproval"><h3>Operator review</h3><p></p></section>
+          <section class="step" id="stepPartners"><h3>Partner companies</h3><p></p><div id="sharePartners"></div></section>
+        </div>
+      </div>
+
+      <div class="panel" data-panel="network">
+        <section><h3>What the agent found</h3>
+          <dl class="found" id="netFacts"></dl>
         </section>
-        <section class="step" id="stepApproval"><h3>Operator review</h3><p></p></section>
-        <section class="step" id="stepPartners"><h3>Partner companies</h3><p></p><div id="sharePartners"></div></section>
-        <p class="muted">Your profile and partners apply to every machine you offer.</p>
+        <section id="podsBox"><h3>SSH and web apps in jobs</h3>
+          <p class="muted">Consumers can connect straight to their own job, never to the machine itself. For that, the machine needs a public address and one open port.</p>
+          <div class="pair">
+            <label>Public address<input name="sshhost" maxlength="253" placeholder="Empty: not offered"></label>
+            <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
+          </div>
+          <div class="toolbar-actions"><button type="button" class="ghost" id="reachCheck">Check from the internet</button><button type="button" class="ghost" id="useAddress" hidden></button></div>
+          <p class="reach" id="reachNote" role="status" hidden></p>
+          <label class="toggle" id="partnerShell"><input type="checkbox" name="partnerpods"><span><strong>Offer it to partners</strong><small>They open a shell and web apps in their own jobs, inside the sandbox.</small></span></label>
+          <p class="muted">The port is open only while such a job runs, and for a few seconds during a check.</p>
+        </section>
+      </div>
+
+      <div class="panel" data-panel="place">
+        <section><h3>Energy</h3>
+          <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. ComputeMesh does not check it: tick it only if you can show it, for example with your electricity contract.</small></span></label>
+        </section>
+        <section><h3>Location</h3>
+          <label class="short">Country<select name="country"></select></label>
+          <p class="muted" id="placeCloud" hidden></p>
+          <label class="check"><input type="checkbox" name="probes"> Let consumers who can use this machine measure its latency to their public services</label>
+        </section>
+      </div>
+
+      <div class="panel" data-panel="control">
+        <section class="act"><div><h3>Take it back</h3><p class="muted" id="takeText"></p></div><div id="takeAct"></div></section>
+        <section class="act"><div><h3>Remove it</h3><p class="muted" id="removeText"></p></div><div id="removeAct"></div></section>
       </div>
     </div>
     <footer><div><p id="shareError" class="error" role="alert"></p><p id="shareSaved" class="muted" role="status"></p></div><div class="actions"><button type="button" class="ghost" data-close>Close</button><button id="shareSave">Save changes</button></div></footer>
@@ -888,20 +928,6 @@
     <p class="creditAfter" id="creditAfter" aria-live="polite"></p>
     <p class="error" id="creditError" role="alert"></p>
     <div class="actions"><button type="button" class="ghost" id="creditCancel">Cancel</button><button id="creditOk">Add credit</button></div>
-  </form>
-</dialog>
-
-<dialog id="placeDialog">
-  <form id="placeForm">
-    <h2>Location and power</h2>
-    <p class="muted">Consumers can ask for a country, or prefer renewable power. ComputeMesh does not check what you say here.</p>
-    <label>Country<select name="country"></select></label>
-    <p class="muted" id="placeCloud" hidden></p>
-    <label class="check"><input type="checkbox" name="green"> Runs on renewable power <span class="eco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-9 5-14 15-14 0 10-5 15-12 15-2 0-3-.4-3-1zM5 20c2-5 5-8 10-10"/></svg></span></label>
-    <p class="muted">Consumers see a green leaf on this machine. Tick it only if you can show it, for example with your electricity contract.</p>
-    <label class="check"><input type="checkbox" name="probes"> Let consumers who can use this machine measure its latency to their public services</label>
-    <p class="error" id="placeError" role="alert"></p>
-    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Save</button></div>
   </form>
 </dialog>
 

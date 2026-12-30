@@ -1,0 +1,101 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/netip"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"computemesh/internal/ci"
+)
+
+// network is what the owner is told about how this machine can be reached.
+type network struct {
+	mu        sync.Mutex
+	at        time.Time
+	ips       []string
+	ssh       bool
+	answering atomic.Bool
+}
+
+const lookEach = 5 * time.Minute
+
+// look finds this machine's own public addresses, and whether an SSH server
+// runs here. Private addresses are never reported.
+func (n *network) look(ctx context.Context) (ips []string, ssh bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.at.IsZero() || time.Since(n.at) > lookEach {
+		n.ips, n.ssh, n.at = publicIPs(), sshRuns(ctx, "127.0.0.1:22"), time.Now()
+	}
+	return n.ips, n.ssh
+}
+
+func publicIPs() []string {
+	found := []string{}
+	list, err := net.InterfaceAddrs()
+	if err != nil {
+		return found
+	}
+	for _, a := range list {
+		p, err := netip.ParsePrefix(a.String())
+		if err == nil && ci.Public(p.Addr()) && len(found) < 8 {
+			found = append(found, p.Addr().Unmap().String())
+		}
+	}
+	return found
+}
+
+// sshRuns reads the first bytes an SSH server says to anyone who connects.
+func sshRuns(ctx context.Context, address string) bool {
+	d := net.Dialer{Timeout: time.Second}
+	c, err := d.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(time.Second))
+	said := make([]byte, 4)
+	_, err = io.ReadFull(c, said)
+	return err == nil && string(said) == "SSH-"
+}
+
+// answer opens a port for a few seconds because the machine's owner asked
+// whether it can be reached. Whoever connects reads one random word and is
+// disconnected; nothing they send is read. The server says what it found.
+func (a *Agent) answer(ctx context.Context, port int) {
+	if port < 1024 || port > 65535 || a.network.answering.Swap(true) {
+		return
+	}
+	go func() {
+		defer a.network.answering.Store(false)
+		word := ""
+		if l, err := net.Listen("tcp", ":"+strconv.Itoa(port)); err == nil {
+			defer l.Close()
+			word = rand.Text()
+			go func() {
+				for {
+					c, err := l.Accept()
+					if err != nil {
+						return
+					}
+					_ = c.SetDeadline(time.Now().Add(time.Second))
+					_, _ = io.WriteString(c, word)
+					c.Close()
+				}
+			}()
+		} else {
+			log.Printf("port %d could not be opened for the check: %v", port, err)
+		}
+		if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/reached", a.ID), map[string]any{"port": port, "word": word}, nil); err != nil {
+			log.Printf("the check of port %d failed: %v", port, err)
+		}
+	}()
+}

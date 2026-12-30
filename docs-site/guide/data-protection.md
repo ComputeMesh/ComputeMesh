@@ -19,6 +19,7 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Job environment variables | Given to the job | Yes, and erased when the job ends |
 | Job logs | Shown to the consumer | Yes. In signal-only mode, kept only if you ask |
 | Input and result files | Default mode only | No |
+| A machine's public address, and whether it can be reached | Shown to its owner, to offer SSH. The address is deleted when the machine is removed | No |
 | Storage keys, CI tokens, webhook addresses | Features you connect | Yes |
 | Machine size, country and latency | Matching jobs | No |
 | Charges and credit | Billing records | No |
