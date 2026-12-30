@@ -625,6 +625,13 @@ ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS book_off  int NOT NULL DEFAULT 0; --
 -- fails and ends on its own.
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS group_id bigint;
 CREATE INDEX IF NOT EXISTS bookings_by_group ON bookings (group_id) WHERE group_id IS NOT NULL;
+-- Machines of one owner with the same name here stand in one private network. A
+-- check tells them a secret word and each other's addresses, for two minutes.
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS pool           text NOT NULL DEFAULT '';
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_asked     timestamptz;
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_word      text NOT NULL DEFAULT '';
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_addresses text[];
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS links          jsonb; -- id, ok, ms and mbps for each other machine
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS spread boolean NOT NULL DEFAULT false; -- on any machine booked together with its own
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS booking_id bigint REFERENCES bookings; -- runs only on that booking's machine
 CREATE INDEX IF NOT EXISTS jobs_by_booking ON jobs (booking_id) WHERE booking_id IS NOT NULL;

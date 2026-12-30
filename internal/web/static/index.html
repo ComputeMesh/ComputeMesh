@@ -653,6 +653,10 @@
         <tbody id="nodes"></tbody>
       </table></div>
       <div class="pager" id="nodePager" hidden></div></div>
+      <div class="card" id="groupsCard" hidden>
+        <div class="head"><div><h2>Groups</h2><p class="muted">Machines that stand together in one private network. Check that they reach each other, and partners see it when they book.</p></div><button class="ghost" id="addGroup">New group</button></div>
+        <div id="groupList" class="stack"></div>
+      </div>
       <div class="card" id="partnerCard" hidden><h2>Shared with you</h2><p class="muted">Partner machines you can run jobs on.</p><div class="scroll"><table>
         <thead><tr><th>Machine</th><th>Status</th><th>Resources</th><th>Price per hour</th><th>SSH</th><th class="right">Actions</th></tr></thead>
         <tbody id="partnerNodes"></tbody>
@@ -679,6 +683,17 @@
     <label>Machine type<select name="arch"><option value="amd64">Intel or AMD</option><option value="arm64">ARM, including Apple Silicon</option></select></label>
     <p class="error" id="ciError" role="alert"></p>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Connect repository</button></div>
+  </form>
+</dialog>
+
+<dialog id="groupDialog" class="modal" aria-labelledby="groupTitle">
+  <form id="groupForm">
+    <h2 id="groupTitle">New group</h2>
+    <label>Name<input name="name" maxlength="40" required placeholder="Rack A" autocomplete="off"></label>
+    <fieldset class="picks"><legend>Machines in it</legend><div id="groupPicks"></div></fieldset>
+    <p class="muted">Partners never see this name or any private address. A machine is in one group at most.</p>
+    <p class="error" id="groupError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Save group</button></div>
   </form>
 </dialog>
 
@@ -1074,7 +1089,7 @@
         <label class="short" id="startDayBox" hidden>First day<input name="startday" type="date"></label>
         <p class="reach" id="bookingTaken" hidden></p>
         <label class="short">How many days<span class="unit"><input name="days" type="number" min="1" max="365" step="1" value="30"><em>days</em></span></label>
-        <div class="short" id="countBox" hidden><label>How many machines of this type<span class="unit"><input name="count" type="number" min="1" max="50" step="1" value="1"><em id="countFree"></em></span></label><p class="muted" id="countNote"></p></div>
+        <div class="short" id="countBox" hidden><label>How many machines of this type<span class="unit"><input name="count" type="number" min="1" max="50" step="1" value="1"><em id="countFree"></em></span></label><p class="muted" id="countNote"></p><p class="muted" id="netNote" hidden></p></div>
         <div id="stepBox" hidden><div class="lengths" id="stepList"></div></div>
         <div class="cards two" role="radiogroup" aria-label="Price" id="howBox">
           <label class="choice"><input type="radio" name="how" value="start"><strong id="howStart"></strong><span id="howStartSub"></span></label>

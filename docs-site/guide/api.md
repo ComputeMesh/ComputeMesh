@@ -85,6 +85,8 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
 | `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only; `{"all": true}` ends all machines booked with it | Manager |
 | `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, whether offers are accepted automatically (`auto`), and its `prices`: a list of `days`, `start` and `least` per day. `group_from` machines or more cost `group_off` percent less. `same_type` sets it for all your machines of that type | Manager |
+| `POST /v1/groups` | Puts your machines `node_ids` in the [group](./providers#group-machines-in-one-private-network) `name`, and only them. An empty list ends it | Manager |
+| `POST /v1/groups/check` | Checks whether the machines of the group `name` reach each other. `GET /v1/nodes` shows the result in `links` | Manager |
 | `POST /v1/nodes/{id}/test` | Asks a machine to [check itself](./providers#the-machine-check) when it is next free | Manager |
 | `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./providers#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
 | `POST /v1/nodes/{id}/trials` | Whether partners may [test a machine for free](./providers#let-partners-test-it): `on` | Manager |

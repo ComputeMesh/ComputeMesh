@@ -181,7 +181,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish),
 		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
+	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrGroupSmall), errors.Is(err, store.ErrGroupBusy), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
 		errors.Is(err, store.ErrOneTry), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),
 		errors.Is(err, store.ErrPaidInFull), errors.Is(err, store.ErrEndsSooner), errors.Is(err, store.ErrNoticeGiven), errors.Is(err, store.ErrHasBooking), errors.Is(err, store.ErrBreaks):
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -318,6 +318,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/heartbeat", s.node(s.heartbeat))
 	m.HandleFunc("POST /v1/nodes/{id}/reached", s.node(s.reached))
 	m.HandleFunc("POST /v1/nodes/{id}/checked", s.node(s.checked))
+	m.HandleFunc("POST /v1/nodes/{id}/link", s.node(s.linkOpen))
+	m.HandleFunc("POST /v1/nodes/{id}/links", s.node(s.linked))
+	m.HandleFunc("POST /v1/groups", s.user(s.setGroup))
+	m.HandleFunc("POST /v1/groups/check", s.user(s.checkGroup))
 	m.HandleFunc("POST /v1/nodes/{id}/claim", s.node(s.claim))
 	m.HandleFunc("POST /v1/leases/{id}/renew", s.node(s.renew))
 	m.HandleFunc("POST /v1/leases/{id}/release", s.node(s.release))
@@ -609,7 +613,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 		fail(w, err)
 		return
 	}
-	reply(w, map[string]any{"probe": ask, "check": check, "test": test})
+	link, err := s.linkOrder(r, node)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]any{"probe": ask, "check": check, "test": test, "link": link})
 }
 
 func outputKey(lease int64) string { return "out-" + strconv.FormatInt(lease, 10) }

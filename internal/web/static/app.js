@@ -1418,8 +1418,86 @@ function drawPartnerNodes() {
   });
 }
 
+// ---- groups: machines in one private network ----
+const speedText = m => !m ? "" : m >= 1000 ? `${+(m / 1000).toFixed(1)} Gbit/s` : `${Math.round(m)} Mbit/s`;
+const answerText = ms => `${ms < 1 ? ms.toFixed(2) : +ms.toFixed(1)} ms`;
+const CHECK_TIME = 12e4; // as long as the server waits for results
+function drawGroups() {
+  const own = nodes.filter(ownMachine), groups = new Map();
+  for (const n of own) if (n.group) groups.set(n.group, [...groups.get(n.group) ?? [], n]);
+  $("groupsCard").hidden = own.length < 2 && !groups.size;
+  $("addGroup").hidden = !canManage();
+  $("groupList").replaceChildren(...[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, list]) => {
+    const box = el("section", "", "group"), top = el("div", "", "head"), words = el("div"), asked = list[0].link_asked, all = list.every(n => n.connected);
+    const goesOn = asked && Date.now() - new Date(asked) < CHECK_TIME && !all && list.some(n => n.links.length < list.length - 1);
+    const state = all ? chip("All connected", "green") : goesOn ? chip("Checking…", "blue") : asked ? chip("Not all connected", "red") : chip("Not checked");
+    const title = el("h3", name + " ");
+    title.append(state);
+    words.append(title, el("span", [plural(list.length, "machine"), asked && `checked ${when(asked)}`, all && list[0].connected.mbps && `at least ${speedText(list[0].connected.mbps)}`].filter(Boolean).join(" · "), "sub"));
+    const act = el("div", "", "row-actions");
+    if (canManage()) {
+      const check = button("Check private network", () => run(async () => {
+        await api("/v1/groups/check", { method: "POST", body: JSON.stringify({ name }) });
+        await refresh();
+      }));
+      check.disabled = goesOn || list.length < 2;
+      act.append(check, button("Edit", () => editGroup(name, list)));
+    }
+    top.append(words, act);
+    box.append(top);
+    if (asked) {
+      const scroll = el("div", "", "scroll"), table = el("table"), head = el("thead"), hr = el("tr"), body = el("tbody");
+      hr.append(...["Machine", "Reaches", "Slowest answer", "Speed to one other"].map(t => el("th", t)));
+      head.append(hr);
+      rows(body, list, n => {
+        const good = n.links.filter(l => l.ok), bad = list.filter(o => o.id !== n.id && !good.some(l => l.id === o.id));
+        const reaches = el("td", `${good.length} of ${list.length - 1}`);
+        if (bad.length && !goesOn) reaches.append(el("span", `Not ${bad.map(o => `${short(o.owner)} #${o.id}`).join(", ")}`, "sub blocked-why"));
+        return [el("td", `${short(n.owner)} #${n.id}`), reaches, el("td", good.length ? answerText(Math.max(...good.map(l => l.ms))) : "–"), el("td", speedText(Math.max(0, ...good.map(l => l.mbps))) || "–")];
+      }, "");
+      table.append(head, body);
+      scroll.append(table);
+      box.append(scroll);
+      if (!all && !goesOn) box.append(el("p", "Is every machine online, with an up-to-date agent that runs on the machine itself and not in a container? Then allow TCP connections between these machines in their firewall, only for your private network. Nothing has to be open to the internet.", "muted"));
+    }
+    return box;
+  }));
+  if (!groups.size) $("groupList").append(el("p", "No group yet.", "muted"));
+}
+let oldGroup = "";
+function editGroup(name = "", list = []) {
+  oldGroup = name;
+  const f = $("groupForm").elements;
+  $("groupTitle").textContent = name ? "Edit group" : "New group";
+  f.name.value = name;
+  $("groupError").textContent = "";
+  $("groupPicks").replaceChildren(...nodes.filter(ownMachine).map(n => {
+    const label = el("label", "", "check"), box = el("input");
+    Object.assign(box, { type: "checkbox", value: n.id, checked: list.some(o => o.id === n.id) });
+    label.append(box, ` ${short(n.owner)} #${n.id} · ${sizeOf(n)}${n.group && n.group !== name ? ` · now in ${n.group}` : ""}`);
+    return label;
+  }));
+  $("groupDialog").showModal();
+}
+$("addGroup").onclick = () => editGroup();
+$("groupForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = e.target.elements.name.value.trim(), ids = [...$("groupPicks").querySelectorAll("input:checked")].map(i => +i.value);
+  const save = (name, node_ids) => api("/v1/groups", { method: "POST", body: JSON.stringify({ name, node_ids }) });
+  if (!ids.length && !oldGroup) return void ($("groupError").textContent = "Choose at least two machines.");
+  if (ids.length === 1) return void ($("groupError").textContent = "Choose at least two machines, or none to end the group.");
+  if (name !== oldGroup && nodes.some(n => ownMachine(n) && n.group === name)) return void ($("groupError").textContent = "You have a group with this name.");
+  try {
+    if (ids.length) await save(name, ids);
+    if (oldGroup && (oldGroup !== name || !ids.length)) await save(oldGroup, []); // renamed, or ended
+    $("groupDialog").close();
+    await refresh();
+  } catch (err) { $("groupError").textContent = err.message; }
+};
+
 function drawHardware() {
   drawPartnerNodes();
+  drawGroups();
   const online = nodes.filter(n => n.online && !n.paused && !n.blocked), busy = online.filter(n => n.run);
   $("hwKpis").replaceChildren(
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
@@ -1644,6 +1722,7 @@ const ACTIONS = [
   [/^POST \/v1\/nodes\/(\d+)\/pods/, "Changed SSH and web apps of machine #"], [/^POST \/v1\/nodes\/(\d+)\/verify/, "Checked the location of machine #"],
   [/^POST \/v1\/bookings\/(\d+)\/accept/, "Accepted booking #"], [/^POST \/v1\/bookings\/(\d+)\/offer/, "Made an offer for booking #"],
   [/^POST \/v1\/bookings\/(\d+)\/decline/, "Declined or took back booking #"], [/^POST \/v1\/bookings\/(\d+)\/end/, "Ended booking #"],
+  [/^POST \/v1\/groups$/, "Changed a group of machines"], [/^POST \/v1\/groups\/check$/, "Checked a private network"],
   [/^POST \/v1\/bookings$/, "Asked to book a machine"], [/^POST \/v1\/nodes\/(\d+)\/booking/, "Changed bookings of machine #"],
   [/^POST \/v1\/prices\//, "Accepted a new price"], [/^(?:POST|DELETE) \/v1\/latency/, "Changed the places for latency"],
   [/^POST \/v1\/notices\/read/, "Marked notifications as read"], [/^POST \/v1\/email/, "Changed email notifications"],
@@ -2683,6 +2762,9 @@ function offerTyped() {
   $("countBox").hidden = most < 2 && (+f.count.value || 1) < 2;
   f.count.max = most;
   $("countFree").textContent = `of ${most} free`;
+  const net = offer.connected, linked = net ? alike(offer).filter(o => o.connected?.group === net.group && (o.id === offer.id || freeThen(o, from, days))).length : 0;
+  $("netNote").hidden = linked < 2;
+  if (linked > 1) $("netNote").textContent = `${linked} of them stand in one private network and are chosen first. Their agents checked it on ${when(net.at)}: ${[net.mbps && `at least ${speedText(net.mbps)}`, `answers within ${answerText(net.ms)}`].filter(Boolean).join(", ")}. Your jobs cannot use this network yet.`;
   $("countNote").textContent = `You get all of them or none.${offer.group_from ? ` From ${offer.group_from} machines you pay ${offer.group_off}% less.` : ""}`;
   const count = $("countBox").hidden ? 1 : Math.floor(+f.count.value) || 0, start = startPrice(offer, days, count), each = count > 1 ? `${count} machines, ` : "";
   $("startDayBox").hidden = f.when.value !== "date";

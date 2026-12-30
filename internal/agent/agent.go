@@ -56,6 +56,7 @@ type Agent struct {
 	offline atomic.Bool
 	unclean atomic.Bool // files of a finished job could not be deleted
 	network network
+	links   links
 	ping    atomic.Int64 // last heartbeat's round trip, ms
 	probes  probes
 	recent  recent
@@ -164,6 +165,8 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		Probe []api.Probe `json:"probe"`
 		Test  bool        `json:"test"`  // the machine is to check itself when it is free
 		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
+		// The owner wants to know whether the group's machines reach each other.
+		Link *api.LinkOrder `json:"link"`
 	}
 	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
@@ -182,6 +185,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	if out.Check > 0 {
 		a.answer(ctx, out.Check)
 	}
+	a.link(ctx, out.Link)
 	if a.offline.Swap(false) {
 		log.Print("connected to the server again")
 	}

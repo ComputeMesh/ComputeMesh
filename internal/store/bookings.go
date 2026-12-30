@@ -392,8 +392,9 @@ const aKind = `(n.cpu, n.arch, n.gpus, n.gpu_model, round(n.mem_mb/1024.0)) = (m
 // and are free for these days. It finds all of them or fails.
 func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) (nodes []int64, provider int64, t BookTerms, err error) {
 	// In the order of their numbers, so that two requests cannot block each other.
-	// Those the consumer has until then come first: more days are for the same machines.
-	rows, err := tx.Query(ctx, `SELECT n.id, EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='booked' AND b.ends_at=$4)
+	// Those the consumer has until then come first: more days are for the same
+	// machines. Then those in the same private network.
+	rows, err := tx.Query(ctx, `SELECT n.id, EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='booked' AND b.ends_at=$4), n.pool<>'' AND n.pool=m.pool
 		FROM nodes n, nodes m WHERE m.id=$1 AND (n.id=m.id OR ($2 AND n.account_id=m.account_id AND NOT n.removed AND `+aKind+`
 		AND (n.isolated, n.sandboxed, n.confidential, n.country, n.green, round(n.gpu_mem_mb/1024.0)) = (m.isolated, m.sandboxed, m.confidential, m.country, m.green, round(m.gpu_mem_mb/1024.0))
 		AND (n.book_auto, n.book_prices, n.book_many, n.book_off) = (m.book_auto, m.book_prices, m.book_many, m.book_off)
@@ -403,20 +404,23 @@ func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) 
 	if err != nil {
 		return nil, 0, t, err
 	}
-	var list, others []int64
+	var list, near, others []int64
 	var id int64
-	var had bool
-	if _, err = pgx.ForEachRow(rows, []any{&id, &had}, func() error {
-		if had {
+	var had, close bool
+	if _, err = pgx.ForEachRow(rows, []any{&id, &had, &close}, func() error {
+		switch {
+		case had:
 			list = append(list, id)
-		} else {
+		case close:
+			near = append(near, id)
+		default:
 			others = append(others, id)
 		}
 		return nil
 	}); err != nil {
 		return nil, 0, t, err
 	}
-	list = append(list, others...)
+	list = append(append(list, near...), others...)
 	if provider, t, err = lockBookable(ctx, tx, node, consumer); err != nil {
 		return nil, 0, t, err
 	}

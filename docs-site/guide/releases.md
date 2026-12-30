@@ -32,6 +32,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
 
 **New**
+- [Group machines](./providers#group-machines-in-one-private-network) that stand in one private network, and check that they reach each other and how fast. Partners see the result when they book several.
 - [Book several machines together](./bookings#book-several-machines-together), all or none, at one price. Providers can give a discount for groups, and jobs run on whichever booked machine is free.
 - [Run a whole folder](./run-jobs#run-a-whole-folder-on-many-machines) of your storage as one job group, on every machine that is free.
 - **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.

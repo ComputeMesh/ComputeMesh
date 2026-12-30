@@ -71,6 +71,24 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 Partners can [book a machine](./bookings) for days or months. In **Manage**, **Bookings**, you set a price for each length, and choose whether offers are accepted automatically or wait for you. You can also switch bookings off for a machine.
 
+## Group machines in one private network
+
+If several of your machines stand together, for example in one rack, put them in a group. In **Hardware**, **Groups**, choose **New group**, give it a name and pick the machines. Then choose **Check private network**.
+
+Each machine's agent then connects to all the others at their private addresses. After a few seconds you see for each machine:
+
+- how many of the others it reaches, and which ones not
+- the slowest answer time
+- the speed to one other machine, measured for one second
+
+If all of them reach each other, partners see that when they [book several machines](./bookings#book-several-machines-together), and machines of one group are chosen together first. Partners never see the group's name or your private addresses.
+
+**What happens on your network.** For up to 2 minutes, each machine opens one random port on its private addresses only. Whoever connects must prove that they belong to this check, with a secret that is new each time. Only test data is sent, directly between your machines. Nothing has to be open to the internet. The server passes the private addresses on and deletes them within minutes after the check.
+
+**If a machine is not reached:** is it online, with an up-to-date agent? Allow TCP between these machines in their own firewall, for your private network only. An agent that runs in a container cannot take part, because it does not see the machine's network.
+
+Jobs still have no access to your network, and jobs on different machines cannot reach each other.
+
 ## Your company profile
 
 In **Marketplace**, **Your offer**, state your company's name, country, city, website, contact address and description. A company that only runs jobs finds this under **Company profile**.

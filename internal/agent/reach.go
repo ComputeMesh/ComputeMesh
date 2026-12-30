@@ -29,7 +29,7 @@ type network struct {
 const lookEach = 5 * time.Minute
 
 // look finds this machine's own public addresses, and whether an SSH server
-// runs here. Private addresses are never reported.
+// runs here. Private addresses are not reported here: see link.go.
 func (n *network) look(ctx context.Context) (ips []string, ssh bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()

@@ -47,6 +47,8 @@ If a provider has several machines of the same type, you can book up to 50 of th
 - After that, each machine stands alone. If one fails, you are paid back for that one, and the others stay booked. You can end all of them, or only one.
 - When you deploy, choose one of the machines and keep **Run on whichever of my booked machines is free**. Together with a [folder of files](./run-jobs#run-a-whole-folder-on-many-machines), all of them work through the files. If one machine is lost, its job starts again on another. A job with a volume, SSH or a web app stays on the machine you chose.
 
+If the provider has [checked a private network](./providers#group-machines-in-one-private-network) between the machines, you see its speed when you book, and these machines are chosen together first.
+
 The machines do not form one computer: jobs on different machines cannot reach each other.
 
 ## Use your booking

@@ -84,6 +84,10 @@ type NodeSummary struct {
 	CheckAsked   bool         `json:"check_asked"` // the owner waits for a new one
 	Maintenance  *Maintenance `json:"maintenance"` // planned or going on
 	Trials       bool         `json:"trials"`      // partners may test it for free
+	Group        string       `json:"group"`       // of machines in one private network; "": none
+	LinkAsked    *time.Time   `json:"link_asked"`  // when that was last checked
+	Links        []Link       `json:"links"`       // what it found about the others then
+	Connected    *Connected   `json:"connected"`   // nil unless all reach each other
 }
 
 // Run is what a machine's owner may know about the job on it: who and how big,
@@ -163,7 +167,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		bookable, book_auto, CASE WHEN account_id=$1 THEN book_prices ELSE `+shownPrices+` END, book_many, book_off, `+BookedPeriods+`,
 		COALESCE((SELECT CASE WHEN n.account_id=$1 THEN c.name ELSE 'another company' END FROM bookings b JOIN accounts c ON c.id=b.consumer
 			WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), ''),
-		checked, checked_at, check_asked, `+planned+`, trials
+		checked, checked_at, check_asked, `+planned+`, trials, pool, link_asked, COALESCE(links, '[]'), `+connected+`
 		FROM nodes n
 		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now()) AND ($1::bigint IS NULL OR account_id = $1) ORDER BY id`, u.ID)
 	if err != nil {
@@ -171,7 +175,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.GroupFrom, &n.GroupOff, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.GroupFrom, &n.GroupOff, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials, &n.Group, &n.LinkAsked, &n.Links, &n.Connected)
 		return n, err
 	})
 }
@@ -227,6 +231,7 @@ type Offer struct {
 	CheckedAt   *time.Time   `json:"checked_at"`
 	Maintenance *Maintenance `json:"maintenance"` // the note for partners only
 	Trials      bool         `json:"trials"`      // partners only: the caller may test it for free
+	Connected   *Connected   `json:"connected"`   // partners only: to others over a private network
 }
 
 // partnered says whether a machine's owner (n) shares with the company $1.
@@ -251,7 +256,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		bookable AND schedule='' AND `+partnered+`, book_auto AND `+partnered+`, CASE WHEN `+partnered+` THEN `+shownPrices+` ELSE '[]' END, CASE WHEN `+partnered+` THEN book_many ELSE 0 END, CASE WHEN `+partnered+` THEN book_off ELSE 0 END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
 		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0),
 		checked - 'error', checked_at, CASE WHEN `+partnered+` THEN `+planned+` ELSE `+planned+` - 'note' END,
-		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR `+partnered+`)
+		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR `+partnered+`), CASE WHEN `+partnered+` THEN `+connected+` END
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
