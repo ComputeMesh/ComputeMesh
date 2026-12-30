@@ -33,8 +33,8 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 You choose for each machine how you lend it, in **Manage**:
 
-- **On demand and Spot:** On demand jobs run to their end. Spot jobs give way when you need the machine. You can set a lower price for them.
-- **Spot only:** you can always have the machine back in 2 minutes.
+- **On demand:** jobs run to their end when you take the machine back. The machine also takes Spot jobs, which give way. You can set a lower price for them.
+- **Spot:** the machine takes Spot jobs only, so you can always have the machine back in 2 minutes.
 
 Nothing disappears without warning. You and the companies that use the machine see the same countdown of 120 seconds.
 

@@ -788,14 +788,14 @@
         </section>
         <section id="planBox"><h3>How do you lend it?</h3>
           <div class="cards two">
-            <label class="choice"><input type="radio" name="plan" value="both" checked><strong>On demand and Spot</strong><span>On demand jobs run until they finish. Spot jobs give way when you need the machine.</span></label>
-            <label class="choice"><input type="radio" name="plan" value="spot"><strong>Spot only</strong><span>You can always have the machine back in 2 minutes. Usually at a lower price.</span></label>
+            <label class="choice"><input type="radio" name="plan" value="both" checked><strong>On demand</strong><span>Jobs run until they finish, even if you take the machine back. You can add a lower price for Spot jobs, which give way.</span></label>
+            <label class="choice"><input type="radio" name="plan" value="spot"><strong>Spot</strong><span>You can always have the machine back in 2 minutes. Usually at a lower price.</span></label>
           </div>
         </section>
         <section id="priceBox"><h3>Price per hour</h3>
           <div class="pair">
             <label><span id="priceLabel">On demand</span><span class="unit"><input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="0.50"><em>€</em></span></label>
-            <label id="spotField">Spot (optional)<span class="unit"><input name="spot" type="number" min="0" max="1000" step="0.0001" placeholder="Same as On demand"><em>€</em></span></label>
+            <label id="spotField">Spot jobs (optional)<span class="unit"><input name="spot" type="number" min="0" max="1000" step="0.0001" placeholder="Same as On demand"><em>€</em></span></label>
           </div>
           <p class="muted" id="priceNote" hidden></p>
           <p class="muted" id="earnings"></p>
