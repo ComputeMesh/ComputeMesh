@@ -4,7 +4,9 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"strings"
 
+	"computemesh/internal/mail"
 	"computemesh/internal/store"
 )
 
@@ -37,15 +39,34 @@ func (s *Server) email(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 }
 
+// message is an email. A paragraph made of "Name: value" lines is shown as a
+// table; the button opens a page of the web interface.
+type message struct {
+	subject, text string
+	button, page  string // for example "View job", "jobs/12"
+	why           string // completes "You receive this email because"
+}
+
+// fact is one line of a table. What users wrote stays on its line, so it can
+// never become a button.
+func fact(name, value string) string {
+	if value = strings.Join(strings.Fields(value), " "); value == "" {
+		return ""
+	}
+	return "\n" + name + ": " + value
+}
+
 // tell queues one message. It never fails the request that caused it.
-func (s *Server) tell(ctx context.Context, address, subject, text string) {
+func (s *Server) tell(ctx context.Context, address string, m message) {
 	if s.Mail == nil || address == "" {
 		return
 	}
-	if s.PublicURL != "" {
-		text += "\n\nSign in: " + s.PublicURL
+	text := m.text
+	if s.PublicURL != "" && m.button != "" {
+		text += "\n\n" + m.button + ": " + s.PublicURL + "/#/" + m.page
 	}
-	if err := s.Sched.QueueEmail(context.WithoutCancel(ctx), address, subject, text); err != nil {
+	text += "\n\n" + mail.Footer + " " + m.why
+	if err := s.Sched.QueueEmail(context.WithoutCancel(ctx), address, m.subject, text); err != nil {
 		log.Print("email: ", err)
 	}
 }

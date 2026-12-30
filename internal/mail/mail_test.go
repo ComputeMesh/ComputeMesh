@@ -66,7 +66,7 @@ func TestSend(t *testing.T) {
 			t.Errorf("missing %q in %q", want, text)
 		}
 	}
-	for _, want := range []string{"multipart/alternative", "text/plain", "text/html"} {
+	for _, want := range []string{"multipart/related", "Content-Id: <logo>", "multipart/alternative", "text/plain", "text/html"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -74,6 +74,12 @@ func TestSend(t *testing.T) {
 	laid := page("A <b>", "from <script>\n\nSign in: https://mesh.test")
 	if strings.Contains(laid, "<script>") || strings.Contains(laid, "<b>") || !strings.Contains(laid, `href="https://mesh.test"`) {
 		t.Error("bad page: " + laid)
+	}
+	laid = page("Job", "Hello.\n\nName: <i>\nStatus: Failed\n\nView job: https://mesh.test/#/jobs/1\n\n"+Footer+" of tests.")
+	for _, want := range []string{"&lt;i&gt;", "#b42318", `href="https://mesh.test/#/jobs/1"`, ">View job</a>", "of tests.", "cid:logo"} {
+		if !strings.Contains(laid, want) {
+			t.Errorf("missing %q in %s", want, laid)
+		}
 	}
 	if s.Send(context.Background(), "a@b.test\r\nRCPT TO:<x@evil.test>", "s", "b") == nil {
 		t.Error("a recipient with a line break was accepted")

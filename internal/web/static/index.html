@@ -277,31 +277,21 @@
     </section>
     <section id="page-team" hidden>
       <p class="crumbs" id="teamBack" hidden><a href="#/admin">Administration</a> / <span></span></p>
-      <div class="head"><div><h1 id="teamTitle">Team</h1><p class="muted">People who can sign in for your company, and what they may do.</p></div><button type="button" id="openInvite">Invite colleague</button></div>
+      <div class="head"><div><h1 id="teamTitle">Team</h1><p class="muted" id="teamSub"></p></div><button type="button" id="openInvite">Invite colleague</button></div>
       <div class="secret" id="secretNote" role="status" hidden></div>
       <div class="kpis" id="teamKpis"></div>
       <div class="card flush"><div class="cardbar"><h2>Members</h2><input id="memberSearch" type="search" placeholder="Search by name or email" aria-label="Search members"></div><div class="scroll"><table class="people"><thead><tr><th>Member</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody id="members"></tbody></table></div></div>
     </section>
     <section id="page-admin" hidden>
-      <div class="head"><div><h1>Administration</h1><p class="muted">Approve new companies and manage existing ones.</p></div></div>
+      <div class="head pageHead"><div><h1>Administration</h1><p class="muted">Approve new companies and manage existing ones.</p></div><div class="toolbar-actions"><button type="button" id="openAddCompany">Add company</button></div></div>
       <div class="secret" id="adminNote" role="status" hidden></div>
       <div class="kpis" id="adminKpis"></div>
-      <div class="card flush"><div class="cardbar"><h2>Waiting for approval</h2></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Contact</th><th>Wants to</th><th>Asked</th><th></th></tr></thead><tbody id="signups"></tbody></table></div></div>
-      <form class="card" id="addCompanyForm">
-        <h2>Add company</h2>
-        <p class="muted">Creates the company and its first admin, and emails them an invitation. Without email, you get a one-time password to pass on.</p>
-        <div class="two">
-          <label>Company name<input name="company" required autocomplete="off" placeholder="acme"></label>
-          <label>Admin's email<input name="email" type="email" required autocomplete="off"></label>
-          <label>First name<input name="first_name" required autocomplete="off"></label>
-          <label>Last name<input name="last_name" required autocomplete="off"></label>
-        </div>
-        <label class="check"><input type="checkbox" name="consumer" checked> Runs jobs</label>
-        <label class="check"><input type="checkbox" name="provider" checked> Shares hardware</label>
-        <p class="muted" id="addCompanyMessage" role="status"></p>
-        <button>Add company</button>
-      </form>
-      <div class="card flush"><div class="cardbar"><h2>Companies</h2><input id="companySearch" type="search" placeholder="Search companies" aria-label="Search companies"></div><div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th>Machines</th><th>Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
+      <div class="card flush"><div class="cardbar"><h2>Waiting for approval <span class="chip amber" id="signupCount" hidden></span></h2></div>
+        <p class="allDone muted" id="signupNone">Nothing to review. New registrations appear here.</p>
+        <div class="scroll" id="signupTable" hidden><table class="people"><thead><tr><th>Company</th><th>Contact</th><th>Wants to</th><th>Asked</th><th></th></tr></thead><tbody id="signups"></tbody></table></div></div>
+      <div class="card flush"><div class="cardbar"><h2>Companies</h2><input id="companySearch" type="search" placeholder="Search companies" aria-label="Search companies"></div>
+        <nav class="tabs inCard" id="companyTabs"></nav>
+        <div class="scroll"><table class="people"><thead><tr><th>Company</th><th>Status</th><th class="right">Machines</th><th class="right">Jobs</th><th></th></tr></thead><tbody id="companies"></tbody></table></div></div>
     </section>
     <section id="page-storage" hidden>
       <div class="head pageHead"><div><h1>Storage</h1><p class="muted">Connect your own S3 bucket. Jobs read their input from it and write results back.</p></div>
@@ -775,6 +765,26 @@ jobs:
       </div>
     </div>
     <footer><div><p id="shareError" class="error" role="alert"></p><p id="shareSaved" class="muted" role="status"></p></div><div class="actions"><button type="button" class="ghost" data-close>Close</button><button id="shareSave">Save changes</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="addCompany" class="modal" aria-labelledby="companyTitle">
+  <form id="addCompanyForm">
+    <h2 id="companyTitle">Add a company</h2>
+    <p class="muted">Creates the company and its first admin, and emails them an invitation. Without email on this server, you get a one-time password to pass on.</p>
+    <label>Company name<input name="company" required maxlength="41" autocomplete="off" placeholder="Example Labs GmbH"><small class="muted" id="companyPreview" role="status"></small></label>
+    <h3>First admin</h3>
+    <div class="two">
+      <label>First name<input name="first_name" required maxlength="60" autocomplete="off"></label>
+      <label>Last name<input name="last_name" required maxlength="60" autocomplete="off"></label>
+    </div>
+    <label>Work email<input name="email" type="email" required maxlength="120" autocomplete="off"></label>
+    <fieldset><legend>What the company does</legend>
+      <label class="toggle"><input type="checkbox" name="consumer" checked><span><strong>Run jobs</strong><small>Uses machines of partners and its own</small></span></label>
+      <label class="toggle"><input type="checkbox" name="provider" checked><span><strong>Share hardware</strong><small>Offers its machines to partners</small></span></label>
+    </fieldset>
+    <p class="error" id="addCompanyMessage" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Add company</button></div>
   </form>
 </dialog>
 

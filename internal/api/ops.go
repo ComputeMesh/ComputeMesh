@@ -163,7 +163,7 @@ func (s *Server) Notify(ctx context.Context) error {
 			log.Print("notify: ", serr)
 		}
 		for _, address := range to {
-			s.tell(ctx, address, n.Text, n.Text+"\n\nYou can turn these emails off under Settings, Notifications.")
+			s.tell(ctx, address, noticeEmail(n))
 		}
 		sealed, werr := s.Sched.Webhook(ctx, n.Account)
 		if werr != nil {
@@ -178,6 +178,27 @@ func (s *Server) Notify(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+func noticeEmail(n store.Notice) message {
+	m := message{subject: n.Title, why: "you switched on email notifications. Turn them off under Settings, Notifications."}
+	if n.Job {
+		m.text, m.button, m.page = "Its log and results are on the job's page.\n", "View job", fmt.Sprintf("jobs/%d", n.ID)
+		if n.Status == "Failed" {
+			m.text = "The job's page shows the log and what went wrong.\n"
+		}
+		m.text += fact("Job", fmt.Sprintf("#%d", n.ID)) + fact("Name", n.Name) + fact("Status", n.Status) + fact("Machine", n.Machine)
+		if n.Seconds > 0 {
+			m.text += fact("Running time", (time.Duration(n.Seconds) * time.Second).String())
+		}
+		return m
+	}
+	m.text, m.button, m.page = "It takes jobs again.\n", "View machine", "hardware"
+	if n.Status == "Offline" {
+		m.text = "We have not heard from it for two minutes. Check that it is switched on and has a network connection.\n"
+	}
+	m.text += fact("Machine", fmt.Sprintf("%s #%d", n.Name, n.ID)) + fact("Status", n.Status)
+	return m
 }
 
 // Forget deletes what is older than the given number of days.

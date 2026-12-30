@@ -36,7 +36,7 @@ const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
 
 async function signIn(extra = {}) {
   const verifier = random(), state = random();
-  sessionStorage.setItem("pkce", JSON.stringify({ verifier, state }));
+  sessionStorage.setItem("pkce", JSON.stringify({ verifier, state, page: location.hash }));
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   location.assign(oidc("auth") + "?" + new URLSearchParams({ client_id: sso.client, redirect_uri: appURL(),
     response_type: "code", scope: "openid", state, code_challenge: encode(new Uint8Array(hash)), code_challenge_method: "S256", ...extra }));
@@ -68,6 +68,8 @@ async function finishSignIn() {
   // The state check stops another site from completing a sign-in here.
   if (!saved || q.get("state") !== saved.state) throw new Error("Sign-in could not be verified.");
   await tokens({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: appURL(), code_verifier: saved.verifier });
+  // Back to the page they came for, for example from a link in an email.
+  if (/^#\/[a-z0-9/%-]+$/i.test(saved.page)) history.replaceState(null, "", "/" + saved.page);
 }
 
 function signOut(message = "") {
@@ -143,6 +145,15 @@ const cell = (child, className = "") => { const td = el("td", "", className); td
 const duration = s => s < 60 ? s.toFixed(1) + " s" : s < 3600 ? (s / 60).toFixed(1) + " min" : (s / 3600).toFixed(1) + " h";
 const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 const title = j => j.name || (j.command ?? []).at(-1) || "(image default)";
+// A company's short name the way people read it: "example-labs-gmbh" becomes
+// "Example Labs GmbH". The server does the same in emails (label.go).
+const legalForms = { gmbh: "GmbH", mbh: "mbH", ag: "AG", se: "SE", kg: "KG", kgaa: "KGaA", ug: "UG", ohg: "OHG", gbr: "GbR",
+  ltd: "Ltd", llc: "LLC", plc: "PLC", bv: "BV", nv: "NV", sa: "SA", sas: "SAS", srl: "SRL", spa: "SpA", ab: "AB", oy: "Oy" };
+const shortWords = { ai: "AI", it: "IT", gpu: "GPU", hpc: "HPC", eu: "EU", and: "and", of: "of" };
+const org = (name = "") => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length < 2 ? name : name.split("-").map((w, i, all) =>
+  i > 0 && i >= all.length - 2 && Object.hasOwn(legalForms, w) ? legalForms[w]
+    : Object.hasOwn(shortWords, w) && (i > 0 || shortWords[w] !== w) ? shortWords[w] : w[0].toUpperCase() + w.slice(1)).join(" ");
+const initialsOf = name => org(name).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
 const short = name => name.replace(/\.[^ ]+/, ""); // drop long host domains
 const active = j => ["pending", "assigned", "running"].includes(j.state);
 const group = j => j.state === "assigned" ? "running" : j.state;
@@ -247,7 +258,7 @@ function openRent(m) {
   f.reset();
   f.elements.cpu.value = f.elements.cpu.max = m.cpu;
   f.elements.mem.value = f.elements.mem.max = m.mem;
-  $("rentSub").textContent = `${m.name} from ${m.from} · up to ${m.cpu} CPUs and ${m.mem} MB`;
+  $("rentSub").textContent = `${m.name} from ${org(m.from)} · up to ${m.cpu} CPUs and ${m.mem} MB`;
   $("rentError").textContent = m.mem < 2048 ? "A cluster needs 2048 MB, and this machine offers less." : "";
   drawRentCost();
   $("rent").showModal();
@@ -572,7 +583,7 @@ function drawRanOn(job) {
   $("dRanOn").hidden = !last;
   if (!last) return;
   const facts = [["Machine", last.machine],
-    ...(n ? [["Company", n.company || "Your company"],
+    ...(n ? [["Company", org(n.company) || "Your company"],
       ["Location", n.country ? `${whereText(n)} (${whereFrom(n).toLowerCase()})${n.green ? ", renewable power" : ""}` : "Not stated"],
       ["Protection", `${n.level} · ${n.arch}`],
       ["Latency to server", n.ping_ms ? `${n.ping_ms} ms` : "Not measured"],
@@ -622,14 +633,14 @@ function drawAvailable(body) {
     ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n) })),
     ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), state: o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · interruptible ${hourly(o.spot_price)}` : ""), amount: o.price, rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
   const quickest = fastest(list);
-  fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company");
+  fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
   // Say how many of the hidden filters are narrowing the list.
   whereOptions(f.where, list);
   const on = [f.arch.value, +f.cpu.value, +f.mem.value, +f.price.value, f.free.checked, f.gpu.checked].filter(Boolean).length;
   $("moreFilters").textContent = on ? `More filters (${on})` : "More filters";
   $("moreFilters").classList.toggle("active", on > 0);
-  const shown = list.filter(m => `${m.name} ${m.from}`.toLowerCase().includes(q)
+  const shown = list.filter(m => `${m.name} ${m.from} ${org(m.from)}`.toLowerCase().includes(q)
     && (!f.company.value || m.from === f.company.value)
     && inPlace(m, f.where.value)
     && (!+f.within.value || (msOf(m) > 0 && msOf(m) <= +f.within.value))
@@ -671,9 +682,9 @@ function hardwareLabel(m) {
 function machineRow(m, best) {
   const row = el("article", "", "card machineRow"), who = el("div", "", "who"), name = el("div"), chips = el("div", "", "levels");
   chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []));
-  name.append(el("strong", m.name), el("span", [m.from, whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
+  name.append(el("strong", m.name), el("span", [org(m.from), whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
   if (reliability(m)) name.append(el("span", reliability(m), "sub"));
-  who.append(el("span", m.from.slice(0, 2).toUpperCase(), "avatar square"), name);
+  who.append(el("span", initialsOf(m.from), "avatar square"), name);
   const stat = (label, value) => { const d = el("div"); d.append(el("span", label, "label"), el("strong", value)); return d; };
   const specs = el("div", "", "stats");
   specs.append(stat("CPU", m.cpu), stat("Memory", amount(m.mem)), stat("GPU", m.gpus ? (m.card || m.gpus) : "–"), stat("Chip", m.arch));
@@ -690,9 +701,9 @@ function machineRow(m, best) {
 }
 
 // fillSelect replaces a select's choices and keeps the current one.
-function fillSelect(select, values, any) {
+function fillSelect(select, values, any, label = v => v) {
   const chosen = select.value;
-  select.replaceChildren(...["", ...values].map(v => { const o = el("option", v || any); o.value = v; return o; }));
+  select.replaceChildren(...["", ...values].map(v => { const o = el("option", v ? label(v) : any); o.value = v; return o; }));
   select.value = values.includes(chosen) ? chosen : "";
 }
 
@@ -724,7 +735,7 @@ function headline() {
     const offered = nodes.filter(n => sharingState(n).tone === "shared");
     tiles.push(
       kpi("Machines online", `${own.length} / ${nodes.length}`, `${plural(sum(own, "cpu"), "CPU")} · ${gb(sum(own, "mem_mb"))}`, "#/hardware"),
-      kpi("Shared with partners", offered.length, [...new Set(offered.flatMap(n => n.partners))].join(", ") || "No partner yet", me.company ? "#/market" : ""));
+      kpi("Shared with partners", offered.length, [...new Set(offered.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet", me.company ? "#/market" : ""));
   }
   if (me.pricing && bill) {
     if (me.provider) tiles.push(kpi("Earned", money(bill.earned), "From successful partner jobs", "#/billing"));
@@ -746,7 +757,7 @@ function drawCapacity() {
   const list = me.consumer ? [
     ...deployable().filter(n => nodeState(n) !== "offline").map(n => capacityRow(`${short(n.owner)} #${n.id}`, `Your company · ${n.cpu} CPU · ${n.mem_mb} MB · ${level(n)}`, nodeState(n),
       button("Deploy", () => openDeploy(0, n.id)))),
-    ...offers.filter(o => o.partner).map(o => capacityRow(`${o.company} #${o.id}`, `${o.cpu} CPU · ${o.mem_mb} MB · ${offerLevel(o)} · ${hourly(o.price)}`, o.busy ? "busy" : "online",
+    ...offers.filter(o => o.partner).map(o => capacityRow(`${org(o.company)} #${o.id}`, `${o.cpu} CPU · ${o.mem_mb} MB · ${offerLevel(o)} · ${hourly(o.price)}`, o.busy ? "busy" : "online",
       button("Deploy", () => openDeploy(0, o.id))))]
     : nodes.map(n => capacityRow(`${short(n.owner)} #${n.id}`, `${n.cpu} CPU · ${n.mem_mb} MB · ${sharingState(n).label} · ${hourly(n.price)}`, nodeState(n),
       button("Manage", () => openShare(n.id))));
@@ -757,14 +768,14 @@ function drawCapacity() {
 }
 
 function drawOverview() {
-  $("ovOrg").textContent = me.company ? me.account : "";
+  $("ovOrg").textContent = me.company ? org(me.account) : "";
   $("ovSub").textContent = me.consumer && me.provider ? "Your jobs, machines and spending at a glance."
     : me.consumer ? "Your jobs, capacity and spending at a glance." : "Your machines, partners and earnings at a glance.";
   $("ovMarket").hidden = !(me.company || me.admin);
   $("ovAdd").hidden = !me.provider;
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   $("ovNotice").hidden = !asked.length;
-  $("ovNotice").textContent = asked.length ? `${asked.map(r => r.company).join(", ")} asked to use your machines. Answer on the Hardware page →` : "";
+  $("ovNotice").textContent = asked.length ? `${asked.map(r => org(r.company)).join(", ")} asked to use your machines. Answer on the Hardware page →` : "";
   $("kpis").replaceChildren(...headline());
   run(drawCharts);
   drawCapacity();
@@ -863,7 +874,7 @@ function sharingState(n) {
   if (n.operator) return is("Shared", "shared", "Platform machine: it takes everyone's jobs.");
   if (me.community && n.shared) return is("Public", "shared", "Anyone with public data can use it.");
   if (!me.company && !me.admin) return is("Private", "", "Only companies can offer machines in the marketplace.");
-  if (n.partners.length) return is("Shared", "shared", "Used by " + n.partners.join(", ") + (n.online ? "." : " when it is online."));
+  if (n.partners.length) return is("Shared", "shared", "Used by " + n.partners.map(org).join(", ") + (n.online ? "." : " when it is online."));
   if (me.admin) return is("No partners", "waiting", "The owner has no partner company yet.");
   if (!market.mine.listed) return is("Not published", "waiting", "Publish your company so others can find it.");
   if (!market.mine.approved) return is("In review", "waiting", "Waiting for the operator to approve your profile.");
@@ -878,7 +889,7 @@ function requestsFor(n) {
   if (!me.company_admin || !ownMachine(n) || n.private || n.blocked || !(n.isolated || n.sandboxed)) return [];
   return (market.incoming ?? []).filter(r => !r.accepted).map(r => {
     const line = el("div", "", "ask-row");
-    line.append(el("span", `${r.company} asks to use your machines`),
+    line.append(el("span", `${org(r.company)} asks to use your machines`),
       button("Accept", () => acceptPartner(r.company), ""),
       button("Decline", () => send("incoming", { company: r.company })));
     return line;
@@ -947,7 +958,7 @@ function drawShare() {
     : "These companies may, or want to, use your machines:");
   $("sharePartners").replaceChildren(...requests.map(r => {
     const row = el("div", "", "request");
-    row.append(el("strong", r.company), ...partnerButtons(r));
+    row.append(el("strong", org(r.company)), ...partnerButtons(r));
     return row;
   }));
 }
@@ -1071,7 +1082,7 @@ function drawPartnerNodes() {
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
     const actions = cell(button("Deploy", () => openDeploy(0, o.id)));
     actions.className = "right";
-    return [el("td", `Machine #${o.id}`, "name"), el("td", o.company), cell(badge(o.busy ? "busy" : "online")), size,
+    return [el("td", `Machine #${o.id}`, "name"), el("td", org(o.company)), cell(badge(o.busy ? "busy" : "online")), size,
       el("td", o.price ? hourly(o.price) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
   });
 }
@@ -1083,7 +1094,7 @@ function drawHardware() {
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
     kpi("CPUs online", String(sum(online, "cpu")), `${gb(sum(online, "mem_mb"))} memory`),
     kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs"),
-    kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].join(", ") || "No partner yet"));
+    kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
     const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), sharing = cell(el("span", s.label, "badge " + s.tone));
     const where = el("td");
@@ -1112,7 +1123,7 @@ function drawHardware() {
       })]] : []),
       ...(ownMachine(n) && canManage() ? [n.reclaim_at ? ["Give back to sharing", () => reclaim(n, { cancel: true })] : ["Reclaim…", () => askReclaim(n)]] : []),
       ...(ownMachine(n) ? [["Manage sharing…", () => openShare(n.id)],
-        ...n.partners.map(c => [`Stop sharing with ${c}`, () => setPartner(n.id, c, false), { danger: true }])] : []),
+        ...n.partners.map(c => [`Stop sharing with ${org(c)}`, () => setPartner(n.id, c, false), { danger: true }])] : []),
       ...(me.admin ? [n.blocked ? ["Unblock machine", () => blockNode(n, "")] : ["Block machine…", () => {
         const reason = prompt("Why is this machine blocked? Its owner sees this.")?.trim();
         if (reason) return blockNode(n, reason);
@@ -1326,7 +1337,7 @@ function drawSettings() {
   $("sEmail").textContent = me.email || "";
   facts($("sProfile"), [["Username", me.name], ["Role", roleName()]]);
   facts($("sOrg"), me.company
-    ? [["Company", me.account], ["Shared", "Jobs and billing are shared with everyone in your company."], ["Members", "Managed by your ComputeMesh operator."]]
+    ? [["Company", org(me.account)], ["Shared", "Jobs and billing are shared with everyone in your company."], ["Members", "Managed by your ComputeMesh operator."]]
     : [["Account", me.admin ? "Platform operator" : "Personal account"]]);
   const sso = !!session(), f = $("rolesForm");
   f.hidden = !sso || me.company || me.admin;
@@ -1458,15 +1469,15 @@ function termLines(t) {
 const terms = who => [`${who} can read the data of jobs that run on its machines.`,
   "You pay each machine's hourly price, billed per second with a 1-minute minimum.",
   "The price is fixed when you deploy. The machine is released when the job ends.", "Either side can end the partnership at any time."];
-const requestAccess = async c => await ask({ title: `Request capacity from ${c.name}`,
-  text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(c.name)],
+const requestAccess = async c => await ask({ title: `Request capacity from ${org(c.name)}`,
+  text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(org(c.name))],
   consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version });
-const acceptPartner = async company => await ask({ title: `Accept ${company}?`,
-  text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${company}'s jobs that run on your machines, and must handle it responsibly.`,
+const acceptPartner = async company => await ask({ title: `Accept ${org(company)}?`,
+  text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${org(company)}'s jobs that run on your machines, and must handle it responsibly.`,
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
     "Your machine is released when each job ends.", "Either side can end the partnership at any time."],
   consent: "I accept these terms for my company", ok: "Accept partner" }) && send("incoming", { company, accept: true, terms: true });
-const endUse = async company => await ask({ title: `Stop sharing with ${company}?`, text: "Their new jobs will no longer run on your machines.",
+const endUse = async company => await ask({ title: `Stop sharing with ${org(company)}?`, text: "Their new jobs will no longer run on your machines.",
   ok: "End partnership", danger: true }) && send("incoming", { company });
 const actions = (...buttons) => { const td = el("td", "", "right"); td.append(...buttons); return td; };
 const partnerButtons = r => !me.company_admin ? [] : r.accepted
@@ -1487,7 +1498,7 @@ function profileFacts(p = {}) {
 }
 
 function agreementCell(r) {
-  const td = el("td", r.company), lines = termLines(r.agreement);
+  const td = el("td", org(r.company)), lines = termLines(r.agreement);
   const when = r.accepted_at ? `Agreed on ${r.accepted_at.slice(0, 10)}` : r.requested_at ? `Asked on ${r.requested_at.slice(0, 10)}` : "";
   td.append(el("small", [when, ...lines.length ? lines : ["No conditions"]].filter(Boolean).join(" · "), "muted block"));
   if (r.profile?.about) td.append(el("small", r.profile.about, "muted block"));
@@ -1498,8 +1509,8 @@ function agreementCell(r) {
 function companyCard(c) {
   const card = el("article", "", "card company");
   const head = el("header", ""), name = el("div", "", "grow");
-  name.append(el("strong", c.name), el("small", !c.online ? "No machines available right now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
-  head.append(el("span", c.name.slice(0, 2).toUpperCase(), "avatar"), name);
+  name.append(el("strong", org(c.name)), el("small", !c.online ? "No machines available right now" : `${plural(c.online, "machine")} online`, c.online ? "online" : "muted"));
+  head.append(el("span", initialsOf(c.name), "avatar"), name);
   if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
   // A partner sees what was agreed; anyone else sees what would be asked today.
   const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms");
@@ -1530,7 +1541,7 @@ function companyCard(c) {
 function drawCompanies() {
   const companies = market.companies ?? [];
   const f = $("companyFilters").elements, q = f.q.value.trim().toLowerCase();
-  const shown = companies.filter(c => `${c.name} ${c.about}`.toLowerCase().includes(q)
+  const shown = companies.filter(c => `${c.name} ${org(c.name)} ${c.about}`.toLowerCase().includes(q)
     && (!f.level.value || (f.level.value === "standard" ? c.standard > 0 : c.online > c.standard))
     && (!f.status.value || (c.status || "none") === f.status.value)
     && (!f.online.checked || c.online > 0));
@@ -1557,7 +1568,7 @@ function described(c) {
 function drawMarket() {
   const m = market;
   $("reviewCard").hidden = !me.admin;
-  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(c.name, "Company"), described(c),
+  if (me.admin) rows($("mReviews"), m.reviews ?? [], c => [identityCell(org(c.name), "Company"), described(c),
     badges([chip(c.approved ? "Approved" : "Waiting", c.approved ? "green" : "amber")]),
     actions(button(c.approved ? "Remove approval" : "Approve", () => send("approve", { id: c.id, approved: !c.approved })))], "No company has asked to be listed.");
 
@@ -1589,7 +1600,7 @@ function drawMarket() {
     actions(...partnerButtons(r))], "No requests yet.");
 
   const used = partnered(), offered = nodes.filter(n => (n.isolated || n.sandboxed) && !n.private);
-  $("offerTitle").textContent = used.length ? `Sharing with ${used.join(", ")}`
+  $("offerTitle").textContent = used.length ? `Sharing with ${used.map(org).join(", ")}`
     : !offered.length ? "Nothing is offered yet"
     : (m.incoming ?? []).length ? "A company is waiting for your answer"
     : !m.mine.listed ? "Step 1: publish your company"
@@ -1843,9 +1854,9 @@ async function drawBilling() {
     "A machine needs a price before partners can use it. " +
     "A job whose own program fails is charged for the time it used. Runs that fail because of the machine, and jobs on your own machines, are free.";
   $("accountsCard").hidden = !me.admin;
-  if (me.admin) rows($("bAccounts"), b.accounts ?? [], a => [el("td", a.name), el("td", money(a.balance)),
+  if (me.admin) rows($("bAccounts"), b.accounts ?? [], a => [el("td", org(a.name)), el("td", money(a.balance)),
     cell(button("Add credit", () => addCredit(a)), "right")], "No accounts yet.");
-  rows($("bEntries"), b.entries ?? [], e => [el("td", when(e.created_at)), el("td", e.account), el("td", kinds[e.kind]),
+  rows($("bEntries"), b.entries ?? [], e => [el("td", when(e.created_at)), el("td", org(e.account)), el("td", kinds[e.kind]),
     el("td", e.job_id ? "#" + e.job_id : "–"), el("td", money(e.amount), "right")], "No transactions yet.");
 }
 
@@ -1859,7 +1870,7 @@ function addCredit(account) {
     $("creditAfter").textContent = euros ? `New balance: ${money(account.balance + Math.round(euros * 1e6))}` : "";
   };
   form.reset();
-  $("creditSub").textContent = `${account.name} · balance ${money(account.balance)}`;
+  $("creditSub").textContent = `${org(account.name)} · balance ${money(account.balance)}`;
   $("creditError").textContent = "";
   field.oninput = draw;
   $("creditChips").onclick = e => {
@@ -1928,9 +1939,8 @@ const badges = list => { const box = el("div", "", "chips"); box.append(...list)
 // A name with its initials, and a line under it.
 function identityCell(name, under) {
   const box = el("div", "", "who"), words = el("div", "");
-  const marks = name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
   words.append(el("strong", name), el("small", under));
-  box.append(el("span", marks, "avatar"), words);
+  box.append(el("span", initialsOf(name), "avatar"), words);
   return cell(box);
 }
 const matches = (input, ...values) => values.join(" ").toLowerCase().includes($(input).value.trim().toLowerCase());
@@ -1963,9 +1973,11 @@ function drawMembers() {
 
 async function drawTeam() {
   const operator = me.admin;
-  $("teamTitle").textContent = operator ? teamCompany() : "Team";
+  $("teamTitle").textContent = operator ? org(teamCompany()) : "Team";
+  $("teamSub").textContent = `People who can sign in for ${operator ? "this" : "your"} company, and what they may do.`;
+  $("openInvite").textContent = $("personTitle").textContent = operator ? "Invite person" : "Invite colleague";
   $("teamBack").hidden = !operator;
-  $("teamBack").lastElementChild.textContent = teamCompany();
+  $("teamBack").lastElementChild.textContent = org(teamCompany());
   teamList = await (await api(teamURL())).json();
   const active = teamList.filter(m => m.enabled);
   $("teamKpis").replaceChildren(
@@ -1989,56 +2001,68 @@ $("memberForm").onsubmit = async e => {
   } catch (err) { $("memberError").textContent = err.message; }
 };
 
+let companyTab = "all";
 function drawAdminCompanies(suspend) {
-  const shown = companyList.filter(c => matches("companySearch", c.name));
-  rows($("companies"), shown, c => [identityCell(c.name, c.suspended ? "Cannot sign in or run jobs" : "Company account"),
-    badges([chip(c.suspended ? "Suspended" : "Active", c.suspended ? "red" : "green")]), el("td", c.machines), el("td", c.jobs),
-    (() => {
-      const both = el("div", "", "row-actions");
-      both.append(button("Manage people", () => { location.hash = "#/team/" + encodeURIComponent(c.name); }),
-        button(c.suspended ? "Reactivate" : "Suspend", () => suspend(c, !c.suspended), c.suspended ? "ghost" : "ghost danger"));
-      return cell(both, "right");
-    })()], companyList.length ? "No company matches your search." : "No companies yet.");
+  const off = companyList.filter(c => c.suspended).length;
+  tabs($("companyTabs"), [["all", `All ${companyList.length}`], ["active", `Active ${companyList.length - off}`], ["suspended", `Suspended ${off}`]], companyTab,
+    t => { companyTab = t; drawAdminCompanies(suspend); });
+  const shown = companyList.filter(c => matches("companySearch", c.name, org(c.name)) && (companyTab === "all" || c.suspended === (companyTab === "suspended")));
+  const people = c => { location.hash = "#/team/" + encodeURIComponent(c.name); };
+  rows($("companies"), shown, c => {
+    const who = identityCell(org(c.name), c.name), name = who.querySelector("strong"), link = el("a", org(c.name));
+    link.href = "#/team/" + encodeURIComponent(c.name);
+    name.replaceChildren(link);
+    return [who, badges([chip(c.suspended ? "Suspended" : "Active", c.suspended ? "red" : "green")]),
+      el("td", c.machines.toLocaleString(), "right num"), el("td", c.jobs.toLocaleString(), "right num"),
+      dots(org(c.name), () => [["Manage people", () => people(c)],
+        c.suspended ? ["Reactivate company", () => suspend(c, false)] : ["Suspend company", () => suspend(c, true), { danger: true }]])];
+  }, companyList.length ? "No company matches." : "No companies yet. Add the first one with the button above.");
 }
 
 async function drawAdmin() {
   const [asked, companies] = await Promise.all(["/v1/admin/signups", "/v1/admin/companies"].map(async p => (await api(p)).json()));
   companyList = companies;
   const decide = (s, approve) => run(async () => {
+    if (!approve && !await ask({ title: `Reject ${org(s.company)}?`, text: `${s.email} is told by email that the registration was not approved.`, ok: "Reject", danger: true })) return;
     const made = await (await api("/v1/admin/signups/" + s.id, { method: "POST", body: JSON.stringify({ approve }) })).json();
     if (approve) showSecret($("adminNote"), made);
     await drawAdmin();
   });
   const suspend = (c, on) => run(async () => {
-    if (on && !await ask({ title: `Suspend ${c.name}?`, text: "Its people and access keys are refused, unfinished jobs are cancelled and its machines take no work. Nothing is deleted.", ok: "Suspend", danger: true })) return;
+    if (on && !await ask({ title: `Suspend ${org(c.name)}?`, text: "Its people and access keys are refused, unfinished jobs are cancelled and its machines take no work. Nothing is deleted.", ok: "Suspend", danger: true })) return;
     await api("/v1/admin/companies/" + encodeURIComponent(c.name), { method: "POST", body: JSON.stringify({ suspended: on }) });
     await drawAdmin();
   });
   const waiting = asked ?? [], off = companies.filter(c => c.suspended).length;
+  $("signupCount").textContent = waiting.length;
+  $("signupCount").hidden = $("signupTable").hidden = !waiting.length;
+  $("signupNone").hidden = !!waiting.length;
   $("adminKpis").replaceChildren(
     kpi("Waiting for approval", String(waiting.length), waiting.length ? "Check each email before approving" : "Nothing to review"),
     kpi("Companies", String(companies.length), `${companies.length - off} active · ${off} suspended`),
     kpi("Machines", String(sum(companies, "machines")), "Connected by companies"),
     kpi("Jobs", String(sum(companies, "jobs")), "Run by companies, all time"));
-  rows($("signups"), waiting, s => [identityCell(s.company, "New company"), identityCell(`${s.first_name} ${s.last_name}`, s.email),
-    badges([s.consumer && chip("Run jobs"), s.provider && chip("Share hardware")].filter(Boolean)), el("td", when(s.created_at)),
+  rows($("signups"), waiting, s => [identityCell(org(s.company), s.company), identityCell(`${s.first_name} ${s.last_name}`, s.email),
+    badges([s.consumer && chip("Run jobs"), s.provider && chip("Share hardware")].filter(Boolean)), el("td", when(s.created_at), "muted"),
     (() => {
       const both = el("div", "", "row-actions");
-      both.append(button("Approve", () => decide(s, true), ""), button("Reject", () => decide(s, false), "ghost danger"));
+      both.append(button("Reject", () => decide(s, false), "ghost danger"), button("Approve", () => decide(s, true), ""));
       return cell(both, "right");
     })()], "No requests waiting.");
   $("companySearch").oninput = () => drawAdminCompanies(suspend);
   drawAdminCompanies(suspend);
 }
 
+$("openAddCompany").onclick = () => { $("addCompanyForm").reset(); $("addCompanyMessage").textContent = $("companyPreview").textContent = ""; $("addCompany").showModal(); };
+const slugOf = name => name.trim().toLowerCase().replace(/\s+/g, "-");
+$("addCompanyForm").elements.company.oninput = e => { $("companyPreview").textContent = e.target.value.trim() ? `Shown as ${org(slugOf(e.target.value))}` : ""; };
 $("addCompanyForm").onsubmit = async e => {
   e.preventDefault();
   const form = e.target, f = form.elements;
-  const body = { company: f.company.value.trim().toLowerCase().replace(/\s+/g, "-"), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked };
+  const body = { company: slugOf(f.company.value), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked };
   try {
     const made = await (await api("/v1/admin/companies", { method: "POST", body: JSON.stringify(body) })).json();
-    form.reset();
-    $("addCompanyMessage").textContent = "";
+    $("addCompany").close();
     showSecret($("adminNote"), made);
     $("adminNote").scrollIntoView({ block: "nearest" });
     await drawAdmin();
@@ -2049,7 +2073,7 @@ $("register").onclick = () => { $("signupForm").reset(); $("signupMessage").text
 $("signupForm").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements;
-  const body = { company: f.company.value.trim().toLowerCase().replace(/\s+/g, "-"), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value };
+  const body = { company: slugOf(f.company.value), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value };
   const res = await fetch("/v1/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.ok) e.target.reset();
   $("signupMessage").textContent = res.ok ? "Thank you. We will contact you when your company is approved." : await res.text();
@@ -2067,7 +2091,7 @@ function draw() {
   const { page, id } = route();
   for (const p of ["overview", "jobs", "job", "hardware", "billing", "market", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
   document.querySelectorAll("nav a").forEach(a =>
-    a.ariaCurrent = a.dataset.page === (page === "job" ? "jobs" : page) ? "page" : "false");
+    a.ariaCurrent = a.dataset.page === (page === "job" ? "jobs" : page === "team" && me.admin ? "admin" : page) ? "page" : "false");
   if (page === "overview") drawOverview();
   if (page === "jobs") drawJobs();
   if (page === "hardware") drawHardware();
@@ -2114,7 +2138,7 @@ async function refresh() {
   $("app").hidden = false;
   $("login").hidden = true;
   $("who").textContent = displayName();
-  $("whoSub").textContent = [me.company && me.account, roleName()].filter(Boolean).join("\n");
+  $("whoSub").textContent = [me.company && org(me.account), roleName()].filter(Boolean).join("\n");
   $("initials").textContent = initials();
   // Show each person only what their role allows. The API enforces the same.
   document.querySelector('nav a[data-page="jobs"]').hidden = !me.consumer;
@@ -2154,7 +2178,7 @@ async function refresh() {
   const toSee = (+$("nReviews").textContent || 0) * !$("nReviews").hidden + news.length;
   $("nReviews").textContent = toSee;
   $("nReviews").hidden = !toSee;
-  if (news.length) $("nReviews").title = news.join(", ") + " accepted your request";
+  if (news.length) $("nReviews").title = news.map(org).join(", ") + " accepted your request";
   const unseen = waiting + news.length + (inbox.notices ?? []).filter(n => !n.read).length;
   document.title = (unseen ? `(${unseen}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
@@ -2434,7 +2458,7 @@ function pickRow(m, title, from, best) {
 
 const candidates = () => [
   ...deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, from: "Your machine", title: `${short(n.owner)} #${n.id}`, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused })),
-  ...offers.filter(o => o.partner && takesForms(o)).map(o => ({ ...o, from: o.company, title: `Machine #${o.id}` }))];
+  ...offers.filter(o => o.partner && takesForms(o)).map(o => ({ ...o, from: org(o.company), title: `Machine #${o.id}` }))];
 
 function drawMachineCards() {
   // Offline machines go last.

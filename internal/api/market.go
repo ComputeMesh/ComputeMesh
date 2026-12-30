@@ -133,8 +133,9 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		if owner, err := s.Sched.AccountName(r.Context(), req.Owner); err != nil {
 			log.Print("email: ", err)
 		} else {
-			s.tellAdmins(r.Context(), owner, u.Account+" asks to use your machines",
-				"The company "+u.Account+" sent a partnership request. Accept or decline it on the Hardware page.")
+			s.tellAdmins(r.Context(), owner, message{subject: companyLabel(u.Account) + " asks to use your machines",
+				text:   "They would like to run their jobs on the machines you offer. Nothing runs until you accept.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Waiting for your answer"),
+				button: "Review request", page: "hardware"})
 		}
 	}
 }
@@ -164,16 +165,18 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	if req.Accept {
-		s.tellAdmins(r.Context(), req.Company, u.Account+" accepted your request",
-			"You can now run jobs on the machines of "+u.Account+".")
+		s.tellAdmins(r.Context(), req.Company, message{subject: companyLabel(u.Account) + " accepted your request",
+			text:   "You can now run jobs on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Accepted"),
+			button: "See their machines", page: "market"})
 	} else {
-		s.tellAdmins(r.Context(), req.Company, "No partnership with "+u.Account,
-			u.Account+" declined your request or ended the partnership.")
+		s.tellAdmins(r.Context(), req.Company, message{subject: "No partnership with " + companyLabel(u.Account),
+			text:   "They declined your request or ended the partnership. New jobs no longer run on their machines.\n" + fact("Company", companyLabel(u.Account)) + fact("Status", "Declined"),
+			button: "Find other companies", page: "market"})
 	}
 }
 
 // tellAdmins emails the admins of a company, if email is set up.
-func (s *Server) tellAdmins(ctx context.Context, company, subject, text string) {
+func (s *Server) tellAdmins(ctx context.Context, company string, m message) {
 	if s.Mail == nil || s.Directory == nil {
 		return
 	}
@@ -182,9 +185,10 @@ func (s *Server) tellAdmins(ctx context.Context, company, subject, text string) 
 		log.Print("email: ", err)
 		return
 	}
-	for _, m := range members {
-		if m.Admin && m.Enabled {
-			s.tell(ctx, m.Email, subject, text)
+	m.why = "you are an admin of " + companyLabel(company) + "."
+	for _, person := range members {
+		if person.Admin && person.Enabled {
+			s.tell(ctx, person.Email, m)
 		}
 	}
 }

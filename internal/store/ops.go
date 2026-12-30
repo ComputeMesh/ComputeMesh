@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -60,44 +61,57 @@ func (s *Store) SetWebhook(ctx context.Context, account *int64, sealed []byte) e
 
 type Notice struct {
 	Account *int64
-	Text    string
+	Text    string // one line, for chat
+	Title   string
+	Status  string
+	Job     bool // else a machine
+	ID      int64
+	Name    string
+	Machine string // where a job ran
+	Seconds int
 }
 
 // Notices returns what has happened since the last call: finished jobs, and
 // machines that went away or came back. Each is returned once.
 func (s *Store) Notices(ctx context.Context) ([]Notice, error) {
 	var out []Notice
-	collect := func(sql string, text func(int64, string) string) error {
+	collect := func(sql string, fill func(*Notice, string)) error {
 		rows, err := s.DB.Query(ctx, sql)
 		if err != nil {
 			return err
 		}
-		var account *int64
-		var id int64
-		var what string
-		_, err = pgx.ForEachRow(rows, []any{&account, &id, &what}, func() error {
-			var a *int64
-			if account != nil {
-				v := *account
-				a = &v
-			}
-			out = append(out, Notice{a, text(id, what)})
-			return nil
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notice, error) {
+			var n Notice
+			var state string
+			err := row.Scan(&n.Account, &n.ID, &n.Name, &state, &n.Machine, &n.Seconds)
+			fill(&n, state)
+			n.Text = "ComputeMesh: " + strings.ToLower(n.Title[:1]) + n.Title[1:] + "."
+			return n, err
 		})
+		out = append(out, list...)
 		return err
 	}
+	machine := func(status, words string) func(*Notice, string) {
+		return func(n *Notice, _ string) {
+			n.Status, n.Title = status, fmt.Sprintf("Machine %s #%d is %s", n.Name, n.ID, words)
+		}
+	}
 	err := errors.Join(
-		collect(`UPDATE jobs SET notified=true WHERE NOT notified AND state IN ('succeeded','failed') RETURNING account_id, id, state`,
-			func(id int64, state string) string { return fmt.Sprintf("ComputeMesh: job #%d %s.", id, state) }),
+		// The machine by number only: its name is its owner's business.
+		collect(`UPDATE jobs SET notified=true WHERE NOT notified AND state IN ('succeeded','failed') RETURNING account_id, id, name, state,
+			COALESCE((SELECT '#' || l.node_id FROM leases l WHERE l.job_id=jobs.id ORDER BY l.id DESC LIMIT 1), ''),
+			COALESCE((SELECT sum(u.seconds) FROM usage u WHERE u.job_id=jobs.id), 0)::int`,
+			func(n *Notice, state string) {
+				n.Job, n.Status, n.Title = true, "Succeeded", fmt.Sprintf("Job #%d %s", n.ID, state)
+				if state == "failed" {
+					n.Status = "Failed"
+				}
+			}),
 		// Two minutes, so a restart or a short network fault says nothing.
-		collect(`UPDATE nodes SET told_offline=true WHERE NOT removed AND NOT told_offline AND last_heartbeat < now() - interval '2 minutes' RETURNING account_id, id, owner`,
-			func(id int64, name string) string {
-				return fmt.Sprintf("ComputeMesh: machine %s #%d is offline.", name, id)
-			}),
-		collect(`UPDATE nodes SET told_offline=false WHERE NOT removed AND told_offline AND last_heartbeat > now() - interval '30 seconds' RETURNING account_id, id, owner`,
-			func(id int64, name string) string {
-				return fmt.Sprintf("ComputeMesh: machine %s #%d is back online.", name, id)
-			}),
+		collect(`UPDATE nodes SET told_offline=true WHERE NOT removed AND NOT told_offline AND last_heartbeat < now() - interval '2 minutes' RETURNING account_id, id, owner, '', '', 0`,
+			machine("Offline", "offline")),
+		collect(`UPDATE nodes SET told_offline=false WHERE NOT removed AND told_offline AND last_heartbeat > now() - interval '30 seconds' RETURNING account_id, id, owner, '', '', 0`,
+			machine("Online", "back online")),
 	)
 	return out, err
 }

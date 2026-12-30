@@ -23,7 +23,7 @@ A Jobs or Manager key reads only the `assistant/` folder of your storage and wri
 
 On a hosted server, companies join **by invitation**.
 
-1. The platform operator opens **Admin**, fills in **Add company** with the company name and its first admin, and chooses whether it runs jobs, shares hardware, or both.
+1. The platform operator opens **Administration**, selects **Add company**, enters the company name and its first admin, and chooses whether it runs jobs, shares hardware, or both.
 2. That person gets an email with a link and chooses a password. On a server without email, the operator passes on a one-time password privately.
 3. They sign in and invite colleagues under **Team**.
 

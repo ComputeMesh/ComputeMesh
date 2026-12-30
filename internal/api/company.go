@@ -177,19 +177,25 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 		return
 	}
 	if !req.Approve {
-		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration was not approved",
-			"The registration for the company "+ask.Company+" was not approved.")
+		s.tell(r.Context(), ask.Email, message{subject: "Your registration was not approved",
+			text: "Thank you for your interest in ComputeMesh. We could not approve this registration.\n" + fact("Company", companyLabel(ask.Company)) + fact("Status", "Not approved"),
+			why:  "this address was used to register a company on ComputeMesh."})
 		reply(w, map[string]string{"email": ask.Email})
 		return
 	}
 	made, sent := s.invited(r.Context(), ask.Email, password)
 	if !sent {
-		s.tell(r.Context(), ask.Email, "Your ComputeMesh registration is approved", "The company "+ask.Company+" is ready."+passwordFollows)
+		s.tell(r.Context(), ask.Email, companyReady(ask.Company, "Your registration is approved"))
 	}
 	reply(w, made)
 }
 
 const passwordFollows = " The person who added you gives you your first password separately."
+
+func companyReady(company, subject string) message {
+	return message{subject: subject, text: "Your company is ready to use." + passwordFollows + "\n" + fact("Company", companyLabel(company)) + fact("Status", "Active"),
+		button: "Sign in", page: "overview", why: "you are an admin of " + companyLabel(company) + "."}
+}
 
 // invited emails a new person their invitation. Where email is not set up, or
 // sending fails, it reports false and the one-time password is handed to
@@ -277,7 +283,7 @@ func (s *Server) addCompany(w http.ResponseWriter, r *http.Request, _ store.User
 	}
 	made, sent := s.invited(r.Context(), ask.Email, password)
 	if !sent {
-		s.tell(r.Context(), ask.Email, "Your company is on ComputeMesh", "The company "+ask.Company+" is ready."+passwordFollows)
+		s.tell(r.Context(), ask.Email, companyReady(ask.Company, companyLabel(ask.Company)+" is on ComputeMesh"))
 	}
 	reply(w, made)
 }
@@ -331,8 +337,14 @@ func (s *Server) suspendCompany(w http.ResponseWriter, r *http.Request, _ store.
 	}
 	for _, m := range members {
 		if m.Admin && m.Enabled {
-			s.tell(r.Context(), m.Email, "Your ComputeMesh company is "+state,
-				"The company "+name+" is now "+state+". Contact your ComputeMesh operator with questions.")
+			label := companyLabel(name)
+			note := message{subject: label + " is " + state, text: "Your company can use ComputeMesh again.\n" + fact("Company", label) + fact("Status", "Active"),
+				button: "Sign in", page: "overview", why: "you are an admin of " + label + "."}
+			if req.Suspended {
+				note.text = "Nobody in your company can sign in or run jobs for now. Nothing was deleted. Contact your ComputeMesh operator with questions.\n" + fact("Company", label) + fact("Status", "Suspended")
+				note.button = ""
+			}
+			s.tell(r.Context(), m.Email, note)
 		}
 	}
 }
@@ -383,7 +395,9 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, _ store.User,
 	}
 	made, sent := s.invited(r.Context(), m.Email, password)
 	if !sent {
-		s.tell(r.Context(), m.Email, "You were added to "+company+" on ComputeMesh", "A company admin added you."+passwordFollows)
+		s.tell(r.Context(), m.Email, message{subject: "You were added to " + companyLabel(company),
+			text:   "A company admin added you on ComputeMesh, where companies share computers and run work on each other's hardware." + passwordFollows + "\n" + fact("Company", companyLabel(company)) + fact("You sign in with", m.Email),
+			button: "Sign in", page: "overview", why: "someone added this address to ComputeMesh."})
 	}
 	reply(w, made)
 }
@@ -449,7 +463,13 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 		if !m.Enabled {
 			state = "removed"
 		}
-		s.tell(r.Context(), m.Email, "Your ComputeMesh access was "+state,
-			"Your access to the company "+company+" was "+state+".")
+		label := companyLabel(company)
+		note := message{subject: "Your access to " + label + " was " + state, text: "You can sign in again.\n" + fact("Company", label) + fact("Status", "Active"),
+			button: "Sign in", page: "overview", why: "you have an account on ComputeMesh."}
+		if !m.Enabled {
+			note.text = "You can no longer sign in, and your access keys do not work. Ask an admin of your company if this is a mistake.\n" + fact("Company", label) + fact("Status", "Removed")
+			note.button = ""
+		}
+		s.tell(r.Context(), m.Email, note)
 	}
 }
