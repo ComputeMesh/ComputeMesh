@@ -1076,8 +1076,8 @@ function drawNetwork(n) {
   $("reachPorts").hidden = !checked;
   if (checked) $("reachPorts").replaceChildren(
     line(n.reach === "open" ? "ok" : "", n.reach_port, "Jobs", { open: "Open. SSH and web apps in jobs work here.", closed: "Closed. SSH into jobs does not work here.", busy: "In use on the machine, so not checked." }[n.reach]),
-    line(n.reach_ssh ? "bad" : "ok", 22, "The machine's own SSH", n.reach_ssh ? "Open to the internet. Allow only your own address in the firewall." : "Not reachable from the internet."),
-    ...(n.reach_open ?? []).map(p => line("bad", p, SERVICES[p] ?? "Service", "Open to the internet. Close it in the firewall unless you mean it to be public.")),
+    line(n.reach_ssh ? "risk" : "ok", 22, "The machine's own SSH", n.reach_ssh ? "Open to the internet. Allow only your own address in the firewall." : "Not reachable from the internet."),
+    ...(n.reach_open ?? []).map(p => line("risk", p, SERVICES[p] ?? "Service", "Open to the internet. Close it in the firewall unless you mean it to be public.")),
     ...(n.reach_open ?? []).length ? [] : [line("ok", "Other services", "databases, Docker, remote desktop", "None of the well-known ones was found open.")]);
   $("useAddress").hidden = !n.public_ip || f.sshhost.value.trim() === n.public_ip;
   $("useAddress").textContent = `Use ${n.public_ip}`;
