@@ -8,7 +8,7 @@ A **company admin** accepts partners, manages machines and publishes the company
 
 | Role | Can |
 |---|---|
-| Viewer | See jobs, results, machines, spending and partners |
+| Viewer | See jobs, results, machines, spending and partners, but not a job's variables |
 | Jobs | Everything a Viewer can, plus run and cancel jobs |
 | Manager | Everything Jobs can, plus machine price and sharing |
 | Admin | Everything the company can do: partnerships, machines, team, access keys, storage, profile and listing. Only a company admin can create one |
@@ -33,7 +33,7 @@ A self-hosted server can also offer a public registration form (`MESH_SIGNUP`; h
 
 Company admins use **Team** to invite colleagues, set who runs jobs, who shares hardware and who is an admin, and remove people. The person gets an email with a link to choose a password. Without email on the server, the admin passes on a one-time password privately.
 
-Removing someone signs them out, refuses them at once and revokes the access keys they made. You can let them back in. A company always keeps at least one admin.
+Removing someone signs them out, refuses them at once and revokes the access keys they made, and the keys made with those. You can let them back in. A company always keeps at least one admin.
 
 ## Offboarding a company
 

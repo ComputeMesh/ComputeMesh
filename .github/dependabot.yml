@@ -13,10 +13,10 @@ updates:
     schedule: {interval: weekly}
     groups: {all: {patterns: ["*"]}}
   - package-ecosystem: docker
-    directories: ["/deploy/hosted", "/tools", "/tools/notebook", "/tools/gpu"]
+    directories: ["/deploy/hosted", "/deploy/local", "/tools", "/tools/notebook", "/tools/gpu"]
     schedule: {interval: weekly}
     groups: {all: {patterns: ["*"]}}
   - package-ecosystem: docker-compose
-    directories: ["/deploy/hosted"]
+    directories: ["/", "/deploy/hosted"]
     schedule: {interval: weekly}
     groups: {all: {patterns: ["*"]}}

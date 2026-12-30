@@ -30,9 +30,12 @@ go vet ./...
 go test ./internal/... ./cmd/...            # fast
 go test ./test                              # the whole system, a few minutes
 go test ./test -run TestMarketplace -v      # one test
+go test ./test -run TestAttacks             # attacks on a local copy
 ```
 
-The tests in `test/` download and start a temporary PostgreSQL. You do not need to install one. Pull requests run all tests with the race detector, a formatting check and a vulnerability check.
+The tests in `test/` download and start a temporary PostgreSQL. You do not need to install one. Pull requests run all tests with the race detector, a formatting check, a vulnerability check, code analysis and a search for committed passwords.
+
+`TestAttacks` plays strangers, other companies, members without rights and machines, and tries every route of the API. A new route is included by itself. When you fix a security problem, add the attack there.
 
 To see the documentation while you edit it, you need Node.js:
 

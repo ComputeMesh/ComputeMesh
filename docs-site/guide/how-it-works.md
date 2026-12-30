@@ -11,7 +11,7 @@ ComputeMesh is a marketplace for computing power between companies. **Providers*
 
 1. **The provider adds a machine** and sets its hourly price. One command installs a small program, the agent, which connects to ComputeMesh and waits for work.
 2. **The provider publishes a company profile.** The operator reviews it before it appears in the marketplace.
-3. **The consumer requests access.** Its admin accepts the provider's terms. When the provider's admin accepts too, the two companies are partners.
+3. **The consumer requests access.** It accepts the provider's terms. When the provider accepts too, the two companies are partners.
 4. **The consumer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](./placement).
 5. **The result comes back.** It is written to the consumer's storage, and the machine is released.
 6. **The time is billed.** The consumer pays from its credit, and the provider earns the price minus the platform fee. See [Pricing and billing](./pricing).

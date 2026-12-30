@@ -19,7 +19,7 @@ Without an invitation you can [try it on your own computer](./try-it) or [host y
 ## For consumers: run your first job
 
 1. **Connect storage.** On the **Storage** page, add an S3-compatible bucket. Use a key limited to that bucket. See [Storage and data](./storage).
-2. **Find a partner.** In **Marketplace**, choose **Request access** on a company. The job can run once its admin accepts and your account has credit, which the operator adds.
+2. **Find a partner.** In **Marketplace**, choose **Request access** on a company. The job can run once they accept and your account has credit, which the operator adds.
 3. **Deploy.** Choose **Run a job** on the partner's card, a task, a file from your storage and a size.
 4. **Collect the result.** It is written to your bucket. The job's page shows its state, cost and the machine it ran on.
 

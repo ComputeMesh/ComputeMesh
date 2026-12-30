@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/test.yml"><img src="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/security.yml"><img src="https://github.com/ComputeMesh/ComputeMesh/actions/workflows/security.yml/badge.svg?branch=main" alt="Security checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="License: Apache 2.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/ComputeMesh/ComputeMesh" alt="Go version"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-blue" alt="Contributions welcome"></a>
@@ -54,7 +55,16 @@ cd ComputeMesh
 go run ./cmd/demo        # open the link it prints
 ```
 
-To run real jobs, follow [Get started](docs-site/guide/getting-started.md). To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
+### Run a real server with Docker
+
+```sh
+docker compose up -d --build --wait      # the first time takes several minutes
+docker compose exec api cat /home/mesh/.computemesh/api.key    # your sign-in key
+```
+
+Open [http://localhost:8080](http://localhost:8080), sign in with the key and choose **Add hardware**. Only your own computer can reach it. [More about the local setup](docs-site/guide/try-it.md).
+
+To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
 
 > [!WARNING]
 > ComputeMesh is an early preview. It has had no outside security review, and online payments are not built. A machine's owner can read the data of jobs that run on it, so do not send sensitive data to another company's machine.

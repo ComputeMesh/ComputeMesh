@@ -1,0 +1,57 @@
+# ComputeMesh on your own computer, to try it and to develop:
+#   docker compose up -d --build --wait
+#   docker compose exec api cat /home/mesh/.computemesh/api.key    # sign in with this
+# Only this computer can reach it. For companies and HTTPS, see deploy/hosted.
+name: computemesh-local
+x-safe: &safe
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *safe
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: computemesh
+      POSTGRES_PASSWORD: local-only # no port is open; only the server below reaches it
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "computemesh", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 40
+
+  api:
+    <<: *safe
+    build: {context: ., dockerfile: deploy/local/Dockerfile}
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 1g
+    environment:
+      DATABASE_URL: postgres://postgres:local-only@db/computemesh?sslmode=disable
+    volumes: ["files:/app/data", "keys:/home/mesh/.computemesh"]
+    # The proxy below shares this service's network.
+    ports: ["127.0.0.1:${MESH_LOCAL_PORT:-8080}:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      retries: 40
+
+  # The server answers only inside its own network; this passes requests on.
+  proxy:
+    <<: *safe
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    cap_add: [NET_BIND_SERVICE] # its program does not start without
+    read_only: true
+    tmpfs: ["/config", "/data", "/tmp"]
+    mem_limit: 128m
+    network_mode: service:api
+    command: ["caddy", "reverse-proxy", "--from", "http://:8000", "--to", "127.0.0.1:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+
+volumes: {db: {}, files: {}, keys: {}}

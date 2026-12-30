@@ -26,7 +26,7 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 ## Changing a price
 
 - A **lower** price applies to the next job.
-- A **higher** price needs each partner's approval. They keep paying the old price until their admin accepts it.
+- A **higher** price needs each partner's approval. They keep paying the old price until they accept it.
 - Partners are notified of every change, and when a job of theirs loses your machine.
 
 ## Take a machine back

@@ -18,6 +18,18 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+  local-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: docker compose up -d --build --wait
+      - name: Sign in
+        run: |
+          key=$(docker compose exec -T api cat /home/mesh/.computemesh/api.key)
+          curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:8080/v1/me
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/v1/me)" = 401
   vulnerabilities:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
