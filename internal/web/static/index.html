@@ -105,7 +105,7 @@
   </section>
 
   <footer>
-    <nav aria-label="More information"><a href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a><a href="https://docs.computemesh.io/guide/security" target="_blank" rel="noopener">Security</a><a href="https://docs.computemesh.io/guide/pricing" target="_blank" rel="noopener">Pricing</a><a href="https://docs.computemesh.io/guide/status" target="_blank" rel="noopener">Product status</a><a href="/status">Service status</a><a href="https://github.com/ComputeMesh/ComputeMesh" target="_blank" rel="noopener">Source code</a></nav>
+    <nav aria-label="More information"><a href="https://docs.computemesh.io" target="_blank" rel="noopener">Documentation</a><a href="https://docs.computemesh.io/guide/security" target="_blank" rel="noopener">Security</a><a href="https://docs.computemesh.io/guide/pricing" target="_blank" rel="noopener">Pricing</a><a href="https://docs.computemesh.io/guide/status" target="_blank" rel="noopener">Product status</a><a href="/status">Service status</a><a href="https://github.com/ComputeMesh/ComputeMesh" target="_blank" rel="noopener">Source code</a><a href="https://github.com/ComputeMesh/ComputeMesh/issues/new?template=idea.yml" target="_blank" rel="noopener">Suggest a feature</a></nav>
     <details id="keyBox" hidden><summary>Sign in with an API key</summary>
       <form id="keyForm">
         <input id="key" type="password" autocomplete="current-password" required aria-label="API key">
@@ -300,6 +300,11 @@
         </form>
         <div class="machineList" id="mAvailable"></div>
         <div class="pager" id="machinePager" hidden></div>
+      </div>
+      <div class="card" id="tryCard" hidden>
+        <h2>Machines you tested</h2>
+        <p class="muted">Compare machines with a graphics card only with each other: their test uses another program for the processor. The figures come from a program on the provider's machine and are not a promise of speed.</p>
+        <div class="scroll"><table><thead><tr><th>Machine</th><th>Test</th><th>One CPU</th><th>All CPUs</th><th>Disk</th><th>Start and finish</th><th>Price</th><th></th></tr></thead><tbody id="tryList"></tbody></table></div>
       </div>
       <div class="card" id="watchCard" hidden>
         <div class="head"><div><h2>Not what you need?</h2><p class="muted">Say what you look for, and we tell you once such a machine is free.</p></div><button type="button" class="ghost" id="watchOpen">Tell me when it's free</button></div>
@@ -911,6 +916,9 @@
             <label>Lowest price per day (optional)<span class="unit"><input name="bookmin" type="number" min="0" max="24000" step="0.01" placeholder="No limit"><em>€</em></span><small>Only you see it. Lower offers are declined automatically.</small></label>
           </div>
           <p class="muted" id="bookNote"></p>
+        </section>
+        <section id="tryBox"><h3>Free test</h3>
+          <label class="toggle"><input type="checkbox" name="trials"><span><strong>Partners can test this machine for free</strong><small>A fixed test of about 15 seconds that shows its speed, once every 30 days for each company. They cannot run anything of their own in it. You are not paid for it.</small></span></label>
         </section>
         <section id="clusterBox"><h3>Kubernetes clusters</h3>
           <label class="check"><input type="checkbox" name="clusters"> Partners can rent a cluster on this machine</label>

@@ -379,6 +379,111 @@ func TestTrust(t *testing.T) {
 		}
 	})
 
+	t.Run("a free test of a machine", func(t *testing.T) {
+		m := machine(peter, "tryme", 0)
+		must(t, st.CreateAccessKey(ctx, acme, "try", "jobs", api.Hash("cm_try"), 0))
+		must(t, st.CreateAccessKey(ctx, rival, "try", "jobs", api.Hash("cm_try2"), 0))
+		try := func(key string, want int, what string) int64 {
+			t.Helper()
+			code, out := call(key, "POST", "/v1/trials", map[string]any{"node_id": m, "command": []string{"mine"}, "image": "own"})
+			if code != want {
+				t.Fatalf("%s: %d %s", what, code, out)
+			}
+			var made struct{ ID int64 }
+			_ = json.Unmarshal([]byte(out), &made)
+			return made.ID
+		}
+		money := func() (n int) {
+			t.Helper()
+			must(t, st.DB.QueryRow(ctx, `SELECT count(*) FROM ledger`).Scan(&n))
+			return n
+		}
+		before := money()
+		try("cm_try", 400, "not allowed by the owner")
+		want(st.SetTrials(ctx, acme, m, true), store.ErrNotFound, "allowed by somebody else")
+		must(t, st.SetTrials(ctx, peter, m, true))
+		try("cm_try2", 400, "no partner")
+		if o := offer(acme, m); !o.Trials {
+			t.Fatal("not offered")
+		}
+		// An ordinary job cannot claim to be a test: it is paid for.
+		code, out := call("cm_try", "POST", "/v1/jobs", map[string]any{"image": "x@sha256:" + strings.Repeat("a", 64), "command": []string{"x"}, "cpu": 1, "mem_mb": 64, "disk_mb": 64, "timeout_s": 60, "node_id": m, "Trial": true, "trial": true, "trial_node": m})
+		var paid struct{ ID int64 }
+		must(t, json.Unmarshal([]byte(out), &paid))
+		var fair bool
+		must(t, st.DB.QueryRow(ctx, `SELECT rate > 0 AND trial_node IS NULL FROM jobs WHERE id=$1`, paid.ID).Scan(&fair))
+		if code != 200 || !fair {
+			t.Fatal("a job said it was a test: ", code, out)
+		}
+		must(t, st.Cancel(ctx, paid.ID))
+
+		id := try("cm_try", 200, "the first")
+		try("cm_try", 409, "a second while the first waits")
+		j, err := st.Job(ctx, id)
+		must(t, err)
+		if strings.Contains(strings.Join(j.Command, " "), "mine") || j.Image == "own" || j.TimeoutS > 300 || j.MemMB > 1024 {
+			t.Fatal("the caller chose what runs: ", j)
+		}
+		if l, err := sched.Claim(ctx, node); err == nil {
+			t.Fatal("another machine took it: ", l)
+		}
+		// Not finishing is not the company's fault, up to three times a day.
+		for i := range 2 {
+			l, err := sched.Claim(ctx, m)
+			must(t, err)
+			must(t, sched.Release(ctx, l.ID, m))
+			must(t, sched.Expire(ctx))
+			if j, err = st.Job(ctx, id); err != nil || j.State != "cancelled" {
+				t.Fatal("waits for another machine: ", j.State, err)
+			}
+			id = try("cm_try", 200, fmt.Sprint("after a stop ", i))
+		}
+		l, err := sched.Claim(ctx, m)
+		must(t, err)
+		if l.Job.ID != id {
+			t.Fatal(l.Job.ID)
+		}
+		must(t, sched.Renew(ctx, l.ID, m))
+		exec(`UPDATE leases SET started_at=now() - interval '20 seconds' WHERE id=$1`, l.ID)
+		must(t, sched.Complete(ctx, l.ID, m, scheduler.Result{Success: true, Seconds: 20, Quiet: true,
+			Logs: "core 400\nall 1500\ndisk NaN\ngpu Example \x1b[31mcard, 24 GB\ncore_mb_s 9\nall 1e99\ntook 1500\n"}, ""))
+		if money() != before {
+			t.Fatal("a free test cost something")
+		}
+		code, out = call("cm_try", "GET", "/v1/trials", nil)
+		var list []struct {
+			Node, Job int64
+			State     string
+			Core      float64 `json:"core_mb_s"`
+			All       float64 `json:"all_mb_s"`
+			Disk      float64 `json:"disk_mb_s"`
+			Start     float64 `json:"start_s"`
+			NodeID    int64   `json:"node_id"`
+			GPU       []string
+		}
+		must(t, json.Unmarshal([]byte(out), &list))
+		if code != 200 || len(list) != 3 || list[0].NodeID != m || list[0].Core != 400 || list[0].All != 0 || list[0].Disk != 0 || list[0].Start < 4.5 || list[0].Start > 9 || len(list[0].GPU) != 1 || strings.Contains(list[0].GPU[0], "\x1b") {
+			t.Fatal(code, out)
+		}
+		if _, out := call("cm_try2", "GET", "/v1/trials", nil); strings.TrimSpace(out) != "[]" {
+			t.Fatal("another company sees it: ", out)
+		}
+		try("cm_try", 409, "again in the same month")
+		exec(`UPDATE jobs SET created_at=now() - interval '31 days' WHERE trial_node=$1`, m)
+		id = try("cm_try", 200, "a month later")
+		must(t, st.SetTrials(ctx, peter, m, false))
+		if _, err := sched.Claim(ctx, m); !errors.Is(err, store.ErrNoJob) {
+			t.Fatal("ran after the owner said no: ", err)
+		}
+		if j, err = st.Job(ctx, id); err != nil || j.State != "cancelled" {
+			t.Fatal(j.State, err)
+		}
+		must(t, st.SetTrials(ctx, peter, m, true))
+		must(t, st.SetMaintenance(ctx, peter, m, &store.Maintenance{From: time.Now().Add(5 * time.Minute), To: time.Now().Add(time.Hour)}))
+		try("cm_try", 409, "just before maintenance")
+		exec(`UPDATE nodes SET removed=true WHERE id=$1`, m)
+	})
+
 	t.Run("a company profile", func(t *testing.T) {
 		exec(`DELETE FROM notices`)
 		seen := func() (store.Company, store.CompanyProfile) { // by a partner, and by the operator

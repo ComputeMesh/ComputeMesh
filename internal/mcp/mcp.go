@@ -189,6 +189,7 @@ type machine struct {
 	// About booking it for days or months.
 	Booking string         `json:"booking,omitempty"`
 	Booked  []store.Period `json:"booked,omitempty"`
+	Test    string         `json:"free_test,omitempty"`
 }
 
 // machines lists the account's own machines and its partners'.
@@ -228,7 +229,7 @@ func (c *client) machines() (string, error) {
 		} else if n.Online {
 			state = "online"
 		}
-		list = append(list, machine{n.ID, "your own", n.CPU, n.MemMB, n.Arch, "your own machine", "free", state, "", nil})
+		list = append(list, machine{n.ID, "your own", n.CPU, n.MemMB, n.Arch, "your own machine", "free", state, "", nil, ""})
 	}
 	for _, o := range offers {
 		if !o.Partner || o.Confidential {
@@ -251,7 +252,11 @@ func (c *client) machines() (string, error) {
 		if o.Mine != 0 {
 			price, booking = "free: you booked it", fmt.Sprintf("yours now, booking %d", o.Mine)
 		}
-		list = append(list, machine{o.ID, o.Company, o.CPU, o.MemMB, o.Arch, level(!o.Standard), price, state, booking, o.Booked})
+		test := ""
+		if o.Trials && !o.Busy {
+			test = "offered: use test_machine"
+		}
+		list = append(list, machine{o.ID, o.Company, o.CPU, o.MemMB, o.Arch, level(!o.Standard), price, state, booking, o.Booked, test})
 	}
 	out, err := json.Marshal(list)
 	return string(out), err
@@ -351,7 +356,7 @@ Keys: GET /v1/keys. POST /v1/keys {name,role: viewer|jobs|manager|admin,days: 0 
 Storage: GET /v1/storage. POST /v1/storage {endpoint,region,bucket,access_key,secret_key}. DELETE /v1/storage. POST /v1/storage/check {saved:true,folder,list,write,read,delete} tests it: write leaves one small file unless delete is also true. GET /v1/storage/files?prefix=.
 Marketplace: POST /v1/market/listing {about,listed}. POST /v1/market/profile {name,legal_name,country: two letters,location: city,website,contact,about}: send every field; it waits for the operator. The operator's own suggestion is profile_new in GET /v1/market; answer it with POST /v1/market/profile/answer {hash,accept}.
 Marketplace, data centre certificate, which the operator looks up: POST /v1/market/certificate {kind,issuer,number,site,until: YYYY-MM-DD,link} or {remove:true}.
-Machines: POST /v1/nodes/{id}/place {country,green}. POST /v1/nodes/{id}/test {} asks the machine to check itself. POST /v1/nodes/{id}/maintenance {from,to,note} announces work on it to partners, times in RFC 3339, at least 24 hours ahead, and stops every job at its start; {cancel:true} cancels it.
+Machines: POST /v1/nodes/{id}/place {country,green}. POST /v1/nodes/{id}/test {} asks the machine to check itself. POST /v1/nodes/{id}/trials {on} lets partners test it for free. POST /v1/nodes/{id}/maintenance {from,to,note} announces work on it to partners, times in RFC 3339, at least 24 hours ahead, and stops every job at its start; {cancel:true} cancels it.
 Wait for a free machine: GET /v1/watches. POST /v1/watches {gpu_model,gpu_mem_mb,gpus,cpu,mem_mb,max_price in millionths of a euro per hour} gives one message. DELETE /v1/watches/{id}.
 Low credit message: POST /v1/billing/warning {amount in millionths of a euro, 0 for never}.
 Server status: GET /v1/status.
@@ -380,6 +385,11 @@ func (c *client) run(name string, p params) (string, error) {
 		return c.machines()
 	case "list_jobs":
 		return c.jobs(p)
+	case "list_machine_tests":
+		out, err := c.call("GET", "/v1/trials", nil)
+		return inline(out), err
+	case "test_machine":
+		return c.post("/v1/trials", map[string]any{"node_id": p.MachineID}, "The test has started. It usually takes less than a minute. Read the result with list_machine_tests.")
 	case "list_storage_files":
 		out, err := c.call("GET", "/v1/storage/files?prefix=assistant/", nil)
 		return inline(out), err
@@ -540,8 +550,8 @@ func tool(name, description string, required []string, props map[string]any) map
 // this only keeps the assistant from trying.
 func allowed(role string, consumer bool, all []any) []any {
 	read := []string{"list_machines", "list_jobs", "list_job_types", "job_status", "job_result", "job_logs"}
-	money := []string{"get_billing", "list_partners", "list_bookings"}
-	deploy := []string{"submit_job", "cancel_job", "list_storage_files"}
+	money := []string{"get_billing", "list_partners", "list_bookings", "list_machine_tests"}
+	deploy := []string{"submit_job", "test_machine", "cancel_job", "list_storage_files"}
 	manage := []string{"set_machine_price", "set_machine_sharing", "reclaim_machine", "request_booking", "answer_booking", "end_booking", "set_machine_booking"}
 	admin := []string{"request_partnership", "answer_request", "end_partnership", "remove_machine", "add_machine", "api_request"}
 	var names []string
@@ -605,6 +615,9 @@ func tools() []any {
 	)
 	return []any{
 		tool("list_machines", "List the machines jobs can run on, with size, isolation, price and state.", []string{}, map[string]any{}),
+		tool("test_machine", "Test the speed of a partner's machine for free, before running or booking anything on it. The test is fixed and costs nothing: one for each machine every 30 days. Only machines with free_test in list_machines.", []string{"machine_id"},
+			map[string]any{"machine_id": num("from list_machines")}),
+		tool("list_machine_tests", "Results of the free tests: hashing on one CPU and on all, writing to the disk (MB/s), seconds to start and finish a job, and the graphics cards seen. Measured on the provider's machine, not proven. Compare machines with a graphics card only with each other.", []string{}, map[string]any{}),
 		tool("submit_job", "Run a batch job on ComputeMesh. It costs the account money unless it runs on its own machine. The container has no network; it reads /in/input and writes /out/result.",
 			[]string{}, map[string]any{
 				"type":          str("ready-made job: embeddings, pdf-text, ocr, python, sql, csv-to-jsonl, classify, evaluate or video-720p. Otherwise give image and command."),

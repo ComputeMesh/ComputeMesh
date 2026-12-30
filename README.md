@@ -172,7 +172,8 @@ ComputeMesh does not report how you use it. A server you host sends us nothing, 
 
 ## Community
 
-- **Questions and ideas:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose)
+- **Missing something?** [Request a feature or an improvement](https://github.com/ComputeMesh/ComputeMesh/issues/new?template=idea.yml)
+- **Questions and problems:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose)
 - **Try the hosted preview:** [computemesh.io](https://computemesh.io)
 - **Cite it:** choose **Cite this repository** on GitHub, or use [CITATION.cff](CITATION.cff)
 

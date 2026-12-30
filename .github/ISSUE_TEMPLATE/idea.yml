@@ -1,10 +1,19 @@
-name: Idea
-description: Suggest a feature or an improvement
+name: Feature request or improvement
+description: Suggest something new, or something that should work better
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: Thank you. Issues are public, so leave out company names, email addresses and job data.
+  - type: dropdown
+    id: who
+    attributes:
+      label: How do you use ComputeMesh?
+      options: [I run jobs, I share machines, I host my own server, Through an AI agent or assistant, I am only looking at it]
+    validations: {required: true}
   - type: textarea
     id: problem
-    attributes: {label: "What are you trying to do?", description: "Describe the problem before the solution. Issues are public."}
+    attributes: {label: "What are you trying to do?", description: "Describe the problem before the solution."}
     validations: {required: true}
   - type: textarea
     id: idea

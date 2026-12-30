@@ -35,8 +35,8 @@ const MaxPrice = 1_000_000_000
 // both are nil for a job that is never billed.
 func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int64, err error) {
 	// Jobs with network access run only on the account's own machines, which is free.
-	// A booking has already paid for its jobs.
-	if s.Pricing == nil || j.AccountID == nil || j.Network || j.Booking != 0 {
+	// A booking has already paid for its jobs, and a test of a machine is free.
+	if s.Pricing == nil || j.AccountID == nil || j.Network || j.Booking != 0 || j.Trial {
 		return nil, nil, nil
 	}
 	var cap int64

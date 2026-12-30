@@ -40,6 +40,14 @@ Partners see **Checked on** with the date and the results. If the test job does 
 
 The numbers come from the agent on your machine. They help to find faults. They are not a promise of speed, and ComputeMesh does not prove them.
 
+## Let partners test it
+
+In **Manage**, **Sharing and price**, you can tick **Partners can test this machine for free**. It is off until you do.
+
+- Partners start a fixed test of about 15 seconds. They cannot choose what runs, so nobody gets free computing time.
+- Each company can test a machine once every 30 days, and only while it is free.
+- You are not paid for a test, and pay no fee. While it runs, you see **Free test** at the machine.
+
 ## You stay in control
 
 - Accept or end partnerships at any time.

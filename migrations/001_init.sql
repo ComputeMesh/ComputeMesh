@@ -684,3 +684,9 @@ CREATE TABLE IF NOT EXISTS incidents (
 -- A change of a company's profile that the other side, company or operator, has
 -- not accepted yet.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile_new jsonb;
+
+-- A free test of a machine: its owner allows them, and the job that is one names
+-- the machine, also after that is gone.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS trials boolean NOT NULL DEFAULT false;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS trial_node bigint;
+CREATE INDEX IF NOT EXISTS jobs_trials ON jobs (account_id, trial_node) WHERE trial_node IS NOT NULL;

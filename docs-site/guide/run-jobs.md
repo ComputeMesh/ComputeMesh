@@ -60,6 +60,25 @@ Under **AI frameworks on a GPU**, three templates fill in an image, a command an
 - The images are large, 4 to 10 GB. The first run on a machine downloads the image, and that counts towards the time limit.
 - **They have not been tested on a graphics card yet.** Start with a small file and a short time limit.
 
+## Test a machine for free
+
+Before you run or book anything on a partner's machine, you can test it. In **Machines you can use**, choose **Test for free**. The button is there if the provider allows it and the machine is free.
+
+- It costs nothing, also without credit. The operator takes no fee, and the provider is not paid.
+- It is always the same program: it measures the processor and the disk, and lists the graphics cards a job sees. It runs for about 15 seconds, plus a download the first time.
+- The results of the last 30 days are in one table, **Machines you tested**, next to each machine's price.
+- Your company can test each machine once every 30 days. If a test does not finish, you can try again, up to 3 times a day.
+
+| Column | Means |
+|---|---|
+| One CPU, All CPUs | How much data the machine hashes (SHA-256) in a second. All CPUs uses at most 100 |
+| Disk | Writing 256 MB where a job keeps its files |
+| Start and finish | What a job takes on top of its own work. A first test can include a download |
+
+Compare machines with a graphics card only with each other: their test uses another program for the processor. It does not measure how fast the card is.
+
+The program runs on the provider's machine, so the figures help you choose but prove nothing. To see how your own program does, run it as a normal job with a short time limit: you pay for the time it runs, at least one minute.
+
 ## Wait for a machine
 
 If nothing in the marketplace fits, choose **Tell me when it's free** at the bottom of **Find capacity**. Say what you need: graphics card, processors, memory and highest price. You get one message when such a machine is free, and then the wait is over.

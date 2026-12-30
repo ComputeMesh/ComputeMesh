@@ -244,8 +244,8 @@ const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "anothe
 const twoKinds = r => me.on_demand || (r && !r.own && !r.spot);
 // Such a server has one price for each machine: the one Spot jobs pay.
 const onePrice = m => me.on_demand ? m : { ...m, price: m.spot_price || m.price, spot_price: 0, last_price: m.last_spot_price || m.last_price, last_spot_price: 0 };
-const runKind = r => r.own ? "" : r.spot ? "Spot" : "On demand";
-const runNow = r => `In use by ${runBy(r)}${runKind(r) && twoKinds(r) ? ` · ${runKind(r)}` : ""}`;
+const runKind = r => r.own ? "" : r.trial ? "Free test" : r.spot ? "Spot" : "On demand";
+const runNow = r => `In use by ${runBy(r)}${runKind(r) && (r.trial || twoKinds(r)) ? ` · ${runKind(r)}` : ""}`;
 const runTime = r => `Since ${when(r.started_at)}, until ${when(r.ends_by)} at the latest`;
 const badge = s => el("span", s, "badge " + s);
 
@@ -795,6 +795,7 @@ function machineRow(m, best) {
   if (m.rentable && !m.ends_at && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
   if (m.booking) act.append(button("Open booking", () => openBooking(m.booking)));
   else if (m.bookable) act.append(button("Book", () => askToBook(m.offer)));
+  if (m.offer?.trials && !m.ends_at && m.state === "online" && !m.booking && !lastTrial(m.id)) act.append(button("Test for free", () => tryMachine(m.offer)));
   if (!m.ends_at) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
@@ -1097,6 +1098,7 @@ function drawShare() {
     f.partnerpods.checked = n.ssh_host ? n.partner_pods : true;
     f.clusters.checked = n.clusters;
     f.bookable.checked = n.bookable;
+    f.trials.checked = n.trials;
     f.bookday.value = n.book_day ? (n.book_day / EURO).toFixed(2) : "";
     f.bookmin.value = n.book_min ? (n.book_min / EURO).toFixed(2) : "";
     countryOptions(f.country, COUNTRIES, "Not stated");
@@ -1248,6 +1250,7 @@ function drawShareFields(n) {
   $("netFields").hidden = f.netmode.value === "private";
   $("oldAgent").hidden = f.netmode.value !== "restricted" || n.firewall;
   $("bookBox").hidden = !market || !me.pricing || !me.company || !canManage();
+  $("tryBox").hidden = !market || n.confidential || !canManage();
   $("bookPrices").hidden = !f.bookable.checked || !!n.schedule;
   $("bookNote").textContent = n.schedule ? "This machine runs only at certain hours, so it cannot be booked." : f.bookable.checked ? `For comparison: ${eur((Math.round((+f.price.value || 0) * EURO)) * 24)} is what a full day costs at your hourly price. You accept or decline each request yourself.` : "Partners can only run single jobs on it.";
   $("clusterBox").hidden = !market || (spot && me.on_demand) || !n.isolated || n.batch_only || !canManage() || me.signal_only;
@@ -1299,6 +1302,7 @@ $("shareForm").onsubmit = e => {
     }
     if (!$("clusterBox").hidden) await post("clusters", { on: f.clusters.checked });
     if (booking && (f.bookable.checked !== n.bookable || day !== n.book_day || least !== n.book_min)) await post("booking", { bookable: f.bookable.checked, book_day: day, book_min: least });
+    if (!$("tryBox").hidden && f.trials.checked !== n.trials) await post("trials", { on: f.trials.checked });
     if (market) await post("access", { private: false });
     delete $("shareForm").dataset.edited;
     $("shareSaved").textContent = market ? "Saved. Partners can use this machine." : "Saved. Only your company can use this machine.";
@@ -1584,6 +1588,7 @@ const ACTIONS = [
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed energy and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/test/, "Asked for a check of machine #"], [/^POST \/v1\/nodes\/(\d+)\/maintenance/, "Changed maintenance of machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/trials/, "Changed free tests of machine #"], [/^POST \/v1\/trials/, "Tested a machine for free"],
   [/^POST \/v1\/watches/, "Asked to be told about a free machine"], [/^DELETE \/v1\/watches/, "Stopped waiting for a free machine"], [/^POST \/v1\/billing\/warning/, "Changed the low credit message"],
   [/^(?:POST|DELETE) \/v1\/admin\/incidents/, "Changed the status page"], [/^POST \/v1\/market\/certificate$/, "Changed the data centre certificate"],
   [/^POST \/v1\/nodes\/(\d+)\/pods/, "Changed SSH and web apps of machine #"], [/^POST \/v1\/nodes\/(\d+)\/verify/, "Checked the location of machine #"],
@@ -2184,7 +2189,7 @@ function drawMarket() {
         : actions(button("Remove badge", () => answer({ id: c.id, revoke: true }), "ghost danger"))], "");
   }
   if (me.admin) {
-    for (const id of ["watchCard", "mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox", "bookingsBox"]) $(id).hidden = true;
+    for (const id of ["tryCard", "watchCard", "mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox", "bookingsBox"]) $(id).hidden = true;
     return;
   }
   // Each view has its own address, so links and the Back button work.
@@ -2203,7 +2208,8 @@ function drawMarket() {
   // How it works, until there is a first partner.
   $("mPath").hidden = view !== "companies" || !me.consumer || (m.companies ?? []).some(c => c.status === "partner");
   $("watchCard").hidden = !finding || !me.consumer || !me.company;
-  if (finding) drawWatches();
+  $("tryCard").hidden = !finding || !me.consumer || !trials.length;
+  if (finding) { drawWatches(); drawTrials(); }
   $("directoryCard").hidden = view !== "companies";
   $("mAvailableCard").hidden = view !== "machines";
   $("offerBox").hidden = view !== "offer";
@@ -2217,6 +2223,31 @@ function drawMarket() {
 }
 const toAnswer = () => canManage() ? bookings.filter(b => b.my_turn && !lastOffer(b).refused).length : 0;
 const marketNote = text => { $("mNote").textContent = text; $("mNote").hidden = false; };
+
+// ---- free tests of partners' machines ----
+let trials = [];
+const lastTrial = id => trials.find(t => t.node_id === id && !["failed", "cancelled"].includes(t.state));
+const mbs = v => v ? `${Math.round(v).toLocaleString("en")} MB/s` : "–";
+async function loadTrials() { trials = me.consumer ? await (await api("/v1/trials")).json() ?? [] : []; }
+async function tryMachine(o) {
+  if (!await ask({ title: `Test machine #${o.id} for free?`, text: `A short test runs on this machine of ${org(o.company)}.`, ok: "Start the test",
+    points: ["It costs you nothing.", "It measures the processor and the disk" + (o.gpus ? ", and shows the graphics card a job sees." : "."), "It takes about 15 seconds once it runs. The first time, the machine may have to download the test program.", "One test for each machine every 30 days. To try your own program, deploy a normal job with a short time limit."] })) return;
+  return run(async () => {
+    await api("/v1/trials", { method: "POST", body: JSON.stringify({ node_id: o.id }) });
+    await refresh();
+    marketNote("The test has started. The result appears under Machines you tested.");
+  });
+}
+function drawTrials() {
+  rows($("tryList"), trials, t => {
+    const o = offers.find(o => o.id === t.node_id), name = el("td", `Machine #${t.node_id}`, "name"), size = [`${t.cpu} CPU`, ...t.gpus ? [t.gpu.length ? t.gpu.join("; ") : `${t.gpus} GPU`] : []];
+    name.append(el("span", [org(t.company), ...size].join(" · "), "sub"));
+    const state = cell(badge(t.state === "assigned" ? "running" : t.state));
+    state.append(el("span", when(t.created_at), "sub"));
+    return [name, state, el("td", mbs(t.core_mb_s)), el("td", mbs(t.all_mb_s)), el("td", mbs(t.disk_mb_s)), el("td", t.start_s ? `${t.start_s} s` : "–"), el("td", o ? offerPrice(o) : "–"),
+      cell(o && !o.ends_at ? button("Deploy", () => openDeploy(0, o.id)) : el("span", "Not available now", "sub"), "right nowrap")];
+  }, "");
+}
 
 // ---- machines a company waits for ----
 let watches = [];
@@ -3281,7 +3312,11 @@ function draw() {
   if (page === "hardware") drawHardware();
   if (page === "billing") run(drawBilling);
   if (page === "market") drawMarket();
-  if (page === "market" && shownPage !== location.hash && me.consumer && me.company) run(async () => { watches = await (await api("/v1/watches")).json() ?? []; drawWatches(); });
+  if (page === "market" && shownPage !== location.hash && me.consumer) run(async () => {
+    if (me.company) watches = await (await api("/v1/watches")).json() ?? [];
+    await loadTrials();
+    drawMarket();
+  });
   if (page === "ci") run(drawCI);
   if (page === "ai") run(drawKeys);
   if (page === "settings") drawSettings();
@@ -3319,6 +3354,7 @@ async function refresh() {
   }
   if (me.pricing) bill = await (await api("/v1/billing")).json();
   watches = me.consumer && me.company && route().page === "market" ? await (await api("/v1/watches")).json() ?? [] : watches;
+  if (route().page === "market") await loadTrials();
   bookings = me.pricing && me.company ? await (await api("/v1/bookings")).json() ?? [] : [];
   if ($("hardware").open) watchConnect();
   if ($("share").open) drawShare();

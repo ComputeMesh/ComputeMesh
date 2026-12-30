@@ -6,7 +6,8 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Where to start
 
-- **Something is broken or missing:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose).
+- **You miss something, or it could be better:** [request a feature or an improvement](https://github.com/ComputeMesh/ComputeMesh/issues/new?template=idea.yml).
+- **Something is broken:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose).
 - **You want to write code:** look for issues labelled `good first issue`, and say there that you are working on it.
 - **A larger change:** open an issue first, so that we agree on the approach before you spend time on it.
 - **A security problem:** do not open an issue. Follow [SECURITY.md](SECURITY.md).

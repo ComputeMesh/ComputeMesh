@@ -166,7 +166,7 @@ func reply(w http.ResponseWriter, v any) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrCheckFailed), errors.Is(err, store.ErrManyWatches), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow),
+	case errors.Is(err, store.ErrNoPrice), errors.Is(err, store.ErrSetPrice), errors.Is(err, store.ErrCheckFailed), errors.Is(err, store.ErrManyWatches), errors.Is(err, store.ErrNoTrial), errors.Is(err, store.ErrGone), errors.Is(err, store.ErrNoMachine), errors.Is(err, store.ErrNeedsAllow),
 		errors.Is(err, store.ErrNotBookable), errors.Is(err, store.ErrBookHours), errors.Is(err, store.ErrBookingShort):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrNotFound):
@@ -175,7 +175,8 @@ func fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrStorageInUse):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish):
+	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish),
+		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
 		errors.Is(err, store.ErrOffers), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),
@@ -422,6 +423,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/watches", s.consumer(s.watches))
 	m.HandleFunc("POST /v1/watches", s.consumer(s.addWatch))
 	m.HandleFunc("DELETE /v1/watches/{id}", s.consumer(s.deleteWatch))
+	m.HandleFunc("POST /v1/nodes/{id}/trials", s.provider(s.setTrials))
+	m.HandleFunc("GET /v1/trials", s.consumer(s.trials))
+	m.HandleFunc("POST /v1/trials", s.consumer(s.try))
 	m.HandleFunc("GET /v1/bookings", s.user(s.bookings))
 	m.HandleFunc("POST /v1/bookings", s.consumer(s.askBooking))
 	m.HandleFunc("POST /v1/bookings/{id}/offer", s.user(s.offerBooking))

@@ -84,6 +84,8 @@ type Job struct {
 	GPUMemMB int `json:"gpu_mem_mb,omitempty"`
 	// Volume names files kept at /data between runs, in the customer's storage.
 	Volume string `json:"volume,omitempty"`
+	// Trial is a free test of the target. Only the server sets it: see trial.go.
+	Trial bool `json:"-"`
 	// SSHKey makes the job a pod: the holder of its private key may open a shell.
 	SSHKey string `json:"ssh_key,omitempty"`
 	// WebPort makes the job a pod with a web app listening on this port.
@@ -209,7 +211,11 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 			} else if err != nil {
 				return err
 			}
-			if err := bookedJob(ctx, tx, &j); err != nil {
+			if j.Trial {
+				if err := mayTry(ctx, tx, j); err != nil {
+					return err
+				}
+			} else if err := bookedJob(ctx, tx, &j); err != nil {
 				return err
 			}
 		}
@@ -231,9 +237,9 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0)) RETURNING id`,
-			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id, trial_node)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0),CASE WHEN $44::boolean THEN NULLIF($12::bigint,0) END) RETURNING id`,
+			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking, j.Trial).Scan(&id)
 	})
 	return id, err
 }

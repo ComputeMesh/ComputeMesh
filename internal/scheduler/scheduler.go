@@ -36,6 +36,9 @@ func (s Scheduler) Expire(ctx context.Context) error {
 	if _, err := s.DB.Exec(ctx, takeBack, 0); err != nil {
 		return err
 	}
+	if err := s.EndTrials(ctx); err != nil {
+		return err
+	}
 	if err := s.FinishRemovals(ctx); err != nil {
 		return err
 	}
@@ -66,7 +69,8 @@ const (
 	underWork = `COALESCE(n.maint_to > now() AND n.maint_from <= now() + CASE WHEN j.interruptible OR j.booking_id IS NOT NULL OR j.account_id IS NOT DISTINCT FROM n.account_id
 		THEN interval '10 minutes' ELSE j.timeout_s * interval '1 second' END, false)`
 	// unpaid: a job for its company's own machines, which nobody else is paid for.
-	unpaid = `(j.rate IS NULL AND j.booking_id IS NULL AND j.account_id IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id)`
+	// A free test of a partner's machine is not one: its owner allowed it.
+	unpaid = `(j.trial_node IS NULL AND j.rate IS NULL AND j.booking_id IS NULL AND j.account_id IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id)`
 )
 
 const takeBack = `WITH taken AS (
@@ -102,6 +106,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  AND (j.restart_at IS NULL OR j.restart_at <= now())
 			  AND j.cpu <= n.cpu AND j.mem_mb <= n.mem_mb AND j.disk_mb <= n.disk_mb AND j.arch = n.arch AND j.gpus <= n.gpus AND (j.gpus = 0 OR j.gpu_mem_mb <= n.gpu_mem_mb)
 			  AND (j.target_node IS NULL OR j.target_node = n.id)
+			  AND (j.trial_node IS NULL OR (j.trial_node = n.id AND n.trials))
 			  AND (NOT j.cluster OR (n.isolated AND (n.clusters OR j.account_id IS NOT DISTINCT FROM n.account_id)))
 			  AND (NOT j.network OR j.account_id IS NOT DISTINCT FROM n.account_id)
 			  -- sealed jobs go to confidential machines, and those take nothing else

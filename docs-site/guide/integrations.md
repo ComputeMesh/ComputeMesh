@@ -40,6 +40,10 @@ These pages also exist as plain text, so an assistant can read them without the 
 - [docs.computemesh.io/llms.txt](https://docs.computemesh.io/llms.txt) lists all pages, with a link to each as Markdown.
 - [docs.computemesh.io/llms-full.txt](https://docs.computemesh.io/llms-full.txt) holds everything in one file.
 
+### Choose a machine
+
+An assistant can compare machines before it spends anything. For example: "Test all the machines I can test for free, and tell me which one gives the most speed for its price." It starts the [free tests](./run-jobs#test-a-machine-for-free) and reads the results. This needs a key that can run jobs.
+
 ### Negotiate bookings
 
 With a Manager or Admin key, an assistant can also [book machines](./bookings) and negotiate the price, for a consumer or a provider. For example: "Ask for machine 12 for 30 days. Start at 50 euros and do not go over 65 without asking me."

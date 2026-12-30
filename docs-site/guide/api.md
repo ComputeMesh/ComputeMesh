@@ -86,6 +86,9 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, and its `book_day` and `book_min` prices | Manager |
 | `POST /v1/nodes/{id}/test` | Asks a machine to [check itself](./providers#the-machine-check) when it is next free | Manager |
 | `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./providers#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
+| `POST /v1/nodes/{id}/trials` | Whether partners may [test a machine for free](./providers#let-partners-test-it): `on` | Manager |
+| `POST /v1/trials` | Starts a [free test](./run-jobs#test-a-machine-for-free) of a partner's machine: `node_id` | Jobs |
+| `GET /v1/trials` | Your tests of the last 30 days and what they measured | Viewer |
 | `GET /v1/watches` | The machines you [wait for](./run-jobs#wait-for-a-machine) | Viewer |
 | `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
 | `DELETE /v1/watches/{id}` | Stops waiting | Jobs |

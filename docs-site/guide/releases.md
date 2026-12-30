@@ -27,6 +27,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
 - Lists of usual values in forms, with **Other** for your own
 - [Machine check](./providers#the-machine-check): each machine shows when it was last tested, and the results
+- [Test a partner's machine for free](./run-jobs#test-a-machine-for-free) before you use or book it, where its provider allows it. Also for AI assistants
 - [Planned maintenance](./providers#plan-maintenance), announced to partners at least 24 hours before
 - [Tell me when it's free](./run-jobs#wait-for-a-machine): one message when a machine you need is available
 - [Low credit message](./pricing#what-happens-when-my-credit-reaches-zero), by email and chat
