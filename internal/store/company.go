@@ -118,6 +118,14 @@ func (s *Store) Suspended(ctx context.Context, account int64) (on bool, err erro
 	return on, err
 }
 
+// revokeKeysOf revokes the keys a person made. Older keys made with another key
+// name the company instead of a person, so they go too.
+func (s *Store) revokeKeysOf(ctx context.Context, account int64, username string) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM access_keys WHERE account_id=$1 AND (created_by=$2
+		OR created_by=(SELECT name FROM accounts WHERE id=$1))`, account, username)
+	return err
+}
+
 // Block refuses a removed person at once, and revokes the keys they made.
 func (s *Store) Block(ctx context.Context, account int64, subject, username string, on bool) error {
 	if !on {
@@ -127,7 +135,7 @@ func (s *Store) Block(ctx context.Context, account int64, subject, username stri
 	if _, err := s.DB.Exec(ctx, `INSERT INTO blocked_users VALUES ($1) ON CONFLICT DO NOTHING`, subject); err != nil {
 		return err
 	}
-	_, err := s.DB.Exec(ctx, `DELETE FROM access_keys WHERE account_id=$1 AND created_by=$2`, account, username)
+	err := s.revokeKeysOf(ctx, account, username)
 	return err
 }
 
@@ -144,7 +152,7 @@ func (s *Store) SetRights(ctx context.Context, account int64, subject, username 
 		subject, admin, consumer, provider); err != nil || !reduced {
 		return err
 	}
-	_, err := s.DB.Exec(ctx, `DELETE FROM access_keys WHERE account_id=$1 AND created_by=$2`, account, username)
+	err := s.revokeKeysOf(ctx, account, username)
 	return err
 }
 

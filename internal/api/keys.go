@@ -102,5 +102,8 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, u store.User)
 func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request, u store.User) {
 	if err := s.Sched.RevokeAccessKey(r.Context(), u, pathID(r)); err != nil {
 		fail(w, err)
+		return
 	}
+	// Connections opened with a key are held in the account's name.
+	s.apps.drop(account(u.ID), u.Account)
 }

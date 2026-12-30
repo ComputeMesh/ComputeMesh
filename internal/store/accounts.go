@@ -20,6 +20,7 @@ type User struct {
 	Consumer     bool   // may deploy jobs
 	Provider     bool   // may share hardware
 	KeyRole      string // set when signed in with an access key
+	KeyBy        string // the person that access key belongs to
 }
 
 func (u User) Admin() bool { return u.ID == nil }

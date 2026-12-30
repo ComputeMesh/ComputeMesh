@@ -213,6 +213,9 @@ func (s *Store) SSHPort(ctx context.Context, node int64) (port int, err error) {
 
 // SetPlace records where a machine is and what powers it. Only its owner can.
 func (s *Store) SetPlace(ctx context.Context, u User, node int64, country string, green, probes bool) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
 	tag, err := s.DB.Exec(ctx, `UPDATE nodes SET green=$4, probes=$5,
 		-- what the cloud provider says is not the owner's to change
 		country=CASE WHEN cloud='' THEN $3 ELSE country END,
@@ -238,6 +241,9 @@ func (s *Store) VerifyPlace(ctx context.Context, node int64, verified bool) erro
 
 // SetPrivate changes who may use a machine. Only its owner or the operator can.
 func (s *Store) SetPrivate(ctx context.Context, u User, node int64, private bool) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
 	if !private && s.Pricing != nil && u.ID != nil {
 		var unpriced bool
 		err := s.DB.QueryRow(ctx, `SELECT price = 0 FROM nodes WHERE id=$1 AND account_id=$2`, node, u.ID).Scan(&unpriced)

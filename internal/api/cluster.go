@@ -74,7 +74,7 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request, u store.U
 		return
 	}
 	j := store.Job{Name: name, Image: "kubernetes", Cluster: true, AccountID: u.ID, Target: req.Node, Arch: fits.Arch,
-		CPU: req.CPU, MemMB: req.MemMB, DiskMB: clusterDiskMB, TimeoutS: req.Hours * 3600, InputKey: "in-" + Token()}
+		CPU: req.CPU, MemMB: req.MemMB, DiskMB: clusterDiskMB, TimeoutS: req.Hours * 3600, InputKey: "in-" + Token(), Room: s.maxJobs()}
 	if err := s.Blobs.Put(j.InputKey, strings.NewReader("")); err != nil {
 		fail(w, err)
 		return

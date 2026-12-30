@@ -26,11 +26,19 @@ func Address(s string) (string, error) {
 	return "https://" + strings.ToLower(u.Host), nil
 }
 
-var carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
+// special are ranges no public service uses. The IPv6 ones carry an IPv4 address
+// inside, which could be a private one.
+var special = func() (list []netip.Prefix) {
+	for _, p := range []string{"100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
+		"::/96", "64:ff9b::/96", "64:ff9b:1::/48", "2001::/32", "2002::/16"} {
+		list = append(list, netip.MustParsePrefix(p))
+	}
+	return list
+}()
 
 func public(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !carrierNAT.Contains(ip)
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !slices.ContainsFunc(special, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
 // Client calls an address a user chose. It follows no redirects and, unless the

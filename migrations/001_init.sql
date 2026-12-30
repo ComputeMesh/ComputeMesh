@@ -512,3 +512,6 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web boolean NOT NULL DEFAULT false;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_cert text NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_key text NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS web_cert_at timestamptz;
+
+-- The highest price a job's owner chose, kept for running it again; 0 is none.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS max_price bigint NOT NULL DEFAULT 0;

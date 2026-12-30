@@ -1150,7 +1150,7 @@ function drawHardware() {
     const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), sharing = cell(el("span", s.label, "badge " + s.tone));
     const where = el("td");
     if (n.country) where.append(el("strong", whereText(n)), el("span", whereFrom(n), "sub"));
-    else if (ownMachine(n)) where.append(button("Set location", () => openPlace(n)));
+    else if (ownMachine(n) && canManage()) where.append(button("Set location", () => openPlace(n)));
     else where.append(el("span", "Not stated", "muted"));
     if (n.green) where.append(leaf());
     if (n.online && n.ping_ms) where.append(el("span", `${n.ping_ms} ms to server`, "sub"));
@@ -1167,7 +1167,7 @@ function drawHardware() {
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
-      ...(ownMachine(n) ? [["Location and power…", () => openPlace(n)]] : []),
+      ...(ownMachine(n) && canManage() ? [["Location and power…", () => openPlace(n)]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
@@ -1569,7 +1569,7 @@ const terms = who => [`${who} can read the data of jobs that run on its machines
   "The price is fixed when you deploy. The machine is released when the job ends.", "Either side can end the partnership at any time."];
 const requestAccess = async c => await ask({ title: `Request access to ${org(c.name)}`,
   text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(org(c.name))],
-  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`Request sent to ${org(c.name)}. Their admin has to accept it. You can follow it under Partners.`));
+  consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`Request sent to ${org(c.name)}. Waiting for them to accept. You can follow it under Partners.`));
 const acceptPartner = async company => await ask({ title: `Accept ${org(company)}?`,
   text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${org(company)}'s jobs that run on your machines, and must handle it responsibly.`,
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,

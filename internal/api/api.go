@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"golang.org/x/crypto/ssh"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -173,6 +174,10 @@ func fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrFunds):
 		http.Error(w, err.Error(), http.StatusPaymentRequired)
+	case errors.Is(err, store.ErrRoom):
+		http.Error(w, err.Error(), http.StatusTooManyRequests)
+	case store.BadValue(err):
+		http.Error(w, "a value is too large, or holds a character that cannot be stored", http.StatusBadRequest)
 	default:
 		log.Print(err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -317,7 +322,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}/evidence", s.owned(s.evidence))
 	m.HandleFunc("POST /v1/jobs/{id}/key", s.owned(s.putKey))
 	m.HandleFunc("POST /v1/nodes/{id}/clusters", s.provider(s.setClusters))
-	m.HandleFunc("GET /v1/jobs/{id}", s.owned(s.get))
+	m.HandleFunc("GET /v1/jobs/{id}", s.consumer(s.get))
 	m.HandleFunc("POST /v1/jobs/{id}/rerun", s.owned(s.rerun))
 	for _, method := range []string{"GET", "POST"} {
 		m.HandleFunc(method+" /v1/endpoints/{id}/{path...}", s.owned(s.ask))
@@ -775,8 +780,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	if !(approved || pinned.MatchString(j.Image)) || j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
-		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" {
-		http.Error(w, "image must be pinned by digest and limits must be positive", http.StatusBadRequest)
+		j.TimeoutS < 1 || j.TimeoutS > 86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" ||
+		max(j.CPU, j.MemMB, j.DiskMB, j.GPUs, j.GPUMemMB) > math.MaxInt32 {
+		http.Error(w, "image must be pinned by digest and limits must be positive, and not larger than any machine", http.StatusBadRequest)
 		return
 	}
 	// A job that can never fit would wait for ever.
@@ -908,10 +914,15 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 		http.Error(w, "checking needs any available machine, so a second one can be used", http.StatusBadRequest)
 		return
 	}
-	if err := s.room(r.Context(), u.ID, max(req.Split, 1)); err != nil {
+	more := max(req.Split, 1)
+	if req.Verify {
+		more = 2
+	}
+	if err := s.room(r.Context(), u.ID, more); err != nil {
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
 		return
 	}
+	j.Room = s.maxJobs() // checked again for each job as it is stored
 	j.InputKey = "in-" + Token()
 	if req.Split > 1 {
 		s.submitParts(w, r, j, req)
@@ -991,7 +1002,11 @@ func (s *Server) submitParts(w http.ResponseWriter, r *http.Request, j store.Job
 	reply(w, map[string]int64{"id": ids[0], "parts": int64(len(ids))})
 }
 
-func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+func (s *Server) get(w http.ResponseWriter, r *http.Request, u store.User) {
+	if err := s.Sched.Owns(r.Context(), u, pathID(r)); err != nil {
+		fail(w, err)
+		return
+	}
 	j, err := s.Sched.Job(r.Context(), pathID(r))
 	if err != nil {
 		fail(w, err)
@@ -1006,7 +1021,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		j.Env = nil // keys and CI tokens are not for reading back
 	}
 	erased := envErased(j)
-	if erased {
+	if erased || u.KeyRole == "viewer" { // they often hold passwords
 		j.Env = nil
 	}
 	why, err := s.Sched.Waiting(r.Context(), []int64{j.ID})
@@ -1201,7 +1216,7 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the storage links were erased when the job ended: deploy it again with new ones", http.StatusBadRequest)
 		return
 	}
-	j.BatchID, j.CheckOf = 0, 0
+	j.BatchID, j.CheckOf, j.Room = 0, 0, s.maxJobs()
 	id, err := s.Sched.CreateJob(r.Context(), j)
 	if err != nil {
 		fail(w, err)

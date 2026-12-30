@@ -450,6 +450,7 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	if reduced || !m.Enabled {
 		s.apps.drop(id, m.Username)
+		s.apps.drop(id, company) // opened with an access key
 	}
 	if err == nil && !m.Enabled {
 		err = s.Sched.Subscribe(r.Context(), &id, m.Username, "", false)

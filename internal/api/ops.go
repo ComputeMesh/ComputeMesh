@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,15 +22,14 @@ import (
 // defaultMaxJobs is how many jobs one account may have waiting or running.
 const defaultMaxJobs = 100
 
+func (s *Server) maxJobs() int { return cmp.Or(s.MaxJobs, defaultMaxJobs) }
+
 // room reports whether an account may queue more jobs.
 func (s *Server) room(ctx context.Context, account *int64, more int) error {
 	if account == nil {
 		return nil // the operator
 	}
-	limit := s.MaxJobs
-	if limit == 0 {
-		limit = defaultMaxJobs
-	}
+	limit := s.maxJobs()
 	n, err := s.Sched.Unfinished(ctx, account)
 	if err == nil && n+more > limit {
 		err = fmt.Errorf("you may have %d jobs waiting or running; you have %d: wait for some to finish", limit, n)
