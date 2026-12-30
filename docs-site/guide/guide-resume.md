@@ -47,7 +47,7 @@ Three things matter:
 ## 2. Run it
 
 1. Put the script in your storage as `steps.py`.
-2. Choose **Deploy job**, **Custom container**, and an image with Python, pinned by digest.
+2. Choose **Deploy job**, **Run my own code**, **Custom container**, and an image with Python, pinned by digest.
 3. As the command, enter `exec python /in/input`. With `exec`, the program itself gets the signal.
 4. Pick `steps.py` as the input, and give the job a **Volume** name.
 

@@ -34,7 +34,7 @@ Put `job.zip` in your storage.
 
 ## 3. Run it
 
-1. Choose **Deploy job**, then **Run Python script**.
+1. Choose **Deploy job**, **Run my own code**, then **Run Python script**.
 2. Pick `job.zip` as the input, and choose a size and a time limit.
 3. Choose **Deploy job**.
 
@@ -57,6 +57,6 @@ FR,7.00
 ## Good to know
 
 - What you write to `/out/result` is the result. If you write none, it is whatever the script prints.
-- There is no network, so `pip install` does not work. For other packages, build your own image and use **Custom container**.
+- There is no network, so `pip install` does not work. For other packages, build your own image and use **Run my own code**, **Custom container**.
 - The script itself can also be the input, as a single `.py` file, if it needs no data.
 - If the script fails, the job's log shows the error, where logs are kept. You pay for the time used.

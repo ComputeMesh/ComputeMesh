@@ -697,15 +697,17 @@
 <dialog id="submit" class="drawer" aria-labelledby="deployTitle">
   <form id="submitForm">
     <header>
-      <div><h2 id="deployTitle">Deploy a job</h2><p class="muted" id="deploySub">Choose a task, add your file and deploy.</p></div>
+      <div><h2 id="deployTitle">Deploy a job</h2><p class="muted" id="deploySub">Say what you want to do, add your file and deploy.</p></div>
       <button type="button" id="asYaml" class="ghost">Edit as YAML</button>
     </header>
 
     <div class="body">
       <label id="yamlBox" hidden>Kubernetes Job (supported fields only)<textarea name="yaml" rows="20" spellcheck="false"></textarea></label>
       <div id="formBox">
-        <section><h3><b>1</b> What do you want to run?</h3>
-          <div id="typeCards" class="cards"></div>
+        <section><h3><b>1</b> What do you want to do?</h3>
+          <div id="goalCards" class="cards"></div>
+          <div id="taskBox" class="field" hidden><p class="fieldName">Choose how</p><div id="typeCards" class="cards"></div></div>
+          <p class="info" id="agentNote" hidden>An agent runs on your own machines only, with network access, and starts again whenever it ends. Give your image and command here, and its keys as environment variables under More options.</p>
           <div id="sqlBox" hidden>
             <label>SQL query<textarea name="sql" class="mono" rows="5" spellcheck="false" placeholder="SELECT country, sum(amount) AS total FROM input GROUP BY country"></textarea></label>
             <p class="muted">Your file is the table <code>input</code>. In a zip, each file is a table with the file's name. The query uses DuckDB's SQL. The machine's owner can read it.</p>
@@ -715,7 +717,7 @@
             <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
             <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
             <div id="recipeBox" class="info" hidden><strong>Not tested on a GPU yet. Check it with a small file first.</strong><ul id="recipeHelp"></ul></div>
-            <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>. It has no network.</p>
+            <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>.<span id="offlineNote"> It has no network.</span></p>
           </div>
         </section>
       </div>
@@ -836,22 +838,10 @@
 <dialog id="hardware" class="drawer" aria-labelledby="hardwareTitle">
   <form id="hardwareForm">
     <header>
-      <div><h2 id="hardwareTitle">Add hardware</h2><p class="muted">Run one command. The machine reports its own CPU, memory, disk and GPUs.</p></div>
+      <div><h2 id="hardwareTitle">Add hardware</h2><p class="muted">Run one command. The machine finds out by itself what it is and what it can offer.</p></div>
     </header>
     <div class="body">
-      <section><h3><b>1</b> What do you want to add?</h3>
-        <div class="cards">
-          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Linux or Mac machine</strong><span>A server, PC or cloud virtual machine</span><em>Can be shared with partners</em></label>
-          <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Linux with Firecracker</strong><span>A microVM for each job, on a machine with KVM</span><em>Can be shared, batch jobs</em></label>
-          <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>Import any cluster with one kubectl command</span><em>Can be shared, with gVisor</em></label>
-          <label class="choice"><input type="radio" name="kind" value="container"><strong>Docker host</strong><span>The agent runs as a container</span><em>Can be shared, with gVisor</em></label>
-        </div>
-        <p class="muted" id="needs"></p>
-        <details id="winStep" hidden><summary>On Windows (early: jobs start slowly)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
-        <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
-        <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
-      </section>
-      <section><h3><b>2</b> About this machine</h3>
+      <section><h3><b>1</b> About this machine</h3>
         <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
         <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Install the ready-made AI job types</strong><small>With their models: a download of a few GB, the first time.</small></span></label>
         <details><summary>Limit what you share (optional)</summary>
@@ -863,13 +853,26 @@
           </div>
         </details>
       </section>
-      <section><h3><b>3</b> Run this command</h3>
+      <section><h3><b>2</b> Run this command on the machine</h3>
         <pre id="command">Creating your command…</pre>
         <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted">Works once, for 1 hour.</span></div>
         <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>
+        <p class="muted" id="needs"></p>
+        <details id="winStep" hidden><summary>On Windows (early: jobs start slowly)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
+        <details id="ways"><summary>Kubernetes cluster, or another way to add it</summary>
+          <p class="muted">The command above changes with your choice.</p>
+          <div class="cards two">
+            <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Automatic <em class="badge">Recommended</em></strong><span>The machine finds out what it can do</span></label>
+            <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>One kubectl command, for any cluster</span></label>
+            <label class="choice"><input type="radio" name="kind" value="container"><strong>Agent in a container</strong><span>On a Docker host, without installing the agent on it</span></label>
+            <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Firecracker</strong><span>A microVM for each job. Linux with KVM, batch jobs only</span></label>
+          </div>
+          <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
+        </details>
+        <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
       </section>
-      <section><h3><b>4</b> Set a price and share it</h3>
-        <p id="connect" role="status"></p>
+      <section><h3><b>3</b> Follow your machine</h3>
+        <ul id="connect" class="checks" role="status"></ul>
         <div><button type="button" id="connectShare" hidden>Set price and share</button></div>
       </section>
     </div>

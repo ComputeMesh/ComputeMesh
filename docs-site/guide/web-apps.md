@@ -10,7 +10,7 @@ The operator must switch web apps on, and the machine must [offer SSH and web ap
 
 ## Start an app
 
-1. Choose **Custom container** and an image, pinned by digest.
+1. Choose **Run my own code**, **Custom container** and an image, pinned by digest.
 2. Leave the command empty to use the image's own, or enter one.
 3. Enter the **Web app port**, the port your app listens on, from 1024 to 65535.
 4. When the job runs, choose **Open app** on its page. The first app on a machine can take a few minutes to get its secure address.

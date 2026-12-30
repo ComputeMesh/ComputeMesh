@@ -21,7 +21,7 @@ Choose **Notebook** when you deploy. When the job is running, choose **Open note
 
 ## Model endpoints
 
-To keep a model running and send it requests, choose **Custom container**, enter a model server image pinned by digest, and set the **port** it listens on. The image must contain `curl`.
+To keep a model running and send it requests, choose **Run my own code**, **Custom container**, enter a model server image pinned by digest, and set the **port** it listens on. The image must contain `curl`.
 
 Requests go to `/v1/endpoints/<job number>/...` with an access key that has the **Jobs** role:
 

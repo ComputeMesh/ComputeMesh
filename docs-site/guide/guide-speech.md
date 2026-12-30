@@ -10,7 +10,7 @@ Put the audio file in your storage. For a video, run the task **Extract audio** 
 
 ## 2. Run it
 
-1. Choose **Deploy job**, then **Speech to text**.
+1. Choose **Deploy job**, **Turn speech into text**, then **Speech to text**.
 2. Pick the recording as the input.
 3. Keep the suggested memory, 8 GB.
 4. Allow **Standard** isolation. Graphics cards run in the gVisor sandbox, not in a virtual machine.

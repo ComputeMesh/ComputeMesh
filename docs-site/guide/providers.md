@@ -26,7 +26,9 @@ No incoming port is needed, except to [offer SSH](#offer-ssh).
 
 ## Add a machine
 
-Choose **Add hardware**, then run the command shown on the machine. It reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+Choose **Add hardware**, then run the command shown on the machine. It finds out by itself what the machine is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+
+Leave the panel open to follow the machine: connected, protection chosen, tested, shared. If something is missing or the test fails, it says so there.
 
 ## The machine check
 

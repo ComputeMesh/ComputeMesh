@@ -1,6 +1,6 @@
 # AI agents
 
-An AI agent usually needs to call a model service or another API. Tick **Network access** when deploying to allow that.
+An AI agent usually needs to call a model service or another API. In **Deploy job**, choose **Run an AI agent**: it switches on **Network access** and **Always on** for you. You can untick both under **More options**.
 
 - It runs **only on your own machines**, and is free.
 - Only a company admin (or an individual on their own account) can start one.

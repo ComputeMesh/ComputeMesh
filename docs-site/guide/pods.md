@@ -12,7 +12,7 @@ Give a job your **SSH public key** and it becomes a pod: it runs until its time 
 ## Start a pod
 
 1. **Once:** save your public key under **Settings**, **SSH keys**. It is the line in `~/.ssh/id_ed25519.pub`. If you have none, make one with `ssh-keygen -t ed25519`. You can also add it while deploying your first pod.
-2. Choose **Custom container** with an image that has `sh`, and pick your key under **SSH**. Leave the command empty.
+2. Choose **Run my own code**, **Custom container** with an image that has `sh`, and pick your key under **SSH**. Leave the command empty.
 3. When the pod is running, its page shows the command and the machine's host key:
 
 ```sh

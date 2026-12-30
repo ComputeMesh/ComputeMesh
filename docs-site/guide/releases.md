@@ -23,6 +23,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - With your own image, a command that starts with `sh` now replaces the image's entrypoint.
 
 **New**
+- **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.
+- **Add hardware** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
 - [Book a machine](./bookings) for days or months, at a price both companies negotiate. Also through the API and AI assistants
 - [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
 - Lists of usual values in forms, with **Other** for your own

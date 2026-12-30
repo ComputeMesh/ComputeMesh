@@ -430,6 +430,8 @@ async function clone(id) {
   f.always.checked = !!job.always;
   f.isolation.value = job.allow_standard ? "standard" : "isolated";
   pick("type", job.type ?? "");
+  pick("goal", Object.keys(GOALS).find(g => job.type && tasksOf(g).includes(job.type)) ?? (job.network && canManage() ? "agent" : "code"));
+  showGoal();
   f.image.value = job.type ? "" : job.image;
   const shell = cmd.length === 3 && cmd[0] === "sh" && cmd[1] === "-c";
   f.command.value = shell ? cmd[2] : "";
@@ -878,10 +880,11 @@ function firstSteps() {
   return steps;
 }
 
-function checkRow([label, done, hint, href]) {
+function checkRow([label, done, hint, href, found]) {
   const li = el("li", "", done ? "ok" : ""), words = el("div");
   words.append(el("strong", label));
   if (!done) { const h = el(href ? "a" : "small", hint); if (href) h.href = href; words.append(h); }
+  if (done && found) words.append(el("small", found));
   li.append(el("span", done ? "✓" : "", "tick"), words);
   li.ariaLabel = `${label}: ${done ? "done" : "to do"}`;
   return li;
@@ -3469,10 +3472,10 @@ function pickType() {
   const f = $("submitForm").elements;
   const t = types.find(t => t.id === f.type.value);
   const recipe = RECIPES[f.type.value];
-  $("custom").hidden = !!t;
+  $("custom").hidden = !!t || !f.goal.value;
   $("recipeBox").hidden = !recipe;
   if (recipe) $("recipeHelp").replaceChildren(...[...recipe.help, "The first run on a machine downloads the image, which counts towards the time limit.", ...recipe.model && !hasBucket() ? ["This needs connected storage for the model. Connect it on the Storage page."] : []].map(t => el("li", t)));
-  f.image.required = f.command.required = !t;
+  f.image.required = f.command.required = !t && !!f.goal.value;
   $("sqlBox").hidden = t?.id !== "sql";
   f.sql.required = t?.id === "sql";
   f.file.accept = t ? t.accept : "";
@@ -3533,15 +3536,16 @@ $("asYaml").onclick = () => {
 // Speaks up before Deploy only when there is something to do or to wait for,
 // and always with the next step.
 function readiness(f) {
+  if (!f.goal.value) return { tone: "todo", text: "First choose what you want to do." };
   const chosen = +f.node.value, networked = f.network.checked;
   const own = deployable().filter(takesForms).map(n => ({ ...n, ssh: offersSSH(n), web: offersWeb(n), mine: true, standard: !n.isolated && n.sandboxed, offline: !n.online || n.paused }));
   const spot = f.plan.value === "spot";
   let list = [...own, ...(networked ? [] : offers.filter(o => takesForms(o) && !o.ends_at && (o.partner || f.public.checked)))];
   if (chosen) list = list.filter(m => m.id === chosen);
   // A ready-made type may need more memory than the size chosen.
-  const type = types.find(t => t.id === f.type.value), least = type?.mem_mb ?? 0;
+  const type = types.find(t => t.id === f.type.value), least = type?.mem_mb ?? 0, gpus = Math.max(+f.gpu.value, type?.gpus ?? 0);
   const mem = Math.max(+f.mem.value, least);
-  const fits = m => m.cpu >= +f.cpu.value && m.mem_mb >= mem && m.disk_mb >= +f.disk.value && m.gpus >= +f.gpu.value;
+  const fits = m => m.cpu >= +f.cpu.value && m.mem_mb >= mem && m.disk_mb >= +f.disk.value && m.gpus >= gpus;
   const safe = m => m.mine || !m.standard || f.isolation.value === "standard";
   const there = m => inPlace(m, f.country.value);
   const market = ["Find a machine", () => { $("submit").close(); location.hash = "#/market"; }];
@@ -3571,10 +3575,12 @@ function readiness(f) {
   }
   if (!list.length) return { tone: "todo", text: networked ? "Network access needs a machine of your own." : "You have no machine to run this on yet.",
     fix: networked ? null : market };
+  if (gpus && !list.some(m => m.gpus >= gpus)) return { tone: "todo", text: chosen ? "This needs a GPU, and this machine offers none." : "This needs a GPU, and no machine you can use offers one.",
+    fix: chosen ? ["Use any machine", () => pick("node", "0")] : market };
   const sized = list.filter(fits);
   if (!sized.length) {
     // The biggest machine that could still run this task if the job asked for less.
-    const best = list.filter(m => m.mem_mb >= Math.max(least, 16) && m.gpus >= +f.gpu.value).sort((a, b) => b.mem_mb - a.mem_mb)[0];
+    const best = list.filter(m => m.mem_mb >= Math.max(least, 16) && m.gpus >= gpus).sort((a, b) => b.mem_mb - a.mem_mb)[0];
     if (!best) return { tone: "todo", text: least > 0 ? `${type.name} needs ${amount(least)} of memory, more than your machines offer.` : "Your machines cannot run this.", fix: market };
     const cpu = Math.min(+f.cpu.value, best.cpu), mb = Math.min(+f.mem.value, best.mem_mb), disk = Math.min(+f.disk.value, best.disk_mb);
     return { tone: "todo", text: "This size is bigger than your machines.",
@@ -3643,58 +3649,103 @@ const RECIPES = {
     env: work, size: [4, 16384, 20480, 14400], file: "Training examples, one JSON per line", model: true,
     help: ["Input: one example per line, such as {\"messages\": [{\"role\": \"user\", \"content\": \"…\"}, {\"role\": \"assistant\", \"content\": \"…\"}]}.", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "Result: a .tar.gz with the trained LoRA adapter. The image holds TRL 1.21 (8 GB)."] },
 };
-const TEMPLATES = { // id: [group, title, what you get]
-  "pdf-text": ["Documents", "Extract text from PDF", "PDF in, plain text out"],
-  "ocr": ["Documents", "Read text from image", "Scanned page or photo, English"],
-  "classify": ["Text and AI", "Classify text", "Sort lines into your own labels"],
-  "embeddings": ["Text and AI", "Create embeddings", "Vectors for search and RAG"],
-  "search": ["Text and AI", "Search by meaning", "Question on line 1, texts below"],
-  "duplicates": ["Text and AI", "Find similar lines", "Same meaning, different words"],
-  "redact": ["Data and media", "Hide personal data", "Emails, phones, cards, IBANs"],
-  "ocr-zip": ["Documents", "Read many images", "Zip of scans in, zip of text out"],
-  "pdf-pages": ["Documents", "PDF to images", "One PNG per page, zipped"],
-  "resize-zip": ["Data and media", "Resize images", "Zip in, smaller JPGs out"],
-  "audio-mp3": ["Data and media", "Extract audio", "MP3 from video or audio"],
-  "evaluate": ["Text and AI", "Compare model outputs", "Score answers against expected"],
-  "sql": ["Data and media", "Run SQL on files", "CSV, Parquet, JSON or a zip"],
-  "csv-to-jsonl": ["Data and media", "Clean CSV data", "Deduplicated JSON Lines"],
-  "video-720p": ["Data and media", "Convert video", "720p MP4"],
-  "notebook": ["Developer", "Notebook", "JupyterLab in your browser"],
-  "python": ["Developer", "Run Python script", ".py or .zip"],
-  "gpu-speech-to-text": ["GPU", "Speech to text", "Audio in, transcript out"],
-  "gpu-generate": ["GPU", "Answer prompts", "Small language model"],
-  "gpu-video-720p": ["GPU", "Convert video on GPU", "720p MP4"],
+const TEMPLATES = { // id: [title, what you get]
+  "pdf-text": ["Extract text from PDF", "PDF in, plain text out"],
+  "ocr": ["Read text from image", "Scanned page or photo, English"],
+  "classify": ["Classify text", "Sort lines into your own labels"],
+  "embeddings": ["Create embeddings", "Vectors for search and RAG"],
+  "search": ["Search by meaning", "Question on line 1, texts below"],
+  "duplicates": ["Find similar lines", "Same meaning, different words"],
+  "redact": ["Hide personal data", "Emails, phones, cards, IBANs"],
+  "ocr-zip": ["Read many images", "Zip of scans in, zip of text out"],
+  "pdf-pages": ["PDF to images", "One PNG per page, zipped"],
+  "resize-zip": ["Resize images", "Zip in, smaller JPGs out"],
+  "audio-mp3": ["Extract audio", "MP3 from video or audio"],
+  "evaluate": ["Compare model outputs", "Score answers against expected"],
+  "sql": ["Run SQL on files", "CSV, Parquet, JSON or a zip"],
+  "csv-to-jsonl": ["Clean CSV data", "Deduplicated JSON Lines"],
+  "video-720p": ["Convert video", "720p MP4"],
+  "notebook": ["Notebook", "JupyterLab in your browser"],
+  "python": ["Run Python script", ".py or .zip"],
+  "gpu-speech-to-text": ["Speech to text", "Audio in, transcript out"],
+  "gpu-generate": ["Answer prompts", "Small language model"],
+  "gpu-video-720p": ["Convert video on GPU", "720p MP4"],
+};
+
+// What people come for, and the tasks that do it. "" is a container of their own.
+const GOALS = {
+  ask: ["Ask a language model", "Answers to many prompts", ["gpu-generate", "gpu-vllm"]],
+  speech: ["Turn speech into text", "Audio in, transcript out", ["gpu-speech-to-text"]],
+  train: ["Train or fine-tune a model", "With your own examples or script", ["gpu-finetune", "gpu-pytorch"]],
+  agent: ["Run an AI agent", "Always on, on your own machine", []],
+  text: ["Search and sort text", "Embeddings, labels, duplicates", ["embeddings", "search", "classify", "duplicates", "evaluate"]],
+  read: ["Read documents", "Text from PDFs and scans", ["pdf-text", "ocr", "ocr-zip", "pdf-pages"]],
+  media: ["Convert images, audio, video", "Resize, extract, compress", ["resize-zip", "audio-mp3", "video-720p", "gpu-video-720p"]],
+  data: ["Work with data", "SQL, cleaning, hiding personal data", ["sql", "csv-to-jsonl", "redact"]],
+  code: ["Run my own code", "Script, notebook or container", ["python", "notebook", ""]],
 };
 
 function pick(name, value) {
   for (const r of $("submitForm").querySelectorAll(`input[name=${name}]`)) r.checked = r.value === value;
 }
 
-function card(value, title, text) {
+function card(name, value, title, text, note = "") {
   const label = el("label", "", "choice"), input = document.createElement("input");
-  input.type = "radio"; input.name = "type"; input.value = value;
+  input.type = "radio"; input.name = name; input.value = value;
   label.append(input, el("strong", title), el("span", text));
+  if (note) label.append(el("em", note, "not"));
   return label;
 }
 
-function drawTemplates() {
-  const groups = new Map();
-  const add = (group, node) => groups.set(group, [...(groups.get(group) ?? []), node]);
+// The tasks this server offers for a goal.
+function tasksOf(goal) {
   // A web app is reached through the server, so it is off when data may not pass.
-  const usable = types.filter(t => !(me.signal_only && t.port));
-  for (const [id, [group, title, text]] of Object.entries(TEMPLATES))
-    if (usable.some(t => t.id === id)) add(group, card(id, title, text));
-  for (const [id, r] of Object.entries(RECIPES)) add("AI frameworks on a GPU", card(id, r.title, r.text));
-  for (const t of usable) if (!TEMPLATES[t.id]) add("Other", card(t.id, t.name, ""));
-  add("Developer", card("", "Custom container", "Your image and command"));
-  const order = ["Documents", "Text and AI", "Data and media", "Developer", "Other", "GPU", "AI frameworks on a GPU"];
-  $("typeCards").replaceChildren(...order.filter(g => groups.has(g)).flatMap(g => [el("p", g, "group"), ...groups.get(g)]));
+  const usable = types.filter(t => !(me.signal_only && t.port)).map(t => t.id);
+  const other = goal === "code" ? usable.filter(id => !TEMPLATES[id]) : [];
+  return [...(GOALS[goal]?.[2] ?? []).filter(id => !id || RECIPES[id] || usable.includes(id)), ...other];
+}
+
+function drawTemplates() {
+  // An agent needs the network, which only an admin may allow.
+  const goals = Object.keys(GOALS).filter(g => g === "agent" ? canManage() : tasksOf(g).length);
+  $("goalCards").replaceChildren(...goals.map(g => card("goal", g, ...GOALS[g].slice(0, 2))));
+  $("typeCards").replaceChildren(...goals.flatMap(g => tasksOf(g).map(id => {
+    const t = types.find(t => t.id === id), r = RECIPES[id];
+    const c = card("type", id, ...(r ? [r.title, r.text] : TEMPLATES[id] ?? (t ? [t.name, ""] : ["Custom container", "Your image and command"])), r || t?.gpus ? "Needs a GPU" : "");
+    c.dataset.goal = g;
+    return c;
+  })));
+}
+
+// Shows the tasks of the chosen goal; before that there is nothing to fill in.
+function showGoal() {
+  const goal = $("submitForm").elements.goal.value;
+  for (const c of $("typeCards").children) c.hidden = c.dataset.goal !== goal;
+  $("taskBox").hidden = !tasksOf(goal).length;
+  $("agentNote").hidden = goal !== "agent";
+  $("offlineNote").hidden = goal === "agent";
+}
+function pickGoal() {
+  const f = $("submitForm").elements, agent = f.goal.value === "agent";
+  if (agent || f.network.checked) f.network.checked = f.always.checked = agent;
+  if (agent) $("more").open = true;
+  pick("type", tasksOf(f.goal.value)[0] ?? "");
+  showGoal();
+  $(agent ? "agentNote" : "taskBox").scrollIntoView({ block: "nearest" });
+}
+// A size that is enough for the task.
+function sizeForType() {
+  const f = $("submitForm").elements, need = types.find(t => t.id === f.type.value)?.mem_mb ?? 0;
+  if (RECIPES[f.type.value]) return;
+  const enough = ["1,512", "2,1536", "4,8192"].find(s => +s.split(",")[1] >= need);
+  pick("size", enough ?? "");
+  [f.cpu.value, f.mem.value] = enough ? enough.split(",") : [4, need];
 }
 
 // One plain sentence saying what pressing Deploy will do.
 function summarise() {
   const f = $("submitForm").elements;
-  const what = yamlMode ? "your YAML job" : (TEMPLATES[f.type.value]?.[1] ?? RECIPES[f.type.value]?.title ?? "a custom container");
+  const what = yamlMode ? "your YAML job" : (TEMPLATES[f.type.value]?.[0] ?? RECIPES[f.type.value]?.title ?? (f.goal.value === "agent" ? "your agent" : "a custom container"));
   const where = +f.node.value > 0 ? "the chosen machine" : "the first free machine";
   const size = yamlMode ? "" : ` · ${f.cpu.value} CPU, ${Math.max(+f.mem.value, types.find(t => t.id === f.type.value)?.mem_mb ?? 0)} MB`;
   // The most this can cost; only the time used is charged, at least one minute.
@@ -3705,13 +3756,14 @@ function summarise() {
     const rate = chosen?.booking_id ? 0 : chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
     max = rate * Math.max(+f.timeout.value, 60) / 3600;
   }
-  $("summary").textContent = `Run ${what} on ${where}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
+  $("summary").textContent = !yamlMode && !f.goal.value ? "" : `Run ${what.replace(/^Run /, "")} on ${where}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
   $("billingNote").hidden = !me.pricing;
   $("billingNote").textContent = BILLING_RULES;
 }
 $("submitForm").addEventListener("change", e => {
   const f = $("submitForm").elements;
-  if (e.target.name === "type") { fillRecipe(); pickType(); }
+  if (e.target.name === "goal") pickGoal();
+  if (["goal", "type"].includes(e.target.name)) { fillRecipe(); sizeForType(); pickType(); }
   if (e.target.name === "size" && e.target.value) [f.cpu.value, f.mem.value] = e.target.value.split(",");
   if (e.target.name === "size" && !e.target.value) $("advanced").open = true;
   // A gVisor machine takes only Standard jobs; say so rather than leave the job waiting.
@@ -3720,7 +3772,7 @@ $("submitForm").addEventListener("change", e => {
   if (e.target.name === "plan" && chosenOffer()?.spot_only && e.target.value !== "spot") pick("node", "0");
   if (e.target.name === "plan") drawCardsAgain();
   if (e.target.name === "isolation" && chosenOffer()?.standard && e.target.value !== "standard") pick("node", "0");
-  if (["node", "size", "type"].includes(e.target.name) && !RECIPES[f.type.value]) fitSize();
+  if (["node", "size", "type", "goal"].includes(e.target.name) && !RECIPES[f.type.value]) fitSize();
   checkFit();
 });
 $("submitForm").addEventListener("input", () => summarise());
@@ -3772,21 +3824,30 @@ function drawMachineCards() {
     ...list.map(m => pickRow(m, m.title, m.from, m.id === quickest)));
 }
 
-// Says on each row what stands between the machine and this job.
+// Says on each row what stands between the machine and this job, and which one suits it best.
 function markRows(f) {
-  const mem = Math.max(+f.mem.value, types.find(t => t.id === f.type.value)?.mem_mb ?? 0), limit = +f.maxlat.value;
+  const type = types.find(t => t.id === f.type.value), mem = Math.max(+f.mem.value, type?.mem_mb ?? 0), gpus = Math.max(+f.gpu.value, type?.gpus ?? 0), limit = +f.maxlat.value;
+  const cost = m => m.mine || m.booking_id ? 0 : (f.plan.value === "spot" && m.spot_price) || m.price, most = (+f.maxprice.value || 0) * 1e6;
+  const good = [];
   for (const m of candidates()) {
     const row = $("machineCards").querySelector(`[data-id="${m.id}"]`);
     if (!row) continue;
-    const why = m.cpu < +f.cpu.value || m.mem_mb < mem || m.disk_mb < +f.disk.value || m.gpus < +f.gpu.value ? "Too small for this job"
+    const why = gpus > m.gpus && !m.gpus ? "No GPU"
+      : m.cpu < +f.cpu.value || m.mem_mb < mem || m.disk_mb < +f.disk.value || m.gpus < gpus ? "Too small for this job"
       : !m.mine && m.standard && f.isolation.value !== "standard" ? "Needs Standard protection"
       : !m.mine && m.spot_only && f.plan.value !== "spot" ? "Takes Spot jobs only"
       : !inPlace(m, f.country.value) ? "Another location"
       : limit && !(msOf(m) > 0 && msOf(m) <= limit) ? "Over your latency limit"
       : !m.mine && f.network.checked ? "No network access on partner machines" : "";
     row.classList.toggle("unfit", !!why);
+    row.classList.remove("suits");
     row.querySelector(".why").textContent = why || (m.offline ? "Offline now" : m.busy ? "Busy now" : "");
+    if (!why && !m.offline && !m.busy && !(f.sshkey.value.trim() && !m.ssh) && !(+f.webport.value && !m.web) && !(most && cost(m) > most)) good.push([m, row]);
   }
+  if (yamlMode || !f.goal.value || !good.length) return;
+  const [m, row] = good.sort(([a], [b]) => cost(a) - cost(b) || byDelay(a, b))[0];
+  row.classList.add("suits");
+  row.querySelector(".why").textContent = "Suits this job" + (m.mine ? ", and is yours" : m.booking_id ? ", and is already paid" : me.pricing ? ", at the lowest price" : "");
 }
 
 const chosenBooking = () => { const o = chosenOffer(); return o?.booking_id ? bookings.find(b => b.id === o.booking_id) : null; };
@@ -3809,7 +3870,7 @@ function signalForm() {
   $("signalNote").hidden = $("keepLogs").hidden = false;
   $("storageBox").open = true;
   $("storageBox").querySelector("summary").textContent = "Or give signed links";
-  $("deploySub").textContent = "Choose a task and deploy. Add your storage if the job reads or writes files.";
+  $("deploySub").textContent = "Say what you want to do and deploy. Add your storage if the job reads or writes files.";
   $("fileStep").textContent = "Your data (optional)";
   $("outLabel").textContent = "Save the result as (optional)";
   f.outobject.placeholder = "results/output.txt";
@@ -3825,6 +3886,7 @@ async function openDeploy(from = 0, node = 0, file = "") {
     drawTemplates();
     signalForm();
     pick("type", "");
+    showGoal();
     $("advanced").open = false;
     $("more").open = false;
     setYaml(false);
@@ -3886,7 +3948,7 @@ let enrollToken = "", agentFlags = [], knownNodes = new Set();
 const machineKinds = {
   firecracker: "A Linux machine with KVM and Docker. Each job boots its own small virtual machine with no network. It runs batch jobs only: no notebooks, model endpoints, ready-made job types, rented clusters or GPUs.",
   k8s: "Run it wherever kubectl is connected to the cluster. An agent is installed inside the cluster and runs each job as a locked-down pod. To share it with partners, the cluster needs a RuntimeClass named gvisor and a network plugin that enforces NetworkPolicy. The agent tests both; without them only your company can use it.",
-  machine: "Run it on the machine. A Mac, or Linux with KVM, gets a VM per job, so partners you accept can use it too: the command shows what it needs to install and asks first. Linux without KVM (most cloud VMs) needs Docker and uses gVisor: the Standard level, used by others only for jobs that allow it. For Windows, see below.",
+  machine: "Works on Linux and on a Mac. The machine finds out by itself what it can do and takes the strongest protection: a virtual machine for each job, or else a gVisor sandbox. It shows what it needs to install and asks first. Linux without KVM, such as most cloud servers, needs Docker.",
   container: "Run it on a Linux host with Docker. To share it with partners, install gVisor on the host first (the second command below); without it only your company can use it.",
 };
 
@@ -3897,7 +3959,7 @@ function showCommand() {
   if (+f.mem.value > 0) limits.push(["mem", +f.mem.value]);
   if (f.schedule.value && f.schedule.validity.valid) limits.push(["schedule", f.schedule.value]);
   $("needs").textContent = machineKinds[kind];
-  $("offerK8s").hidden = kind === "machine" || kind === "firecracker";
+  $("offerK8s").hidden = kind !== "k8s";
   $("gvisorStep").hidden = true;
   const flags = limits.flatMap(([k, v]) => ["-" + k, v]);
   if (f.green.checked) flags.push("-green");
@@ -3921,20 +3983,31 @@ function showCommand() {
   $("gvisorCommand").textContent = `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin} -gvisor-only`;
 }
 
-// Tells the owner as soon as the new machine appears.
+// Follows the new machine from the command to its first partner.
+let connectShown = "";
 function watchConnect() {
-  const added = nodes.find(n => !knownNodes.has(n.id));
-  $("connect").textContent = added
-    ? `✓ Connected: ${short(added.owner)} with ${added.cpu} CPUs, ${amount(added.mem_mb)} memory${added.green ? ", on renewable energy" : ""}. Only your company can use it until you share it.`
-    : "Waiting for your machine to connect…";
-  $("connectShare").hidden = !added || !canManage() || !(added.isolated || added.sandboxed);
-  $("connectShare").onclick = () => { $("hardware").close(); openShare(added.id); };
-  $("connect").className = added ? "succeeded" : "muted";
+  const n = nodes.find(n => !knownNodes.has(n.id)), shareable = !!n && (n.isolated || n.sandboxed), shared = !!n && !n.private && (!me.pricing || n.price > 0);
+  const steps = [
+    ["Connected", !!n, "Waiting for your machine. This page notices it by itself.", "", n && `${short(n.owner)}: ${n.cpu} CPUs, ${amount(n.mem_mb)} memory${n.gpus ? `, ${n.gpus} GPU` : ""}${n.green ? ", renewable energy" : ""}`],
+    ["Protection chosen", shareable, n ? "No virtual machine or gVisor found, so it runs only your company's jobs. Supported platforms in the documentation says what is missing." : "The machine takes the strongest it can run.", "",
+      n && (n.isolated ? "A virtual machine for each job" : "A gVisor sandbox for each job (Standard)")],
+    ["Tested", !!n?.check?.ok, n?.check ? "The test job did not work: " + n.check.error : n && !n.online ? "The machine is offline. The test starts when it is back." : n ? "A small test job runs by itself. It takes a few minutes at most." : "A small test job runs by itself.", "", n?.check?.ok && checkFacts(n.check).join(", ")],
+    ["Shared with partners", shareable && shared, shareable || !n ? "Only your company can use it until you set a price and share it." : "Not possible without that protection.", "", ""],
+  ];
+  $("connectShare").hidden = !shareable || shared || !canManage();
+  $("connectShare").onclick = () => { $("hardware").close(); openShare(n.id); };
+  // Redrawn only on a change, so a screen reader does not repeat it.
+  const now = JSON.stringify(steps);
+  if (now === connectShown) return;
+  connectShown = now;
+  $("connect").replaceChildren(...steps.map(checkRow));
 }
 
 $("addNode").onclick = () => run(async () => {
   enrollToken = ""; agentFlags = [];
   knownNodes = new Set(nodes.map(n => n.id));
+  $("hardwareForm").elements.kind.value = "machine";
+  $("ways").open = false;
   $("hardwareError").textContent = "";
   $("localOnly").hidden = !["127.0.0.1", "localhost"].includes(location.hostname);
   showCommand();
