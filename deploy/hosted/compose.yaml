@@ -3,7 +3,7 @@
 name: computemesh
 services:
   db:
-    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     # What its start-up script needs to hand the data folder to its own user.
@@ -51,7 +51,7 @@ services:
 
   # Gives the stored files to the server's own user, who is not root.
   owner:
-    image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE]
@@ -125,7 +125,7 @@ services:
 
   # One-off: docker compose run --rm setup, then docker compose up -d
   setup:
-    image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
     security_opt: ["no-new-privileges:true"]
     profiles: [setup]
     environment:
