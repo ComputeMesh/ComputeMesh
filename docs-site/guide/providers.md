@@ -6,7 +6,7 @@ Choose **Add your hardware**, then run the command shown on the machine. It repo
 
 - Accept or end partnerships at any time.
 - Keep a machine for your company only.
-- Set the hourly price for each machine, as agreed with your customers. A new machine is for your company only; you can share it once it has a price. When you add a machine again, its previous price is filled in for you to confirm.
+- Set the hourly price for each machine, as agreed with your consumers. A new machine is for your company only; you can share it once it has a price. When you add a machine again, its previous price is filled in for you to confirm.
 - Limit processors, memory and hours of the day.
 - Remove a machine; it disconnects immediately.
 
@@ -31,7 +31,7 @@ You are not paid for a run that was interrupted. In **Manage**, you can set a lo
 
 ## Offer SSH
 
-Customers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it.
+Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it.
 
 1. Open the machine's **Share** dialog and open **Optional: SSH, web apps and Kubernetes clusters**.
 2. Enter the machine's **public IP address or host name**, and a **port** from 1024 to 65535.
@@ -44,19 +44,19 @@ Customers can open a shell in their own [pods](./pods) on your machine, and the 
 
 ## Location and renewable power
 
-In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Customers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
+In **Hardware**, open a machine's menu and choose **Location and power** to state its country and whether it runs on renewable power. Consumers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
 
-Customers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
+Consumers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off under **Location and power**.
 
 On cloud servers the agent can read its region from the provider and sets the country itself; you cannot change it. Elsewhere you state it. The operator can check a location and mark it **Verified**.
 
 ## Ready-made job images
 
-Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. You can also download your customers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
+Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. You can also download your consumers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
 
 ## Reliability
 
-Customers see how often a machine stayed connected through the jobs it took, once it has taken five.
+Consumers see how often a machine stayed connected through the jobs it took, once it has taken five.
 
 ## What the operator can do with your machines
 

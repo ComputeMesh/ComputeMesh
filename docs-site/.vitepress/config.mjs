@@ -18,13 +18,15 @@ export default defineConfig({
     sidebar: [
       { text: "Start here", items: [
         { text: "Get started", link: "/guide/getting-started" },
-        { text: "Why ComputeMesh", link: "/guide/why" },
+        { text: "Provider, consumer and operator", link: "/guide/participants" },
         { text: "How it works", link: "/guide/how-it-works" },
+        { text: "A complete example", link: "/guide/example" },
+        { text: "Why ComputeMesh", link: "/guide/why" },
         { text: "Use cases", link: "/guide/use-cases" },
         { text: "Feature availability", link: "/guide/availability" },
         { text: "Try it on your computer", link: "/guide/try-it" },
       ] },
-      { text: "Run work", items: [
+      { text: "For consumers", items: [
         { text: "Run a job", link: "/guide/run-jobs" },
         { text: "Storage and data", link: "/guide/storage" },
         { text: "Location, latency and energy", link: "/guide/placement" },
@@ -36,25 +38,26 @@ export default defineConfig({
         { text: "Kubernetes clusters", link: "/guide/clusters" },
         { text: "CI/CD and AI assistants", link: "/guide/integrations" },
       ] },
-      { text: "Provide hardware", items: [
+      { text: "For providers", items: [
         { text: "Share your hardware", link: "/guide/providers" },
         { text: "Supported platforms", link: "/guide/platforms" },
       ] },
-      { text: "Security and governance", items: [
-        { text: "Security", link: "/guide/security" },
-        { text: "Confidential jobs", link: "/guide/confidential" },
-        { text: "Data protection", link: "/guide/data-protection" },
-        { text: "Shared responsibility", link: "/guide/responsibilities" },
-        { text: "Roles and access", link: "/guide/roles" },
-        { text: "Pricing and billing", link: "/guide/pricing" },
-      ] },
-      { text: "Operate", items: [
-        { text: "Architecture and networking", link: "/guide/architecture" },
+      { text: "For operators", items: [
         { text: "Host your own server", link: "/guide/hosting" },
         { text: "Operate the platform", link: "/guide/operations" },
         { text: "Server settings", link: "/guide/configuration" },
       ] },
+      { text: "Security and governance", items: [
+        { text: "Security", link: "/guide/security" },
+        { text: "Security questions", link: "/guide/security-questions" },
+        { text: "Data protection", link: "/guide/data-protection" },
+        { text: "Shared responsibility", link: "/guide/responsibilities" },
+        { text: "Roles and access", link: "/guide/roles" },
+        { text: "Confidential jobs", link: "/guide/confidential" },
+        { text: "Pricing and billing", link: "/guide/pricing" },
+      ] },
       { text: "Reference", items: [
+        { text: "Architecture and networking", link: "/guide/architecture" },
         { text: "API", link: "/guide/api" },
         { text: "Troubleshooting", link: "/guide/troubleshooting" },
         { text: "Glossary", link: "/guide/glossary" },

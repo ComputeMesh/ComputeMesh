@@ -37,6 +37,16 @@ features:
     linkText: Pricing
 ---
 
+## Who takes part
+
+![The operator runs ComputeMesh and connects consumers, who run jobs, with providers, who share hardware. Job files go directly between consumer and provider.](/arch-roles.svg)
+
+- **Providers** own the hardware: GPUs, processors and memory. They set the price and accept each consumer.
+- **Consumers** need computing power. They choose a machine, run jobs and pay for the time used.
+- **The operator** runs ComputeMesh. It admits companies, enforces their agreements and keeps the billing.
+
+See [Provider, consumer and operator](/guide/participants).
+
 ## GPU and AI workloads
 
 - **GPU jobs.** Answering prompts, speech to text and video conversion are ready to run, or bring your own container. The three ready-made jobs were tested on one card, an NVIDIA Tesla T4, under gVisor.
@@ -47,7 +57,7 @@ See [AI workloads and agents](/guide/ai).
 
 ## Architecture at a glance
 
-![Customers and provider machines both connect to the ComputeMesh control plane. Job files go directly between the customer's storage and the machine.](/arch-overview.svg)
+![Consumers and provider machines both connect to the ComputeMesh control plane. Job files go directly between the consumer's storage and the machine.](/arch-overview.svg)
 
 See [Architecture and networking](/guide/architecture).
 

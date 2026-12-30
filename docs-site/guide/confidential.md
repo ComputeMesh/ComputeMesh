@@ -51,7 +51,7 @@ mesh confidential run -key job.sealed.key -o result.csv
 - AMD SEV-SNP switched on in the BIOS, with current firmware, and hyperthreading off
 - Linux 6.11 or newer and QEMU 9.1 or newer
 
-The agent checks the machine the same way a customer does, and does not add one that customers would refuse.
+The agent checks the machine the same way a consumer does, and does not add one that consumers would refuse.
 
 ## Check the virtual machine yourself
 

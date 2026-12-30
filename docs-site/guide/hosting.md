@@ -52,7 +52,7 @@ The server still holds names, sizes, times, prices, environment variables and th
 
 [Web apps in pods](./web-apps) need a domain of their own. The server answers DNS for it, so each app gets a name that leads straight to its machine, and gets each machine a certificate from Let's Encrypt.
 
-1. Register a **separate domain**, used for nothing else, such as `example-apps.com`. Customers' apps run under it, so do not use your main domain.
+1. Register a **separate domain**, used for nothing else, such as `example-apps.com`. Consumers' apps run under it, so do not use your main domain.
 2. Delegate it, or a subdomain such as `run.example-apps.com`, to this server with one `NS` record that names your server, such as `mesh.example.com`.
 3. Open port 53, UDP and TCP, in the server's firewall. The port must be free on the server.
 4. Set `WEB_DOMAIN` in `.env` and start with both files:
@@ -83,7 +83,7 @@ Keep the bucket private all the same, and test a restore from time to time.
 
 ## Deleting old data
 
-Set `MESH_RETENTION_DAYS` to delete the details of jobs that ended more than that many days ago: name, command, settings, logs, uploaded input and result files on the server. Activity log entries of that age are deleted too. Charges stay, because accounts need them. Files in a customer's own storage are not touched. `0` keeps everything.
+Set `MESH_RETENTION_DAYS` to delete the details of jobs that ended more than that many days ago: name, command, settings, logs, uploaded input and result files on the server. Activity log entries of that age are deleted too. Charges stay, because accounts need them. Files in a consumer's own storage are not touched. `0` keeps everything.
 
 ## Upgrade an older server
 

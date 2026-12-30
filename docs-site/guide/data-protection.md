@@ -17,7 +17,7 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Company profile and agreements | Partnerships | No |
 | Job name, image, command, size, times | Running and showing jobs | No |
 | Job environment variables | Given to the job | Yes, and erased when the job ends |
-| Job logs | Shown to the customer | Yes. In signal-only mode, kept only if you ask |
+| Job logs | Shown to the consumer | Yes. In signal-only mode, kept only if you ask |
 | Input and result files | Default mode only | No |
 | Storage keys, CI tokens, webhook addresses | Features you connect | Yes |
 | Machine size, country and latency | Matching jobs | No |

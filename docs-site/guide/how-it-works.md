@@ -5,25 +5,25 @@ pageClass: wide-page
 
 # How it works
 
-ComputeMesh connects two kinds of company. A company can be both.
+ComputeMesh connects companies that own hardware with companies that need it. An operator runs the platform between them. See [Provider, consumer and operator](./participants).
 
-| | Provider | Customer |
-|---|---|---|
-| Has | Computers that are idle some of the time | Work that needs computing power |
-| Does | Adds machines and accepts partners | Runs jobs on partner machines |
-| Money | Sets the price and earns from it | Pays for the time used |
+| | Provider | Consumer | Operator |
+|---|---|---|---|
+| Has | GPUs and computers that are idle some of the time | Work that needs computing power | The ComputeMesh server |
+| Does | Adds machines and accepts consumers | Runs jobs on providers' machines | Admits companies and enforces agreements |
+| Money | Sets the price and earns from it | Pays for the time used | Keeps a platform fee |
 
 ## From first contact to first job
 
 1. **The provider adds a machine.** One command installs a small program, the agent, which connects to ComputeMesh and waits for work.
 2. **The provider publishes a company profile.** The platform operator reviews it before it appears in the marketplace.
-3. **The customer requests capacity.** Both company admins accept the terms, and the two companies become partners.
-4. **The customer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
-5. **The result comes back.** It is written to the customer's storage, and the machine is released.
+3. **The consumer requests access.** Both company admins accept the terms, and the two companies become partners.
+4. **The consumer runs a job.** They choose a task, add a file, pick a size, and choose a machine or let ComputeMesh choose. You can require a [location and a longest latency](/guide/why).
+5. **The result comes back.** It is written to the consumer's storage, and the machine is released.
 
 ## Company profiles
 
-In **Marketplace**, a company admin can fill in **Company profile**: legal name, website, location, contact email and a description. Companies that see your offer, and providers you ask for capacity, see it. ComputeMesh does not check any of it.
+In **Marketplace**, a company admin fills in **Your offer** (**Company profile** if you only run jobs): a description, legal name, website, location and contact email. A preview shows the card others see. Companies that see your offer, and providers you ask for capacity, see it. ComputeMesh does not check any of it.
 
 ## Agreements
 
@@ -44,10 +44,10 @@ The provider can add a written note, for conditions that software cannot check.
 - Terms are checked when a job starts. A job that is running is not stopped.
 - A job that waits because of an agreement says which limit holds it back.
 
-Like data spaces such as Catena-X, providers set terms, customers accept them, and the platform enforces them. ComputeMesh does not implement the Catena-X or Gaia-X standards and is not certified by them. An agreement here is not legal advice.
+Like data spaces such as Catena-X, providers set terms, consumers accept them, and the platform enforces them. ComputeMesh does not implement the Catena-X or Gaia-X standards and is not certified by them. An agreement here is not legal advice.
 
 ## What happens during a job
 
-![The nine steps of a job between the customer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
+![The nine steps of a job between the consumer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
 
 The agent only makes outgoing connections, so a provider does not open any incoming port, unless they choose to offer SSH. If a machine stops responding, its job goes back to the queue, and is given up after three attempts.

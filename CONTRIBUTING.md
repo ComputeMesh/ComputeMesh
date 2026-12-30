@@ -1,29 +1,80 @@
 # Contributing
 
-Thank you for helping. Bug reports, ideas, documentation fixes and code are all welcome.
+Thank you for helping. Bug reports, ideas, documentation and code are all welcome, and so are first contributions.
 
-## Before you start
+By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 
-For a larger change, open an issue first, so we can agree on the approach. Report security problems as described in [SECURITY.md](SECURITY.md).
+## Where to start
 
-## Build and test
+- **Something is broken or missing:** [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues/new/choose).
+- **You want to write code:** look for issues labelled `good first issue`, and say there that you are working on it.
+- **A larger change:** open an issue first, so that we agree on the approach before you spend time on it.
+- **A security problem:** do not open an issue. Follow [SECURITY.md](SECURITY.md).
 
-You need Go 1.26.5 or later.
+## Set up
+
+You need [Go](https://go.dev/dl/) 1.26.5 or later.
 
 ```sh
-go run ./cmd/demo                # the app with simulated jobs
-go vet ./... && go test ./...    # tests download a temporary PostgreSQL on first run
+git clone https://github.com/ComputeMesh/ComputeMesh.git
+cd ComputeMesh
+go run ./cmd/demo        # the app with simulated jobs; open the link it prints
 ```
+
+To run real jobs, follow [Try it on your computer](docs-site/guide/try-it.md).
+
+## Test
+
+```sh
+go vet ./...
+go test ./internal/... ./cmd/...            # fast
+go test ./test                              # the whole system, a few minutes
+go test ./test -run TestMarketplace -v      # one test
+```
+
+The tests in `test/` download and start a temporary PostgreSQL. You do not need to install one. Pull requests run all tests with the race detector, a formatting check and a vulnerability check.
+
+To see the documentation while you edit it, you need Node.js:
+
+```sh
+cd docs-site && npm ci && npm run dev
+```
+
+## Where things are
 
 | Folder | What is in it |
 |---|---|
-| `cmd/` | Server, agent and tools |
-| `internal/` | API, scheduler, database, runtimes and web app |
-| `deploy/` | Hosting your own server |
+| `cmd/api`, `cmd/agent` | The server, and the program that runs on each machine |
+| `cmd/mesh`, `cmd/mcp` | The command line tool, and access for AI assistants |
+| `cmd/demo` | The app with simulated jobs |
+| `internal/api` | HTTP API, sign-in, emails |
+| `internal/scheduler`, `internal/store` | Which job runs where, and the database |
+| `internal/agent`, `internal/runtime` | Running jobs in virtual machines and containers |
+| `internal/web/static` | The web app: plain HTML, CSS and JavaScript, no build step |
+| `internal/confidential`, `guest/` | Confidential jobs, in development |
+| `migrations/` | The database schema. It runs at every start, so each statement must be safe to repeat |
+| `test/` | Tests of the whole system |
+| `deploy/`, `tools/` | Hosting, job images and build scripts |
 | `docs-site/` | Documentation |
 
-## Pull requests
+[Architecture](docs-site/guide/architecture.md) explains how the parts work together.
 
-- Keep each one to a single change, and add a test for new behaviour.
-- Never commit keys, passwords, `.env` files or company data.
-- Your contribution is licensed under [Apache 2.0](LICENSE).
+## Write code
+
+- Format it with `gofmt`, and prefer the simplest solution that works.
+- Prefer the standard library. Explain in the pull request why a new dependency is needed.
+- Add a test for new behaviour, and for the bug you fix.
+- Check permissions on the server. Hiding a button is not enough.
+- Show what users typed as text, never as HTML.
+- Update the documentation in the same pull request. Say plainly what is not tested.
+- Never commit keys, passwords, `.env` files, or names and data of real companies.
+
+## Open a pull request
+
+1. Fork the repository and create a branch.
+2. Keep to a single change, and describe what it does and how you tested it.
+3. Make sure the checks pass. A maintainer reviews it, may ask for changes, and merges it.
+
+The maintainers decide what is merged. If a change is declined, we say why.
+
+Your contribution is licensed under [Apache 2.0](LICENSE).

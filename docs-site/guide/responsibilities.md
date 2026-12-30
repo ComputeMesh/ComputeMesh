@@ -1,8 +1,8 @@
 # Shared responsibility
 
-Security is shared between the operator of the ComputeMesh server, the company that owns the machine and the customer who runs the job.
+Security is shared between the operator of the ComputeMesh server, the company that owns the machine and the consumer who runs the job.
 
-| Area | Operator | Provider | Customer |
+| Area | Operator | Provider | Consumer |
 |---|:---:|:---:|:---:|
 | The server, its updates and backups | ● | | |
 | Sign-in service and company approval | ● | | |

@@ -13,8 +13,8 @@ computemesh.io is an early preview for invited companies. To ask for access, [op
 ## Run your first job
 
 1. **Connect storage.** On the **Storage** page, add an S3-compatible bucket. Use a key limited to that bucket. See [Storage and data](./storage).
-2. **Find a partner.** In **Marketplace**, request capacity from a company. The job can run once its admin accepts and your account has credit, which the operator adds.
-3. **Deploy.** Choose **Deploy job**, a task, a file from your storage and a size.
+2. **Find a partner.** In **Marketplace**, choose **Request access** on a company. The job can run once its admin accepts and your account has credit, which the operator adds.
+3. **Deploy.** Choose **Run a job** on the partner's card, a task, a file from your storage and a size.
 4. **Collect the result.** It is written to your bucket. The job's page shows its state, cost and the machine it ran on.
 
 Your own machine works too, and costs nothing: add it first, then deploy to it.
@@ -23,10 +23,10 @@ Your own machine works too, and costs nothing: add it first, then deploy to it.
 
 1. Choose **Add your hardware** and run the command it shows on the machine.
 2. Set an hourly price.
-3. Fill in your company profile, so that partners can find you. The operator reviews it first.
-4. Accept the companies you want to work with.
+3. In **Marketplace**, open **Your offer**. A checklist shows what is left before others can find you. The operator approves your offer first.
+4. Accept the companies you want to work with under **Partners**.
 
-See [Share your hardware](./providers).
+See [Share your hardware](./providers), or follow [a complete example](./example).
 
 ::: warning Before you send data
 A machine's owner can technically read the data of jobs that run there. Read [Shared responsibility](./responsibilities) first.

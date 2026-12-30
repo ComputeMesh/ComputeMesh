@@ -1,8 +1,13 @@
 # Feature availability
 
-computemesh.io runs in [signal-only mode](./hosting#signal-only): job data stays off the server. Features that need the server to carry data are therefore off there. A self-hosted server can switch them on.
+There are two ways to use ComputeMesh:
 
-| Feature | computemesh.io | Self-hosted |
+- **computemesh.io:** the hosted preview. You sign in, and there is no server to install. Job files never pass through it ([signal-only mode](./hosting#signal-only)), so features that need the server to carry data are off.
+- **Your own server** (self-hosted): your company [installs ComputeMesh](./hosting) on a server it runs, and can switch those features on.
+
+Both work with your own machines and with partners' machines. You do not need your own server to share a machine or run a job.
+
+| Feature | computemesh.io | Your own server |
 |---|:---:|:---:|
 | Jobs with your own container or a ready-made task | Yes | Yes |
 | GPU jobs | Yes | Yes |

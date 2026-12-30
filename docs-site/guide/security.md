@@ -7,7 +7,7 @@ What protects your work, and what does not. See also [Data protection](./data-pr
 | Level | How work is separated | Availability |
 |---|---|---|
 | Isolated | Its own virtual machine, deleted afterwards | Default |
-| Standard | gVisor sandbox | Used only if the customer allows it for that job |
+| Standard | gVisor sandbox | Used only if the consumer allows it for that job |
 | Confidential | Encrypted memory, hidden from the machine's owner | **Not available** |
 
 On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and the machine gets a label such as **AMD SEV-SNP hardware**, with nothing for the owner to tick. It describes the hardware only: it is not independently checked, ordinary jobs do not use it, and the owner can still read their data. [Confidential jobs](./confidential) are in development.
@@ -24,7 +24,7 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 
 - **The provider can read your data.** Isolation protects the provider's computer from your job, and jobs from each other. It does not hide your data from the machine's owner.
 - No sandbox or virtual machine is free of flaws. Work with companies you trust.
-- Results are checked only if the customer asks: a second run on another machine, compared byte for byte.
+- Results are checked only if the consumer asks: a second run on another machine, compared byte for byte.
 - Do not send highly sensitive or regulated data to another company's machine.
 
 ## SSH

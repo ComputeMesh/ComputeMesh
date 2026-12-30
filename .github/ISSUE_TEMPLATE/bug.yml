@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out keys, email addresses, company names and job data. Report security problems privately instead.
+  - type: textarea
+    id: what
+    attributes: {label: "What happened?", description: "What did you expect instead?"}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: "How can we repeat it?", placeholder: "1. Open …\n2. Choose …"}
+    validations: {required: true}
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options: [Web app, Server or hosting, Agent on a machine, Command line, Documentation, Not sure]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Version and system, placeholder: "Commit, operating system, Docker version"}
+  - type: textarea
+    id: log
+    attributes: {label: Log, description: Remove anything private first., render: text}

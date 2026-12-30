@@ -5,9 +5,9 @@
 | You add | Isolation for partners' work | Shared with partners |
 |---|---|---|
 | Mac, or Linux with hardware virtualisation (KVM) | A virtual machine for each job | Yes |
-| Linux with Docker but no KVM (most cloud servers) | gVisor sandbox | Yes, for customers who accept this level |
+| Linux with Docker but no KVM (most cloud servers) | gVisor sandbox | Yes, for consumers who accept this level |
 | Linux with KVM, using Firecracker (opt in) | A microVM for each job | Yes, batch jobs only |
-| Kubernetes cluster with gVisor and network policy | gVisor sandbox and network rules | Yes, for customers who accept this level |
+| Kubernetes cluster with gVisor and network policy | gVisor sandbox and network rules | Yes, for consumers who accept this level |
 
 Without a virtual machine or gVisor, a machine runs only its owner's jobs.
 

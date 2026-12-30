@@ -5,11 +5,11 @@ pageClass: wide-page
 
 # Architecture and networking
 
-ComputeMesh has one **control plane** that customers and machines both connect to. Jobs run on the provider's own hardware.
+ComputeMesh has one **control plane** that consumers and machines both connect to. Jobs run on the provider's own hardware.
 
 ## Overview
 
-![Customers and provider machines both connect to the ComputeMesh control plane. The agent runs each job in its own virtual machine or sandbox. Job files go directly between the customer's storage and the machine.](/arch-overview.svg)
+![Consumers and provider machines both connect to the ComputeMesh control plane. The agent runs each job in its own virtual machine or sandbox. Job files go directly between the consumer's storage and the machine.](/arch-overview.svg)
 
 | Component | What it does |
 |---|---|
@@ -33,7 +33,7 @@ ComputeMesh has one **control plane** that customers and machines both connect t
 
 The agent always starts the connection. The server never connects to a machine, so **no inbound port, public address or VPN to the machine is needed**. The machine only has to reach the server.
 
-The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) opens one port, and customers connect to their own pods through it.
+The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) opens one port, and consumers connect to their own pods through it.
 
 - A one-time token enrolls the machine, which then gets its own credential, and a certificate when the encrypted port is on.
 - The agent checks in every 10 seconds and asks for work.
@@ -42,7 +42,7 @@ The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) 
 
 ## What happens to a job
 
-![The nine steps of a job between the customer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
+![The nine steps of a job between the consumer, their storage, ComputeMesh and the provider machine.](/arch-job.svg)
 
 The diagrams show [signal-only mode](./hosting#signal-only), as on computemesh.io. A self-hosted server can also carry files and logs itself:
 
@@ -84,8 +84,8 @@ In production, notebooks need [their own domain](./hosting#notebooks-in-producti
 | Server | Sign-in service, database | Verify users, store records |
 | Server | GitHub or GitLab | Find and report builds |
 | Agent | Server | Check in, take jobs |
-| Agent | Customer's storage | Fetch the input, write the result |
-| Customer's computer | Machine, one port | SSH, only where the owner offers it |
+| Agent | Consumer's storage | Fetch the input, write the result |
+| Consumer's computer | Machine, one port | SSH, only where the owner offers it |
 | Machine | Image registries | Download container images |
 
 ## Encrypted agent connections

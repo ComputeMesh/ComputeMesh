@@ -1,6 +1,6 @@
 # Pricing and billing
 
-**The provider and the customer agree the price.** The provider sets an hourly price for each machine, and the customer sees it before running anything on it. Running a job there accepts that price.
+**The provider and the consumer agree the price.** The provider sets an hourly price for each machine, and the consumer sees it before running anything on it. Running a job there accepts that price.
 
 ## How billing works
 
