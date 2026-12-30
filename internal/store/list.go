@@ -68,6 +68,7 @@ type NodeSummary struct {
 	ReachSSH     bool         `json:"reach_ssh"`
 	ReachOpen    []int        `json:"reach_open"` // well-known services that answered from outside
 	ReachAt      *time.Time   `json:"reach_at"`
+	ReachReport  *NetReport   `json:"reach_report"`  // nil: not checked, or by an older agent
 	RequireAllow bool         `json:"require_allow"` // SSH and web jobs must say who may connect
 	Firewall     bool         `json:"firewall"`      // its agent can enforce that
 	Run          *Run         `json:"run"`           // the job on it now, if any
@@ -152,7 +153,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
 		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
 		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
-		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_open, reach_at, require_allow, firewall,
+		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_open, reach_at, reach_report, require_allow, firewall,
 		(SELECT json_build_object('own', j.account_id IS NOT DISTINCT FROM n.account_id,
 			-- the operator sees every machine, but not who uses other companies' machines
 			'company', CASE WHEN n.account_id IS NOT DISTINCT FROM $1::bigint AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p
@@ -175,7 +176,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
 		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
-			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.GroupFrom, &n.GroupOff, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials, &n.Group, &n.LinkAsked, &n.Links, &n.Connected)
+			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.ReachReport, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.GroupFrom, &n.GroupOff, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials, &n.Group, &n.LinkAsked, &n.Links, &n.Connected)
 		return n, err
 	})
 }

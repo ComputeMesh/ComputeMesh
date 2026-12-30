@@ -301,7 +301,7 @@ func main() {
 		agent.Secure(conf)
 	}
 	a := &agent.Agent{Server: cfg.Server, ID: cfg.ID, Token: cfg.Token, Home: home,
-		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule, CheckImage: runtime.CheckImage}
+		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule, CheckImage: runtime.CheckImage, Places: agent.Places}
 	if cfg.Images != nil {
 		a.SetImages(*cfg.Images)
 	}

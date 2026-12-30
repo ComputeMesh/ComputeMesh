@@ -56,12 +56,14 @@ type Agent struct {
 	offline atomic.Bool
 	unclean atomic.Bool // files of a finished job could not be deleted
 	network network
-	links   links
-	door    door
-	wires   atomic.Bool  // jobs here can get a closed network
-	ping    atomic.Int64 // last heartbeat's round trip, ms
-	probes  probes
-	recent  recent
+	// Places are tried when the owner checks the network; none in tests.
+	Places []Place
+	links  links
+	door   door
+	wires  atomic.Bool  // jobs here can get a closed network
+	ping   atomic.Int64 // last heartbeat's round trip, ms
+	probes probes
+	recent recent
 	// Where the cloud provider says this machine is; "" elsewhere.
 	CloudRegion string
 }
@@ -273,7 +275,7 @@ func (a *Agent) openPod(ctx context.Context, c api.ClaimResponse, name string, g
 		return nil, errors.New("this machine has no SSH port set")
 	}
 	// A check of the port, which takes seconds, may be using it.
-	for i := 0; a.network.answering.Load() && i < 100 && ctx.Err() == nil; i++ {
+	for i := 0; a.network.answering.Load() && i < 250 && ctx.Err() == nil; i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
 	l, err := net.Listen("tcp", ":"+strconv.Itoa(c.SSHPort))

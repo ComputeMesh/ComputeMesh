@@ -34,7 +34,7 @@ func TestReclaim(t *testing.T) {
 	must(t, err)
 	owner := store.User{ID: &seller}
 	machine := func(name string) int64 {
-		must(t, st.CreateEnrollToken(ctx, owner, "enroll-"+name))
+		must(t, st.CreateEnrollToken(ctx, owner, "enroll-"+name, 1))
 		id, err := st.Redeem(ctx, "enroll-"+name, store.Node{Owner: name, Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "token-"+name)
 		must(t, err)
 		// A new machine is not shared, and cannot be until it has a price.

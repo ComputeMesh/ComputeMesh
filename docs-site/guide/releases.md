@@ -37,7 +37,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [Book several machines together](./bookings#book-several-machines-together), all or none, at one price. Providers can give a discount for groups, and jobs run on whichever booked machine is free.
 - [Run a whole folder](./run-jobs#run-a-whole-folder-on-many-machines) of your storage as one job group, on every machine that is free.
 - **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.
-- **Add hardware** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
+- **Add servers** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
 - [Book a machine](./bookings) for days or months, at the provider's price or with one offer of your own. Also through the API and AI assistants
 - [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
 - Lists of usual values in forms, with **Other** for your own

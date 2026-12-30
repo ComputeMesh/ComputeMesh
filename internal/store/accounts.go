@@ -46,10 +46,14 @@ func (s *Store) SSOAccount(ctx context.Context, external, name string) (id int64
 	return id, err
 }
 
-// CreateEnrollToken allows one node to join the user's account within an hour.
-func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string) error {
-	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, expiry)
-		VALUES ($1,$2,$3, now() + interval '1 hour')`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name))
+// MaxEnroll is the most machines one token can add.
+const MaxEnroll = 50
+
+// CreateEnrollToken allows count machines to join the user's account: one
+// within an hour, several within a day.
+func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string, count int) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, uses, expiry)
+		VALUES ($1,$2,$3,$4, now() + CASE WHEN $4 > 1 THEN interval '1 day' ELSE interval '1 hour' END)`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name), count)
 	return err
 }
 
@@ -63,12 +67,12 @@ func (s *Store) NameAdder(ctx context.Context, u User) error {
 	return err
 }
 
-// Redeem spends an enrollment token and adds the node in one transaction.
+// Redeem spends one use of an enrollment token and adds the node in one transaction.
 func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash string) (id int64, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var account *int64
 		var by string
-		err := tx.QueryRow(ctx, `DELETE FROM enroll_tokens WHERE token_hash=$1 AND expiry > now()
+		err := tx.QueryRow(ctx, `UPDATE enroll_tokens SET uses=uses-1 WHERE token_hash=$1 AND expiry > now() AND uses > 0
 			RETURNING account_id, created_by`, enrollHash).Scan(&account, &by)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -76,9 +80,14 @@ func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash 
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green)
+		if _, err := tx.Exec(ctx, `DELETE FROM enroll_tokens WHERE uses < 1 OR expiry < now()`); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green, reach_ask, reach_asked)
 			-- with billing on, a company's machine is shared only once its owner says so, with a price
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+			-- its network is checked once by itself, if it comes online within the hour
+			22001, now() + interval '1 hour') RETURNING id`,
 			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil, n.Confidential, n.Green).Scan(&id)
 	})
 	return id, err

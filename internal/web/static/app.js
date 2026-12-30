@@ -880,7 +880,7 @@ function firstSteps() {
     ["Get a machine to run on", offers.some(o => o.partner) || deployable().length > 0, "Request access to a company in the marketplace", "#/market"],
     ["Run your first job", false, "Choose Deploy job above and pick a ready-made task", ""]);
   if (me.provider && !nodes.length) steps.push(
-    ["Add your first machine", false, "Choose Add hardware above and run one command on it", ""],
+    ["Add your first machine", false, "Choose Add servers above and run one command on it", ""],
     ["Share it and earn", false, "Set a price and show your company in the marketplace", "#/market/offer"]);
   return steps;
 }
@@ -1089,7 +1089,7 @@ function drawShare() {
   $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
   $("shareRun").hidden = !n.run;
   if (n.run) $("shareRun").replaceChildren(el("strong", runNow(n.run)), el("span", `${runTime(n.run)} · ${n.run.cpu} CPU · ${amount(n.run.mem_mb)}${n.run.gpus ? ` · ${n.run.gpus} GPU` : ""}`));
-  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network and SSH"], ["place", "Energy and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
+  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Energy and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
     shareTab, t => { shareTab = t; drawShare(); showTab(); });
   for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
@@ -1143,40 +1143,120 @@ function drawShare() {
   }), ...asked.length ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
 }
 
-// Services that are rarely meant for the internet; the server tries no others.
+// Services that are rarely meant for the internet.
 const SERVICES = { 445: "Windows file sharing", 2375: "Docker without encryption", 2376: "Docker", 3306: "MySQL", 3389: "Remote desktop", 5432: "PostgreSQL", 5900: "Screen sharing (VNC)",
   6379: "Redis", 6443: "Kubernetes", 8888: "Notebooks", 9200: "Elasticsearch", 10250: "Kubernetes node", 11434: "Ollama", 27017: "MongoDB" };
+const USUAL = { 25: "Mail", 53: "DNS", 80: "Web server", 111: "Network file sharing (rpcbind)", 443: "Web server", 2049: "Network file sharing (NFS)", 8080: "Web server", 9100: "Monitoring" };
 
-// What the agent found, and what the last check from the internet said.
+// How to change a firewall. ComputeMesh never does it.
+const openPort = (port, from = "") => ({
+  text: `Cloud firewall or security group: add an inbound rule for TCP ${port} from ${from ? "your private network only" : "any address, 0.0.0.0/0"}. Then the server's own firewall, if it has one:`,
+  code: from ? `# put in your own private network\nsudo ufw allow from ${from} to any port ${port} proto tcp` : `sudo ufw allow ${port}/tcp\n# or, with firewalld:\nsudo firewall-cmd --permanent --add-port=${port}/tcp && sudo firewall-cmd --reload` });
+const closePort = port => ({ text: `Remove the inbound rule for TCP ${port} in the cloud firewall, or let the program listen on 127.0.0.1 only. On the server:`,
+  code: `sudo ufw deny ${port}/tcp\n# ufw does not cover ports that Docker publishes:\n# start those containers with -p 127.0.0.1:${port}:…` });
+const letOut = (port, what = "TCP") => ({ text: `Cloud firewall: allow outbound ${what} ${port} to any address, 0.0.0.0/0. On the server:`, code: `sudo ufw allow out ${port}` });
+
+// Which of the group's machines this one reaches, and which reach it.
+function groupReach(n) {
+  const others = n.group ? nodes.filter(o => o.group === n.group && o.id !== n.id) : [];
+  if (!others.length || !n.link_asked || Date.now() - new Date(n.link_asked) < CHECK_TIME && !n.connected && n.links.length < others.length) return { others };
+  return { others, out: others.filter(o => n.links.some(l => l.id === o.id && l.ok)), in: others.filter(o => o.links.some(l => l.id === n.id && l.ok)) };
+}
+
+// Everything known about a machine's network, one line each. tone: ok, bad (it
+// does not work), risk (it works but should not), or "" (nothing to do).
+function netLines(n, port = n.ssh_port, wanted = offersSSH(n) || !!n.ssh_host) {
+  const r = n.reach_report, tried = !!n.reach && n.reach !== "private", inn = [], out = [], g = groupReach(n), others = plural(g.others.length, "other server"), last = n.reach_port === port || !port;
+  const line = (list, tone, port, what, text, fix, next) => list.push({ tone, port, what, text, fix, next });
+  if (!wanted) line(inn, "", "None", "Normal jobs", "Need no incoming port. SSH and web apps in jobs are off.");
+  else if (tried && last) {
+    if (n.reach === "open") line(inn, "ok", port, "SSH and web apps in jobs", "Open from the internet, as it should be.");
+    else if (n.reach === "busy") line(inn, "", port, "SSH and web apps in jobs", "In use on the server, perhaps by a running job, so it was not tried.");
+    else line(inn, "bad", port, "SSH and web apps in jobs", n.public_direct ? "Closed. Consumers cannot connect to their jobs." : "Closed. The address is not the server's own: a cloud firewall must allow the port. Behind a home or office router it cannot work, but all other jobs do.", openPort(port), `Open port ${port}`);
+  } else if (n.reach === "private") line(inn, "bad", port, "SSH and web apps in jobs", "This server has no public address, so nobody can connect. Choose Private below.", null, "Switch SSH off");
+  else line(inn, "", port, "SSH and web apps in jobs", "Not checked yet.");
+  if (r?.host === "other" && wanted) line(inn, "bad", "Address", n.ssh_host, `This address does not lead to the server${n.public_ip ? `, which is at ${n.public_ip}` : ""}. Correct it below.`, null, "Correct the address");
+  if (r?.host === "unknown" && wanted) line(inn, "bad", "Address", n.ssh_host, "This name was not found. Correct it below, or in your DNS.", null, "Correct the address");
+  if (tried) {
+    if (n.reach_ssh) line(inn, "risk", 22, "The server's own SSH", "Open to the internet. Allow only your own address in the firewall.", { text: "In the cloud firewall, change the source of the rule for TCP 22 to your own address. On the server, put in your address first, or you lock yourself out:", code: "sudo ufw allow from YOUR.ADDRESS to any port 22 proto tcp\nsudo ufw delete allow OpenSSH" }, "Limit port 22");
+    else line(inn, "ok", 22, "The server's own SSH", n.host_ssh ? "Not reachable from the internet." : "Not running on port 22.");
+    const open = [...new Set([...n.reach_open ?? [], ...(r?.listens ?? []).filter(l => l.state === "open").map(l => l.port)])].filter(p => p !== 22 && p !== port).sort((a, b) => a - b);
+    for (const p of open) line(inn, "risk", p, SERVICES[p] ?? USUAL[p] ?? "Another program", SERVICES[p] ? "Open to the internet. This should not be public." : "Open to the internet. Close it unless you mean it to be public.", closePort(p), SERVICES[p] ? `Close port ${p}` : "");
+    if (r?.spare) {
+      if (r.spare_open === r.spare) line(inn, "risk", "All others", "Firewall", `Probably no firewall: ${r.spare} unused ports picked at random could all be reached.`, { text: "Set the cloud firewall to block all incoming connections except those you allow. On the server, allow your own SSH port first, or you lock yourself out:", code: `sudo ufw allow 22/tcp${wanted && port ? `\nsudo ufw allow ${port}/tcp` : ""}\nsudo ufw default deny incoming\nsudo ufw enable` }, "Add a firewall");
+      else if (r.spare_open) line(inn, "risk", "All others", "Firewall", `${r.spare_open} of ${r.spare} unused ports could be reached, so a wide range is open.`, { text: "Look for an inbound rule with a range of ports, and allow single ports instead.", code: "" }, "Check the firewall");
+      else line(inn, "ok", "All others", "Firewall", `Closed: none of ${r.spare} unused ports picked at random could be reached.`);
+    }
+    const hidden = (r?.listens ?? []).filter(l => l.state === "closed" && l.port !== 22), untried = (r?.listens ?? []).filter(l => !l.state && l.port !== 22);
+    if (hidden.length) line(inn, "ok", hidden.map(l => l.port).join(", "), "Other programs", "Run on the server, but cannot be reached from the internet.");
+    if (untried.length) line(inn, "", untried.map(l => l.port).join(", "), "Other programs", "Run on the server. Not tried from outside, because no port of this check could be reached.");
+  }
+  // Between the owner's own machines.
+  const gp = me.group_port, privateNet = "10.0.0.0/16";
+  if (!g.others.length) line(inn, "", gp, "Between your own servers", "Not needed. Only servers in a group use this port, on your private network.");
+  else if (!g.in) line(inn, "", gp, "Between your own servers", n.link_asked ? "Checking…" : `Not checked yet with ${others} in ${n.group}.`);
+  else if (g.in.length === g.others.length) line(inn, "ok", gp, "Between your own servers", `Reached by all of ${others} in ${n.group}.`);
+  else line(inn, "bad", gp, "Between your own servers", `Reached by ${g.in.length} of ${others} in ${n.group}. Allow it here for your private network only, never for the internet.`, openPort(gp, privateNet), `Open port ${gp} privately`);
+
+  line(out, n.online ? "ok" : "", 443, "ComputeMesh", n.online ? `Connected${n.ping_ms ? `, ${n.ping_ms} ms` : ""}.` : "Offline: the server does not call in. Is it switched on, and may it connect out on TCP 443?", n.online ? null : letOut(443), "");
+  const why = { dns: ["The name was not found.", letOut(53, "TCP and UDP"), "Fix DNS"], blocked: ["No answer. A firewall probably blocks it.", letOut(443), "Allow outgoing 443"], refused: ["Refused on the way, probably by a firewall.", letOut(443), "Allow outgoing 443"],
+    tls: ["The certificate is not the real one. A company proxy probably opens the connection; add an exception for this address there.", null, "Look at the proxy"], failed: ["Could not connect.", letOut(443), "Allow outgoing 443"] };
+  for (const o of r?.out ?? []) {
+    const [text, fix, next] = why[o.error] ?? [];
+    if (o.error) line(out, "bad", 443, o.name, `${o.host}: ${text}`, fix, next);
+    else line(out, "ok", 443, o.name, `${o.host} answers, ${o.ms} ms.`);
+  }
+  if (!r?.out?.length) line(out, "", 443, "Images and models", "Not checked yet.");
+  if (g.out) {
+    if (g.out.length === g.others.length) line(out, "ok", gp, "Your own servers", `Reaches all of ${others} in ${n.group}.`);
+    // A machine that nobody reaches has the fault itself, not the one that tries.
+    else if (!g.others.some(o => !g.out.includes(o) && groupReach(o).in?.length)) line(out, "", gp, "Your own servers", `Reaches ${g.out.length} of ${others} in ${n.group}. The incoming rule on the other side comes first: see the servers it does not reach.`);
+    else line(out, "bad", gp, "Your own servers", `Reaches ${g.out.length} of ${others} in ${n.group}. Not ${g.others.filter(o => !g.out.includes(o)).map(o => `${short(o.owner)} #${o.id}`).join(", ")}. Look at the incoming rule there, and at the outgoing one here.`, letOut(gp), `Allow outgoing ${gp}`);
+  }
+  return { in: inn, out, all: [...inn, ...out] };
+}
+const netTrouble = n => netLines(n).all.filter(l => l.next && l.tone);
+const isChecking = n => n.reach_asked && n.online;
+
+function netRow(l) {
+  const li = el("li"), text = el("div"), state = { ok: "OK", bad: "Does not work", risk: "Risk" }[l.tone];
+  text.append(el("strong", l.what), el("span", l.text));
+  if (l.fix) {
+    const d = el("details");
+    d.append(el("summary", "How to fix it"), el("p", l.fix.text));
+    d.dataset.key = `${l.port} ${l.what}`;
+    if (l.fix.code) d.append(el("pre", l.fix.code));
+    text.append(d);
+  }
+  li.append(el("code", String(l.port)), text, state ? chip(state, { ok: "green", bad: "red", risk: "amber" }[l.tone]) : el("span"));
+  return li;
+}
+// Redrawn only on a change, so an open explanation stays open.
+function drawLines(list, lines) {
+  const now = JSON.stringify(lines);
+  if (list.dataset.shown === now) return;
+  const open = [...list.querySelectorAll("details[open]")].map(d => d.dataset.key);
+  list.dataset.shown = now;
+  list.replaceChildren(...lines.map(netRow));
+  for (const d of list.querySelectorAll("details")) d.open = open.includes(d.dataset.key);
+}
+
 function drawNetwork(n) {
-  const f = $("shareForm").elements, facts = [
-    ["Public address", n.public_ip ? `${n.public_ip}, ${n.public_direct ? "the machine's own" : "behind a router or cloud firewall"}` : n.online ? "None found" : "Not known while offline"],
-    ["SSH server on the machine", !n.host_ssh ? "Not found on port 22" : n.reach_at ? n.reach_ssh ? "Running, and open to the internet" : "Running, not reachable from the internet" : "Running on port 22"],
-    ["SSH into jobs", offersSSH(n) ? `Offered at ${n.ssh_host}, port ${n.ssh_port}, to ${n.require_allow ? "addresses each job allows" : "any address"}` : n.pods ? "Not offered" : "Not possible on this kind of machine"]];
-  $("netFacts").replaceChildren(...facts.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
-  // What answers from outside, and whether it should.
-  const checked = n.reach && n.reach !== "private", line = (tone, port, what, text) => {
-    const li = el("li", "", tone);
-    li.append(el("strong", `${port} · ${what}`), el("span", text));
-    return li;
-  };
-  $("reachPorts").hidden = !checked;
-  if (checked) $("reachPorts").replaceChildren(
-    line(n.reach === "open" ? "ok" : "", n.reach_port, "Jobs", { open: "Open. SSH and web apps in jobs work here.", closed: "Closed. SSH into jobs does not work here.", busy: "In use on the machine, so not checked." }[n.reach]),
-    line(n.reach_ssh ? "risk" : "ok", 22, "The machine's own SSH", n.reach_ssh ? "Open to the internet. Allow only your own address in the firewall." : "Not reachable from the internet."),
-    ...(n.reach_open ?? []).map(p => line("risk", p, SERVICES[p] ?? "Service", "Open to the internet. Close it in the firewall unless you mean it to be public.")),
-    ...(n.reach_open ?? []).length ? [] : [line("ok", "Other services", "databases, Docker, remote desktop", "None of the well-known ones was found open.")]);
+  const f = $("shareForm").elements;
+  $("netFacts").replaceChildren(...[
+    ["Public address", n.public_ip ? `${n.public_ip}, ${n.public_direct ? "the server's own" : "of a router or cloud network in front of it"}` : n.online ? "None. That is fine for normal jobs; only SSH and web apps need one." : "Not known while offline"],
+    ["Last check", n.reach_at ? when(n.reach_at) : "None yet"]].flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  const wanted = f.netmode.value !== "private", lines = netLines(n, +f.sshport.value || n.ssh_port || 22001, wanted), bad = lines.all.filter(l => l.tone === "bad").length, risk = lines.all.filter(l => l.tone === "risk").length;
+  drawLines($("netIn"), lines.in);
+  drawLines($("netOut"), lines.out);
   $("useAddress").hidden = !n.public_ip || f.sshhost.value.trim() === n.public_ip;
   $("useAddress").textContent = `Use ${n.public_ip}`;
-  $("reachCheck").disabled = n.reach_asked || !n.online;
-  const said = {
-    open: ["ok", `Port ${n.reach_port} can be reached from the internet. SSH will work here.`],
-    closed: ["bad", `Port ${n.reach_port} cannot be reached. Allow it in the machine's firewall, and in the cloud's security group if it has one. A machine behind a home or office router cannot offer SSH, but still runs all other jobs.`],
-    busy: ["", `Port ${n.reach_port} is in use on the machine, perhaps by a running job. Try again later, or use another port.`],
-    private: ["bad", "The machine connects to this server from a private address, so it could not be checked from the internet. Without a public address it cannot offer SSH, but still runs all other jobs."],
-  }[n.reach] ?? (n.reach_asked ? ["", "Checking… this takes a few seconds."] : reachFor === n.id ? ["bad", "The machine did not answer. It may be offline, or its agent has not updated itself yet."] : null);
-  $("reachNote").hidden = !said;
-  if (said) [$("reachNote").className, $("reachNote").textContent] = ["reach " + said[0], said[1] + (n.reach && n.reach_at ? ` Checked ${when(n.reach_at)}.` : "")];
+  $("reachCheck").disabled = isChecking(n) || !n.online;
+  $("reachCheck").textContent = isChecking(n) ? "Checking…" : n.reach ? "Check again" : "Check now";
+  const said = !n.online ? ["", "The server is offline, so it cannot be checked now."] : isChecking(n) ? ["", "Checking incoming and outgoing connections. This takes up to 20 seconds."]
+    : reachFor === n.id && !n.reach ? ["bad", "The server did not answer. Its agent may not have updated itself yet."] : !n.reach ? ["", "Not checked yet."]
+    : bad ? ["bad", `${plural(bad, "thing")} ${bad === 1 ? "does" : "do"} not work${risk ? `, and ${plural(risk, "risk")}` : ""}. See below how to fix it.`] : risk ? ["bad", `Everything needed works. ${plural(risk, "risk")} to look at.`] : ["ok", "Everything needed works, and nothing risky was found open."];
+  [$("reachNote").className, $("reachNote").textContent] = ["reach " + said[0], said[1]];
 }
 $("useAddress").onclick = () => {
   const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
@@ -1283,7 +1363,7 @@ const shareTyped = e => {
   $("shareForm").dataset.edited = "1";
   $("shareSaved").textContent = $("shareError").textContent = "";
   const n = nodes.find(n => n.id === sharing);
-  if (n) drawShareFields(n);
+  if (n) { drawShareFields(n); drawNetwork(n); }
 };
 $("shareForm").oninput = $("shareForm").onchange = shareTyped;
 // One button saves it all, in an order that never shares a machine without its price.
@@ -1324,6 +1404,11 @@ $("shareForm").onsubmit = e => {
       await post("booking", { bookable: f.bookable.checked, auto, prices: steps, ...group, same_type: f.sametype.checked });
     if (!$("tryBox").hidden && f.trials.checked !== n.trials) await post("trials", { on: f.trials.checked });
     if (market) await post("access", { private: false });
+    // A mistake in the address, the port or the firewall shows at once.
+    if (!$("podsBox").hidden && reachable && n.online && (n.reach !== "open" || n.reach_port !== +f.sshport.value || n.ssh_host !== f.sshhost.value.trim())) {
+      await post("check", { port: +f.sshport.value || 22001 });
+      reachFor = n.id;
+    }
     delete $("shareForm").dataset.edited;
     $("shareSaved").textContent = market ? "Saved. Partners can use this machine." : "Saved. Only your company can use this machine.";
     await refresh();
@@ -1507,34 +1592,42 @@ function drawHardware() {
     kpi("In use now", `${busy.length} / ${online.length}`, `${sum(online, "cpu")} CPUs, ${amount(sum(online, "mem_mb"))}${sum(online, "gpus") ? `, ${plural(sum(online, "gpus"), "GPU")}` : ""} online`),
     ...(me.pricing && !me.admin ? [kpi("Earned in 24 hours", price2(sum(nodes, "earned_day")), "From finished jobs, after the fee")] : [kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs")]),
     kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
+  const mayPick = nodes.filter(n => ownMachine(n) && canManage() && !n.blocked);
+  for (const id of picked) if (!mayPick.some(n => n.id === id)) picked.delete(id);
+  $("pickAll").checked = mayPick.length > 0 && picked.size === mayPick.length;
+  $("pickAll").disabled = !mayPick.length;
+  $("pickAll").onchange = e => { picked.clear(); if (e.target.checked) mayPick.forEach(n => picked.add(n.id)); drawHardware(); };
+  $("pickBar").hidden = !picked.size;
+  $("pickCount").textContent = `${plural(picked.size, "server")} chosen`;
   rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
-    const name = el("td", `${short(n.owner)} #${n.id}`, "name"), s = sharingState(n), l = leaving(n), manage = ownMachine(n) && canManage();
-    name.append(el("span", level(n), "sub"), el("span", n.added_by ? "Added by " + n.added_by : "", "sub"));
+    const name = el("td", "", "name"), l = leaving(n), manage = ownMachine(n) && canManage(), pick = el("input");
+    Object.assign(pick, { type: "checkbox", checked: picked.has(n.id), disabled: !mayPick.includes(n), ariaLabel: `Choose ${short(n.owner)} #${n.id}` });
+    pick.onchange = () => { pick.checked ? picked.add(n.id) : picked.delete(n.id); drawHardware(); };
+    name.append(`${short(n.owner)} #${n.id}`, el("span", [n.group && `Group ${n.group}`, n.country && countryName(n.country)].filter(Boolean).join(" · "), "sub"));
+    if (n.green) name.append(leaf());
+    name.title = [level(n), n.added_by && "Added by " + n.added_by, n.country && whereFrom(n)].filter(Boolean).join(" · ");
     const state = cell(badge(nodeState(n)));
     if (l) state.append(!left(l.at) ? el("span", "Taken back", "sub") : words("sub ending-text", l.removing ? "Removed in " : "Yours in ", countdown(l.at)));
-    if (n.run) state.append(el("span", runNow(n.run), "sub"), el("span", `Until ${when(n.run.ends_by)} at the latest`, "sub"));
+    if (n.run) state.append(el("span", runNow(n.run), "sub"));
     const booked = (n.booked ?? [])[0];
     if (booked) state.append(el("span", n.booked_by ? `Booked by ${org(n.booked_by)} until ${when(booked.to)}` : `Booked from ${when(booked.from)}`, "sub"));
     if (planText(n)) state.append(el("span", planText(n), "sub ending-text"));
-    if (n.check && !n.check.ok) state.append(checkLine(n));
-    if (n.blocked) state.append(el("span", "Blocked by the operator: " + n.blocked, "sub blocked-why"));
-    const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}${n.gpus ? " · " + n.gpus + " GPU" : ""}`);
-    if (n.gpus && n.gpu_model) size.append(el("span", cardText(n), "sub"));
-    size.append(el("span", `${amount(n.disk_mb)} disk · ${n.arch} · ${n.schedule || "Always"}`, "sub"));
-    if (n.confidential_hw) size.append(hardwareLabel(n), el("span", n.confidential ? "Runs confidential jobs only" : "Jobs do not use it yet.", "sub"));
-    const sharing = cell(el("span", s.label, "badge " + s.tone));
-    if (!n.private && n.price) sharing.append(el("span", !me.on_demand ? `${price2(n.price)} per hour` : n.spot_only ? `Spot only ${price2(n.price)}/h` : `On demand ${price2(n.price)}/h · Spot ${price2(n.spot_price || n.price)}/h`, "sub price"));
-    sharing.append(el("span", s.text, "sub wide"));
-    const where = el("td", n.country ? whereText(n) : "");
-    if (n.country) where.append(el("span", whereFrom(n), "sub"));
-    else where.append(manage ? button("Set location", () => openShare(n.id, "place")) : el("span", "Not stated", "muted"));
-    if (n.green) where.append(leaf());
-    where.append(el("span", offered(offersSSH(n), offersWeb(n)) + (n.public_ip ? ` · ${n.public_direct ? "public address" : "address behind a router or firewall"}` : n.online ? " · no public address" : ""), "sub"));
+    const size = el("td", n.gpus ? `${n.gpus} GPU${n.gpu_model ? "" : " · " + n.cpu + " CPU"}` : `${n.cpu} CPU · ${amount(n.mem_mb)}`);
+    if (n.gpus && n.gpu_model) size.replaceChildren(cardText(n));
+    size.append(el("span", n.gpus ? `${n.cpu} CPU · ${amount(n.mem_mb)}` : `${amount(n.disk_mb)} disk`, "sub"));
+    if (n.schedule) size.append(el("span", `Only ${n.schedule} h`, "sub"));
+    if (n.confidential_hw) size.append(hardwareLabel(n));
+    const s = sharingState(n), price = el("td", !n.private && n.price ? `${price2(n.price)}/h` : ""), next = cell(nextStep(n, manage));
+    price.prepend(el("span", s.label, "badge " + s.tone), " ");
+    if (me.on_demand && !n.private && n.price) price.append(el("span", n.spot_only ? "Spot only" : `Spot ${price2(n.spot_price || n.price)}`, "sub"));
+    const net = cell(netChip(n));
+    net.append(el("span", n.public_ip ? `${n.public_ip}${n.public_direct ? "" : ", behind a router or cloud firewall"}` : n.online ? "No public address" : "", "sub"));
+    if (offersSSH(n)) net.append(el("span", `SSH${offersWeb(n) ? " and web apps" : ""} on port ${n.ssh_port}`, "sub"));
     const menu = dots("machine " + n.id, () => [
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
-      ...(manage ? [["Network and SSH…", () => openShare(n.id, "network")], ["Energy and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
+      ...(manage ? [["Network…", () => openShare(n.id, "network")], ["Energy and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
@@ -1548,11 +1641,94 @@ function drawHardware() {
       ...(canManage() && !n.remove_at ? [["Remove machine…", () => removeNode(n), { danger: true }]] : []),
       ["Copy machine name", () => navigator.clipboard.writeText(n.owner)],
     ]);
-    if (ownMachine(n)) menu.prepend(button(n.private ? "Share" : "Manage", () => openShare(n.id)));
+    if (ownMachine(n)) menu.prepend(button("Manage", () => openShare(n.id)));
     menu.className = "right nowrap";
-    return [name, state, size, sharing, where, menu];
-  }, "No machines yet. Choose Add hardware.");
+    return [cell(pick, "pickCell"), name, state, size, net, price, next, menu];
+  }, "No servers yet. Choose Add servers.");
 }
+
+const picked = new Set(); // servers chosen in the list
+
+function netChip(n) {
+  if (isChecking(n)) return chip("Checking…", "blue");
+  const found = netTrouble(n), bad = found.some(l => l.tone === "bad");
+  return !n.reach && !found.length ? chip("Not checked") : !found.length ? chip("OK", "green") : bad ? chip(`${found.filter(l => l.tone === "bad").length} not working`, "red") : chip(plural(found.length, "risk"), "amber");
+}
+
+// The one thing an owner should do next about a machine. What stops it from
+// working comes first, then what stops it from earning.
+function nextStep(n, manage) {
+  const s = sharingState(n), say = (text, why = "") => { const d = el("div", text, "nextStep"); if (why) d.append(el("span", why, "sub wide")); return d; };
+  const act = (label, tab, why) => { if (!manage) return say(label, why); const d = say(""); d.append(button(label, () => openShare(n.id, tab), "")); if (why) d.append(el("span", why, "sub wide")); return d; };
+  if (n.blocked) return say("Blocked by the operator", n.blocked);
+  if (leaving(n)) return say("–");
+  if (!n.online) return act("Bring it online", "network", "It does not call in.");
+  const found = netTrouble(n), bad = found.find(l => l.tone === "bad"), risk = found.find(l => l.tone === "risk");
+  if (bad) return act(bad.next, "network", `${bad.what} (${bad.port})`);
+  if (n.check && !n.check.ok) return act("Look at the test", "care", "The test job did not work.");
+  if (risk) return act(risk.next, "network", `${risk.what} (${risk.port})`);
+  if (!n.isolated && !n.sandboxed) return say("Ready for your own jobs", "To share it, install gVisor. See Supported platforms in the documentation.");
+  if (me.pricing && !n.private && !n.price) return act("Set a price", "sharing", s.text);
+  if (n.private) return !manage || !me.company && !me.admin ? say("Nothing to do", s.text) : act("Set price and share", "sharing", s.text);
+  if (!n.country) return act("Set the country", "place", "Consumers can choose by it.");
+  if (s.label === "Not published" || s.label === "Action needed") return act(s.label === "Not published" ? "Publish your company" : "Answer requests", "sharing", s.text);
+  return say(s.tone === "shared" ? "✓ Nothing to do" : "Nothing to do", s.text);
+}
+
+// ---- the same settings for several machines ----
+let settingUp = [];
+function openSetup(ids) {
+  settingUp = [...ids];
+  const list = nodes.filter(n => settingUp.includes(n.id)), able = list.filter(n => n.isolated || n.sandboxed), f = $("setupForm");
+  f.reset();
+  countryOptions(f.elements.country, COUNTRIES, "As it is");
+  $("setupTitle").textContent = `Set up ${plural(list.length, "server")}`;
+  $("setupPrice").hidden = !me.pricing || !able.length;
+  $("setupShare").hidden = !able.length || !(me.company || me.admin);
+  $("setupNote").hidden = able.length === list.length;
+  $("setupNote").textContent = `${plural(list.length - able.length, "server")} without a virtual machine or gVisor ${list.length - able.length === 1 ? "stays" : "stay"} private and without a price.`;
+  $("setupError").textContent = "";
+  $("setup").showModal();
+}
+$("setupForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements, list = nodes.filter(n => settingUp.includes(n.id)), price = Math.round((+f.price.value || 0) * 1e6), group = f.group.value.trim(), failed = [];
+  const share = f.share.checked && !$("setupShare").hidden;
+  if (share && me.pricing && !me.admin && !price && list.some(n => (n.isolated || n.sandboxed) && !n.price)) return void ($("setupError").textContent = "Enter a price: some of these servers have none yet.");
+  const together = group ? [...new Set([...list, ...nodes.filter(n => ownMachine(n) && n.group === group)])] : [];
+  if (group && together.length < 2) return void ($("setupError").textContent = "A group needs at least two servers.");
+  $("setupSave").disabled = true;
+  $("setupError").textContent = "";
+  const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+  for (const n of list) {
+    const at = `/v1/nodes/${n.id}/`, able = n.isolated || n.sandboxed;
+    try {
+      if (f.country.value && !n.cloud && f.country.value !== n.country) await post(at + "place", { country: f.country.value, green: n.green, probes: n.probes });
+      if (able && price && me.pricing) await post(at + "price", { price, spot_price: Math.min(n.spot_price, price), spot_only: n.spot_only || (!me.on_demand && !n.clusters) });
+      if (able && share && n.private) await post(at + "access", { private: false }); // last, so it is never shared without its price
+    } catch (err) { failed.push(`${short(n.owner)} #${n.id}: ${err.message}`); }
+  }
+  try {
+    if (group) {
+      await post("/v1/groups", { name: group, node_ids: together.map(n => n.id) });
+      await post("/v1/groups/check", { name: group });
+    }
+  } catch (err) { failed.push(`Group: ${err.message}`); }
+  $("setupSave").disabled = false;
+  await refresh().catch(report);
+  if (failed.length) return void ($("setupError").textContent = "Not saved everywhere. " + failed.join(". "));
+  picked.clear();
+  $("setup").close();
+  $("hardware").close();
+  drawHardware();
+};
+$("pickSetup").onclick = () => openSetup(picked);
+$("pickNone").onclick = () => { picked.clear(); drawHardware(); };
+$("pickCheck").onclick = () => run(async () => {
+  const list = nodes.filter(n => picked.has(n.id) && n.online && !isChecking(n));
+  for (const n of list) await api(`/v1/nodes/${n.id}/check`, { method: "POST", body: JSON.stringify({ port: n.ssh_port || 22001 }) });
+  await refresh();
+});
 
 // Ends a pod before its time limit. Cancelling would lose what it changed in its volume.
 async function finishJob(job) {
@@ -4254,49 +4430,82 @@ function showCommand() {
     `docker:cli sh -c 'if [ -f "$HOME/.computemesh/agent.json" ]; then exec "$HOME/.computemesh/bin/mesh-agent"; fi; apk add --no-cache curl && ${install("-runtime", '$(docker info -f "{{json .Runtimes}}" | grep -q runsc && echo gvisor || echo docker)')}'`;
   $("winStep").hidden = kind !== "machine" || !enrollToken;
   $("winCommand").textContent = [`& ([scriptblock]::Create((irm ${location.origin}/install.ps1)))`, location.origin, enrollToken, ...agentFlags, ...flags].join(" ");
+  $("loopStep").hidden = kind !== "machine" || !enrollToken || !(+f.count.value > 1);
+  $("loopCommand").textContent = `for s in server1 server2 server3; do\n  ssh -t "$s" '${install("-yes")}'\ndone`;
   $("gvisorStep").hidden = kind !== "container";
   $("gvisorCommand").textContent = `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin} -gvisor-only`;
 }
 
-// Follows the new machine from the command to its first partner.
+// Follows the new machines from the command until they are ready to share.
 let connectShown = "";
 function watchConnect() {
-  const n = nodes.find(n => !knownNodes.has(n.id)), shareable = !!n && (n.isolated || n.sandboxed), shared = !!n && !n.private && (!me.pricing || n.price > 0);
-  const steps = [
-    ["Connected", !!n, "Waiting for your machine. This page notices it by itself.", "", n && `${short(n.owner)}: ${n.cpu} CPUs, ${amount(n.mem_mb)} memory${n.gpus ? `, ${n.gpus} GPU` : ""}${n.green ? ", renewable energy" : ""}`],
-    ["Protection chosen", shareable, n ? "No virtual machine or gVisor found, so it runs only your company's jobs. Supported platforms in the documentation says what is missing." : "The machine takes the strongest it can run.", "",
-      n && (n.isolated ? "A virtual machine for each job" : "A gVisor sandbox for each job (Standard)")],
-    ["Tested", !!n?.check?.ok, n?.check ? "The test job did not work: " + n.check.error : n && !n.online ? "The machine is offline. The test starts when it is back." : n ? "A small test job runs by itself. It takes a few minutes at most." : "A small test job runs by itself.", "", n?.check?.ok && checkFacts(n.check).join(", ")],
-    ["Shared with partners", shareable && shared, shareable || !n ? "Only your company can use it until you set a price and share it." : "Not possible without that protection.", "", ""],
-  ];
-  $("connectShare").hidden = !shareable || shared || !canManage();
-  $("connectShare").onclick = () => { $("hardware").close(); openShare(n.id); };
-  // Redrawn only on a change, so a screen reader does not repeat it.
-  const now = JSON.stringify(steps);
+  const fresh = nodes.filter(n => ownMachine(n) && !knownNodes.has(n.id)), count = Math.max(+$("hardwareForm").elements.count.value || 1, fresh.length), waiting = count - fresh.length;
+  $("connectCount").textContent = fresh.length ? `${fresh.length} of ${plural(count, "server")} connected.` : "Waiting for the first server. This page notices it by itself.";
+  const ready = fresh.filter(n => n.private || (me.pricing && !n.price)).map(n => n.id);
+  $("connectShare").hidden = !ready.length || !canManage();
+  $("connectShare").textContent = ready.length === 1 ? "Set price and share" : `Set up all ${ready.length} together`;
+  $("connectShare").onclick = () => openSetup(ready);
+  const steps = fresh.map(n => {
+    const safe = n.isolated || n.sandboxed, net = netTrouble(n);
+    return { name: `${short(n.owner)} #${n.id}`, sub: [`${n.cpu} CPU`, amount(n.mem_mb), cardText(n)].filter(Boolean).join(" · "), steps: [
+      ["Connected", "green"], safe ? [n.isolated ? "Own VM for each job" : "gVisor sandbox", "green"] : ["Private only", "amber"],
+      n.check ? n.check.ok ? ["Tested", "green"] : ["Test failed", "red"] : ["Testing…", "blue"],
+      isChecking(n) || !n.reach ? ["Checking network…", "blue"] : net.length ? [`Network: ${net[0].next}`, net.some(l => l.tone === "bad") ? "red" : "amber"] : ["Network OK", "green"]],
+      why: [n.check && !n.check.ok && "The test job did not work: " + n.check.error, !safe && "No virtual machine or gVisor found, so it runs only your company's jobs. Supported platforms in the documentation says what is missing."].filter(Boolean), id: n.id };
+  });
+  // Redrawn only on a change, so what has the focus keeps it.
+  const now = JSON.stringify([steps, waiting]);
   if (now === connectShown) return;
   connectShown = now;
-  $("connect").replaceChildren(...steps.map(checkRow));
+  $("connect").replaceChildren(...steps.map(s => {
+    const box = el("article", "", "arrival"), top = el("div"), chips = el("div", "", "chips");
+    top.append(el("strong", s.name), el("span", s.sub, "sub"));
+    chips.append(...s.steps.map(([text, tone]) => chip(text, tone)));
+    box.append(top, chips, ...s.why.map(w => el("p", w, "muted")), ...canManage() ? [button("Open", () => openShare(s.id, "network"))] : []);
+    return box;
+  }), ...waiting > 0 ? [el("article", `Waiting for ${waiting} ${fresh.length ? "more" : waiting === 1 ? "server" : "servers"}…`, "arrival waits")] : []);
 }
 
-$("addNode").onclick = () => run(async () => {
-  enrollToken = ""; agentFlags = [];
-  knownNodes = new Set(nodes.map(n => n.id));
-  $("hardwareForm").elements.kind.value = "machine";
-  $("ways").open = false;
-  $("hardwareError").textContent = "";
-  $("localOnly").hidden = !["127.0.0.1", "localhost"].includes(location.hostname);
+// A new command for the chosen number of servers.
+let commandFor = 0;
+async function makeCommand() {
+  const f = $("hardwareForm").elements, count = Math.min(50, Math.max(1, Math.round(+f.count.value) || 1)), mine = ++commandFor;
+  f.count.value = count;
+  $("fewer").disabled = count <= 1;
+  $("more").disabled = count >= 50;
+  $("runWhere").textContent = count === 1 ? "Run this command on the server" : `Run the same command on each of the ${count} servers`;
+  $("commandLife").textContent = count === 1 ? "Works once, for 1 hour." : `Works for ${count} servers, for 24 hours. Keep it private.`;
+  enrollToken = "";
   showCommand();
   watchConnect();
-  $("hardware").showModal();
+  $("hardwareError").textContent = "";
   try {
-    const made = await (await api("/v1/enroll-tokens", { method: "POST" })).json();
+    const made = await (await api("/v1/enroll-tokens", { method: "POST", body: JSON.stringify({ count }) })).json();
+    if (mine !== commandFor) return; // the number has changed meanwhile
     enrollToken = made.token;
     // With the encrypted agent port on, the machine connects there instead.
     agentFlags = made.agent_url ? ["-server", made.agent_url, "-ca-hash", made.ca_hash] : [];
     showCommand();
   } catch (err) { $("hardwareError").textContent = err.message; }
+}
+let countWait;
+const countBy = n => { $("hardwareForm").elements.count.value = Math.min(50, Math.max(1, (+$("hardwareForm").elements.count.value || 1) + n)); countChanged(); };
+const countChanged = () => { enrollToken = ""; showCommand(); clearTimeout(countWait); countWait = setTimeout(makeCommand, 400); };
+$("fewer").onclick = () => countBy(-1);
+$("more").onclick = () => countBy(1);
+
+$("addNode").onclick = () => run(async () => {
+  const f = $("hardwareForm").elements;
+  knownNodes = new Set(nodes.map(n => n.id));
+  connectShown = "";
+  f.kind.value = "machine";
+  f.count.value = 1;
+  $("ways").open = false;
+  $("localOnly").hidden = !["127.0.0.1", "localhost"].includes(location.hostname);
+  $("hardware").showModal();
+  await makeCommand();
 });
-$("hardwareForm").oninput = showCommand;
+$("hardwareForm").oninput = e => e.target.name === "count" ? countChanged() : showCommand();
 $("hardwareForm").onsubmit = e => e.preventDefault();
 $("copyCommand").onclick = () => run(async () => {
   await navigator.clipboard.writeText($("command").textContent);

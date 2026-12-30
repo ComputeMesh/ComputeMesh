@@ -22,13 +22,51 @@ curl -s -o /dev/null -w '%{http_code}\n' https://computemesh.io/healthz    # 200
 | `nvidia-smi` is not found | Install the card's driver first, then the NVIDIA Container Toolkit |
 | Something else than `200` | A firewall may block outgoing HTTPS |
 
-No incoming port is needed, except to [offer SSH](#offer-ssh).
+## Which ports are needed
 
-## Add a machine
+| Port | Direction | From or to | When |
+|---|---|---|---|
+| TCP 443 | Outgoing | Any address on the internet | Always |
+| DNS, port 53 | Outgoing | Your name server | Always |
+| One port you choose, usually TCP 22001 | Incoming | The internet | Only to [offer SSH and web apps](#offer-ssh) |
+| TCP 26170 | Incoming and outgoing | Only between your own servers, on their private network | Only for [groups](#group-machines-in-one-private-network) |
 
-Choose **Add hardware**, then run the command shown on the machine. It finds out by itself what the machine is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+Normal jobs need no incoming port. ComputeMesh does not use port 22, and never changes your firewall. You set these rules yourself, in the cloud's firewall and in the server's own, and [ComputeMesh checks them](#check-the-network).
 
-Leave the panel open to follow the machine: connected, protection chosen, tested, shared. If something is missing or the test fails, it says so there.
+## Add servers
+
+Choose **Add servers**, say how many, then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 24 hours. Keep it private, since whoever has it can add a machine to your company. To add many at once, **Do it from your own computer over SSH** shows a loop.
+
+Each server finds out by itself what it is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+
+Leave the panel open to follow them: connected, protection chosen, tested, network checked. Then **Set up all together** gives them one price, country and private network group, and shares them. You can do the same later: tick servers in **Hardware** and choose **Set up together**.
+
+**Hardware** shows for each server the one thing to do next, such as **Set a price** or **Open port 22001**.
+
+## Check the network
+
+Open **Manage**, then **Network**. The first check runs by itself when a server is added, and again when you save a new address or port. After you change a firewall, choose **Check again**. It takes up to 20 seconds.
+
+**Incoming.** The ComputeMesh server connects to your server from the internet and shows:
+
+- whether the port for SSH and web apps is open, and whether the address you typed really leads to this server
+- whether the server's own SSH, on port 22, is open to everyone
+- which programs on the server can be reached. On Linux the agent lists all ports that programs listen on
+- whether there is a firewall at all: the agent opens three unused ports, picked at random. If all three can be reached, probably everything is open
+
+**Outgoing.** The agent connects to ComputeMesh and to the places most jobs need: Docker Hub, GitHub's container registry and Hugging Face. If one fails, you see why: the name is not found, a firewall blocks it, or a company proxy replaces the certificate.
+
+**Between your own servers.** For servers in a group you see which others reach this one, and which it reaches.
+
+Where something is wrong, **How to fix it** shows the rule for a cloud firewall and the command for Linux. ComputeMesh only tells you: it changes nothing.
+
+What a check does not do:
+
+- It connects only to the address your server calls from, never to a private one. Without a public address the incoming part is left out, and normal jobs run all the same.
+- It tries the listening ports, not all 65,535, and at most 40 of them. Programs that are not in [the short list of well-known services](#offer-ssh) are tried only if a port of the check itself could be reached, because that shows the address is yours.
+- It tests over IPv4 or IPv6, whichever your server used to connect.
+- The agent makes the outgoing connections. Docker can have proxy settings of its own.
+- It is a help, not a full security scan.
 
 ## The machine check
 
@@ -158,7 +196,7 @@ To have the machine sooner, [take it back](#take-a-machine-back).
 
 ## Offer SSH
 
-Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it. Under **Manage**, **Network and SSH**, a machine is one of three kinds:
+Consumers can open a shell in their own [pods](./pods) on your machine, and the [web apps](./web-apps) in them where the operator has switched those on. It is off until you say how to reach it. Under **Manage**, **Network**, a machine is one of three kinds:
 
 | Kind | Who can connect | Needs |
 |---|---|---|
@@ -168,12 +206,12 @@ Consumers can open a shell in their own [pods](./pods) on your machine, and the 
 
 The agent checks the address of every connection before anything else, and closes the others at once. It does this for its own port only: it does not change the machine's firewall, and does not protect other services on the machine.
 
-1. Open **Manage**, then **Network and SSH**. It shows what the agent found: the machine's public address, whether that address is its own or a router's, and whether an SSH server runs on port 22.
+1. Open **Manage**, then **Network**. It shows the machine's public address, and whether that address is its own or a router's.
 2. Choose **Public, restricted** or **Public, open**. Then choose **Use** next to the address, or enter a host name, and a **port** from 1024 to 65535.
-3. Allow that port in your firewall, then choose **Check from the internet**.
-4. To let partners use it, tick **Offer it to partners**, then save.
+3. Allow that port in your firewall.
+4. To let partners use it, tick **Offer it to partners**, then save. The port is checked at once.
 
-For the check, the agent opens the port for a few seconds and the ComputeMesh server connects to it once. It also tries port 22, and those of a short list of well-known services that the agent finds running: Windows file sharing, databases, remote desktops, Docker, Kubernetes, notebooks and Ollama. You see which of them are open to the internet. It is a help, not a full security scan. The server connects only to the address the machine itself calls from, only when you ask, and never to a private one.
+For [the check](#check-the-network), the agent opens the port for a few seconds and the ComputeMesh server connects to it once. It also tries port 22, and those of a short list of well-known services that the agent finds running: Windows file sharing, databases, remote desktops, Docker, Kubernetes, notebooks and Ollama.
 
 ComputeMesh needs only the one port you chose: SSH and web apps in jobs share it. It does not use the machine's own SSH server, and gives nobody access to it. If port 22 is open to the internet and you do not need that, close it.
 

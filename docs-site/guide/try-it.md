@@ -25,7 +25,7 @@ docker compose exec api cat /home/mesh/.computemesh/api.key    # your sign-in ke
 
 Open `http://localhost:8080` and sign in with the key. If that port is taken, put `MESH_LOCAL_PORT=8090` in front of `docker compose up`.
 
-Then choose **Add hardware** and run the command it shows on the same computer. [Supported platforms](./platforms) lists what each system needs. Now you can [run a job](./run-jobs).
+Then choose **Add servers** and run the command it shows on the same computer. [Supported platforms](./platforms) lists what each system needs. Now you can [run a job](./run-jobs).
 
 | To | Run |
 |---|---|
@@ -35,7 +35,7 @@ Then choose **Add hardware** and run the command it shows on the same computer. 
 | See what the server reports | `docker compose logs api` |
 
 - Only your own computer can reach it. The key is made at the first start and stays in a Docker volume.
-- After an update, run the **Add hardware** command again on your machine: each build signs its programs with a new key.
+- After an update, run the **Add servers** command again on your machine: each build signs its programs with a new key.
 - Notebooks, single sign-on, companies and billing are not part of this setup.
 
 ## Without Docker for the server

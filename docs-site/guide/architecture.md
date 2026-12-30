@@ -99,7 +99,7 @@ MESH_AGENT_HOSTS=mesh.example.com   # names or addresses machines will use
 ```
 
 - Traffic uses TLS 1.3 with the server's own certificate authority.
-- The command in **Add hardware** carries that authority's fingerprint, so a new machine will not talk to an impostor.
+- The command in **Add servers** carries that authority's fingerprint, so a new machine will not talk to an impostor.
 - Each machine creates its own private key and receives its own certificate. A stolen machine token is useless without it.
 - Open only this port in the firewall.
 

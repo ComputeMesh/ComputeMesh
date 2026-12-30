@@ -166,7 +166,7 @@ func TestEndToEnd(t *testing.T) {
 		defer app.Close()
 		running, stop := context.WithCancel(ctx)
 		ended := make(chan struct{})
-		a := &agent.Agent{Server: app.URL, ID: id, Token: token, Home: t.TempDir(), Runtime: endless{make(chan struct{}), make(chan struct{})}, Interval: 50 * time.Millisecond}
+		a := &agent.Agent{Server: app.URL, ID: id, Token: token, Home: t.TempDir(), Runtime: endless{make(chan struct{}), make(chan struct{})}, Interval: 50 * time.Millisecond, Places: []agent.Place{{Name: "Images", URL: app.URL}}}
 		go func() { defer close(ended); _ = a.Run(running) }()
 		defer func() { stop(); <-ended }()
 		free := func() int {
@@ -195,9 +195,22 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("private address: %+v", n)
 		}
 		srv.ReachAny = true
-		if n := check(free()); n.Reach != "open" || n.ReachAsked {
+		n := check(free())
+		if n.Reach != "open" || n.ReachAsked {
 			t.Fatalf("open port: %+v", n)
 		}
+		// Nothing stands between the two here, so the unused ports answer as well.
+		if r := n.ReachReport; r == nil || r.Spare != 3 || r.SpareOpen != 3 || r.Host != "" || len(r.Out) != 1 || r.Out[0].Error != "" {
+			t.Fatalf("report: %+v", r)
+		}
+		// An address that belongs to somebody else is a mistake the owner hears about.
+		for host, want := range map[string]string{"127.0.0.1": "ok", "203.0.113.9": "other"} {
+			must(t, st.SetSSH(ctx, store.User{}, id, host, 22001, false, nil))
+			if n := check(free()); n.ReachReport.Host != want {
+				t.Fatalf("%s leads to the machine: %q", host, n.ReachReport.Host)
+			}
+		}
+		must(t, st.SetSSH(ctx, store.User{}, id, "", 0, false, nil))
 		// A well-known service that is open to everyone is reported.
 		if ollama, err := net.Listen("tcp", ":11434"); err == nil {
 			n := check(free())
@@ -214,6 +227,49 @@ func TestEndToEnd(t *testing.T) {
 		defer taken.Close()
 		if n := check(taken.Addr().(*net.TCPAddr).Port); n.Reach != "busy" {
 			t.Fatalf("port in use: %+v", n)
+		}
+		report := func(body string) int {
+			req, err := http.NewRequest("POST", fmt.Sprintf("%s/v1/nodes/%d/reached", app.URL, id), strings.NewReader(body))
+			must(t, err)
+			req.Header.Set("Authorization", "Bearer "+token)
+			res, err := http.DefaultClient.Do(req)
+			must(t, err)
+			res.Body.Close()
+			return res.StatusCode
+		}
+		stop()
+		<-ended
+		// Other programs are tried only once a word was read at this address, which
+		// shows that it is the machine's. Otherwise they are listed, not tried.
+		word := "aaaaaaaaaaaaaaaaaaaa"
+		says, err := net.Listen("tcp", ":0")
+		must(t, err)
+		defer says.Close()
+		go func() {
+			for {
+				c, err := says.Accept()
+				if err != nil {
+					return
+				}
+				fmt.Fprint(c, word)
+				c.Close()
+			}
+		}()
+		other := taken.Addr().(*net.TCPAddr).Port
+		for port, want := range map[int]string{free(): "", says.Addr().(*net.TCPAddr).Port: "open"} {
+			must(t, st.AskReach(ctx, store.User{}, id, port))
+			if code := report(fmt.Sprintf(`{"port":%d,"word":%q,"listens":[%d]}`, port, word, other)); code != 200 {
+				t.Fatal("report: ", code)
+			}
+			list, err := st.Nodes(ctx, store.User{})
+			must(t, err)
+			i := slices.IndexFunc(list, func(n store.NodeSummary) bool { return n.ID == id })
+			if l := list[i].ReachReport.Listens; len(l) != 1 || l[0].Port != other || l[0].State != want {
+				t.Fatalf("programs, want %q: %+v", want, l)
+			}
+		}
+		if code := report(`{"port":22001,"out":[{"error":"<b>"}]}`); code != 400 {
+			t.Fatal("made-up error taken: ", code)
 		}
 		// Without its owner asking, a machine cannot make the server connect anywhere.
 		req, err := http.NewRequest("POST", fmt.Sprintf("%s/v1/nodes/%d/reached", app.URL, id), strings.NewReader(`{"port":22001,"word":"aaaaaaaaaaaaaaaaaaaa"}`))
@@ -741,7 +797,7 @@ func TestBilling(t *testing.T) {
 	must(t, err)
 	seller, err := st.SSOAccount(ctx, "user:peter", "peter")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller}, "enroll"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller}, "enroll", 1))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "p", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 
@@ -757,7 +813,7 @@ func TestBilling(t *testing.T) {
 		}
 		t.Fatalf("no machine added by %q: %+v", want, list)
 	}
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller, Name: adder.Name}, "older"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller, Name: adder.Name}, "older", 1))
 	_, err = st.Redeem(ctx, "older", store.Node{Owner: "old", Arch: "amd64", CPU: 1, MemMB: 64, DiskMB: 64}, "node-older")
 	must(t, err)
 	addedBy("sam@example.com")
@@ -1018,7 +1074,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, err)
 	b, err := st.SSOAccount(ctx, "company:b", "b")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))
@@ -1086,7 +1142,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, st.Approve(ctx, b, true))
 	must(t, st.RequestPartner(ctx, b, "a", "buyer", 0))
 	must(t, st.AcceptPartner(ctx, b, "a", "owner"))
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2", 1))
 	soft, err := st.Redeem(ctx, "enroll2", store.Node{Owner: "b2", Arch: "arm64", CPU: 2, MemMB: 1024, DiskMB: 1024, Sandboxed: true}, "node2")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, soft, false, nil, 0))
@@ -1106,7 +1162,7 @@ func TestMarketplace(t *testing.T) {
 		t.Fatalf("offers: %v %+v", err, o)
 	}
 	// A microVM machine takes batch jobs only, even its owner's.
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll3"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll3", 1))
 	micro, err := st.Redeem(ctx, "enroll3", store.Node{Owner: "b3", Arch: "mips", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true, BatchOnly: true}, "node3")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, micro, false, nil, 0))
@@ -1185,7 +1241,7 @@ func TestTerms(t *testing.T) {
 	must(t, err)
 	b, err := st.SSOAccount(ctx, "company:b", "b")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll"))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))

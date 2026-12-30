@@ -56,7 +56,7 @@
       <li><strong>Settle.</strong> Use is billed per second. Each side sees its own costs or earnings.</li>
     </ol>
     <div class="shots">
-      <figure class="shot"><a href="/screens/hardware.png" target="_blank" rel="noopener"><img src="/screens/hardware.png" width="1440" height="900" alt="The hardware page with two machines and a partnership request to accept or decline" loading="lazy"></a><figcaption>Connect your machines and accept partners</figcaption></figure>
+      <figure class="shot"><a href="/screens/hardware.png" target="_blank" rel="noopener"><img src="/screens/hardware.png" width="1440" height="900" alt="The hardware page with three servers, their network check and the next step for each" loading="lazy"></a><figcaption>Connect your machines and accept partners</figcaption></figure>
       <figure class="shot"><a href="/screens/market.png" target="_blank" rel="noopener"><img src="/screens/market.png" width="1440" height="900" alt="The marketplace with three example companies, their capacity and prices" loading="lazy"></a><figcaption>Find companies and compare prices</figcaption></figure>
       <figure class="shot"><a href="/screens/jobs.png" target="_blank" rel="noopener"><img src="/screens/jobs.png" width="1440" height="900" alt="The job list with running and finished jobs and the machine each ran on" loading="lazy"></a><figcaption>Follow each job and where it ran</figcaption></figure>
     </div>
@@ -151,7 +151,7 @@
       <div class="head pageHead">
         <div><p class="eyebrow" id="ovOrg"></p><h1>Overview</h1></div>
         <div class="toolbar-actions">
-          <button type="button" class="ghost" id="ovAdd">Add hardware</button>
+          <button type="button" class="ghost" id="ovAdd">Add servers</button>
           <button data-deploy>Deploy job</button>
         </div>
       </div>
@@ -646,10 +646,12 @@
       </div>
     </section>
     <section id="page-hardware" hidden>
-      <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Machines your company has connected, and partners' machines you can use.</p></div><button id="addNode">Add hardware</button></div>
+      <div class="head pageHead"><div><h1>Hardware</h1><p class="muted">Your servers, what is missing on each, and partners' machines you can use.</p></div><button id="addNode">+ Add servers</button></div>
       <div class="kpis" id="hwKpis"></div>
-      <div class="card"><div class="scroll"><table>
-        <thead><tr><th>Machine</th><th>Status</th><th>Capacity</th><th>Sharing and price</th><th>Location and network</th><th class="right">Actions</th></tr></thead>
+      <div class="card">
+        <div class="pickBar" id="pickBar" hidden><strong id="pickCount"></strong><div class="row-actions"><button type="button" id="pickSetup">Set up together</button><button type="button" class="ghost" id="pickCheck">Check network</button><button type="button" class="ghost" id="pickNone">Clear</button></div></div>
+        <div class="scroll"><table class="servers">
+        <thead><tr><th class="pickCell"><input type="checkbox" id="pickAll" aria-label="Choose all servers"></th><th>Server</th><th>Status</th><th>Hardware</th><th>Network</th><th>Price</th><th>Next step</th><th class="right">Actions</th></tr></thead>
         <tbody id="nodes"></tbody>
       </table></div>
       <div class="pager" id="nodePager" hidden></div></div>
@@ -870,13 +872,14 @@
 <dialog id="hardware" class="drawer" aria-labelledby="hardwareTitle">
   <form id="hardwareForm">
     <header>
-      <div><h2 id="hardwareTitle">Add hardware</h2><p class="muted">Run one command. The machine finds out by itself what it is and what it can offer.</p></div>
+      <div><h2 id="hardwareTitle">Add servers</h2><p class="muted">One command for all of them. Each server finds out by itself what it is and what it can offer.</p></div>
     </header>
     <div class="body">
-      <section><h3><b>1</b> About this machine</h3>
-        <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
+      <section><h3><b>1</b> How many servers?</h3>
+        <div class="stepper"><button type="button" class="ghost" id="fewer" aria-label="One less">−</button><input name="count" type="number" min="1" max="50" value="1" aria-label="Number of servers"><button type="button" class="ghost" id="more" aria-label="One more">+</button><span class="muted">With the same choices for each. You can add others later.</span></div>
+        <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
         <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Install the ready-made AI job types</strong><small>With their models: a download of a few GB, the first time.</small></span></label>
-        <details><summary>Limit what you share (optional)</summary>
+        <details><summary>Limit what each server shares (optional)</summary>
           <p class="muted">Empty means automatic: half of the CPU and memory.</p>
           <div class="row">
             <label>Most CPUs<input name="cpu" type="number" min="1" placeholder="Automatic"></label>
@@ -885,9 +888,11 @@
           </div>
         </details>
       </section>
-      <section><h3><b>2</b> Run this command on the machine</h3>
+      <section><h3><b>2</b> <span id="runWhere">Run this command on the server</span></h3>
         <pre id="command">Creating your command…</pre>
-        <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted">Works once, for 1 hour.</span></div>
+        <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted" id="commandLife">Works once, for 1 hour.</span></div>
+        <details id="loopStep" hidden><summary>Do it from your own computer over SSH</summary><p class="muted">Put in your servers' names. It answers yes to every question, and needs a user who may use sudo.</p><pre id="loopCommand"></pre></details>
+        <p class="muted">The server needs outgoing HTTPS (TCP 443). No incoming port has to be open for this.</p>
         <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>
         <p class="muted" id="needs"></p>
         <details id="winStep" hidden><summary>On Windows (early: jobs start slowly)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
@@ -903,12 +908,27 @@
         </details>
         <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
       </section>
-      <section><h3><b>3</b> Follow your machine</h3>
-        <ul id="connect" class="checks" role="status"></ul>
-        <div><button type="button" id="connectShare" hidden>Set price and share</button></div>
+      <section><h3><b>3</b> Follow them here</h3>
+        <p class="muted" id="connectCount" role="status"></p>
+        <div id="connect" class="arrivals"></div>
+        <div><button type="button" id="connectShare" hidden></button></div>
       </section>
     </div>
     <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
+  </form>
+</dialog>
+
+<dialog id="setup" class="modal" aria-labelledby="setupTitle">
+  <form id="setupForm">
+    <h2 id="setupTitle">Set up servers</h2>
+    <p class="muted">The same for all of them. What you leave empty stays as it is.</p>
+    <label id="setupPrice">Price per hour, for each server<span class="unit"><input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="As it is"><em>€</em></span></label>
+    <label class="toggle" id="setupShare"><input type="checkbox" name="share"><span><strong>Share with partners</strong><small>Companies you accept can run jobs on them, and you earn.</small></span></label>
+    <label>Country<select name="country"></select></label>
+    <label>Private network group<input name="group" maxlength="40" placeholder="None, or a name such as rack-1" autocomplete="off"><small class="muted">Only for servers that stand together in one private network. It is checked right after.</small></label>
+    <p class="muted" id="setupNote" hidden></p>
+    <p id="setupError" class="error" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button id="setupSave">Save for all</button></div>
   </form>
 </dialog>
 
@@ -978,9 +998,15 @@
       </div>
 
       <div class="panel" data-panel="network">
-        <section><h3>What the agent found</h3>
+        <section>
+          <div class="netTop"><p class="reach" id="reachNote" role="status"></p><button type="button" id="reachCheck">Check now</button></div>
           <dl class="found" id="netFacts"></dl>
         </section>
+        <section><h3>Incoming</h3><p class="muted">Who can reach this server, tried from the internet by ComputeMesh.</p>
+          <ul class="netList" id="netIn"></ul></section>
+        <section><h3>Outgoing</h3><p class="muted">What this server can reach. Jobs never need more than outgoing HTTPS.</p>
+          <ul class="netList" id="netOut"></ul></section>
+        <p class="muted">A check opens the port and three unused ones for a few seconds. It changes nothing on the server or in its firewall. It is a help, not a full security scan.</p>
         <section id="podsBox"><h3>SSH and web apps in jobs</h3>
           <p class="muted">Consumers connect straight to their own job, never to the machine itself. All other jobs run without this.</p>
           <div class="cards three" role="radiogroup" aria-label="Who can connect">
@@ -995,10 +1021,7 @@
             <label>Public address<input name="sshhost" maxlength="253" placeholder="Empty: not offered"></label>
             <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
           </div>
-          <div class="toolbar-actions"><button type="button" class="ghost" id="reachCheck">Check from the internet</button><button type="button" class="ghost" id="useAddress" hidden></button></div>
-          <p class="muted">The check opens the port for a few seconds and connects to it from outside. It also warns you about well-known services that are open to the internet. It changes nothing.</p>
-          <p class="reach" id="reachNote" role="status" hidden></p>
-          <ul class="ports" id="reachPorts" hidden></ul>
+          <div class="toolbar-actions"><button type="button" class="ghost" id="useAddress" hidden></button></div>
           <label class="toggle" id="partnerShell"><input type="checkbox" name="partnerpods"><span><strong>Offer it to partners</strong><small>They open a shell and web apps in their own jobs, inside the sandbox.</small></span></label>
           <p class="muted">The port is open only while such a job runs, and for a few seconds during a check. The agent does not change the machine's own firewall.</p>
           </div>

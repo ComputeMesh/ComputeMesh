@@ -45,7 +45,7 @@ func TestBookings(t *testing.T) {
 	}
 	acme, peter, rival := company("acme"), company("peter"), company("rival")
 	machine := func(name string) int64 {
-		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name))
+		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name, 1))
 		id, err := st.Redeem(ctx, "enroll-"+name, store.Node{Owner: name, Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "token-"+name)
 		must(t, err)
 		must(t, st.SetPrice(ctx, peter, id, euro/10))
@@ -406,7 +406,7 @@ func TestBookings(t *testing.T) {
 
 	// A job for a company's own machine never runs free on a partner's.
 	mine := acme
-	must(t, st.CreateEnrollToken(ctx, mine, "enroll-own"))
+	must(t, st.CreateEnrollToken(ctx, mine, "enroll-own", 1))
 	own, err := st.Redeem(ctx, "enroll-own", store.Node{Owner: "own", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "token-own")
 	must(t, err)
 	free, err := job(mine, own, 60)

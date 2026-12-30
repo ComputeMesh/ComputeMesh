@@ -921,3 +921,42 @@ td .diff{min-width:230px}
 .group .row-actions{display:flex;gap:8px;flex-wrap:wrap}
 .picks{border:0;margin:0;padding:0}
 #groupPicks{display:grid;gap:4px;max-height:280px;overflow:auto;margin-top:6px}
+
+/* servers: the list, adding several, and the network */
+.pickCell{width:30px}
+.pickCell input{width:16px;height:16px;padding:0}
+.pickBar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.servers td{vertical-align:top}
+.servers td:nth-child(4) .sub,.servers td:nth-child(5) .sub{white-space:normal;overflow-wrap:anywhere;max-width:170px}
+.servers td:nth-child(3){white-space:normal;min-width:110px}
+.servers td:nth-child(6) .badge{display:flex;width:max-content;margin-bottom:4px}
+#loopCommand{font-size:13px}
+.servers td .badge{justify-self:start}
+.nextStep button{margin:0}
+.nextStep .sub,.servers .sub.wide{white-space:normal;max-width:190px}
+.stepper{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stepper button{width:38px;padding:7px 0;font-size:16px}
+.stepper input{width:76px;text-align:center}
+.arrivals{display:grid;gap:10px}
+.arrival{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.arrival .sub{display:block}
+.arrival p{margin:0}
+.arrival>button{justify-self:start}
+.arrival.waits{border-style:dashed;color:var(--muted)}
+#share.drawer{width:min(860px,100vw)}
+.netTop{display:flex;gap:12px;align-items:center}
+.netTop .reach{flex:1}
+.netTop button{flex:none}
+.netList{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px}
+.netList li{display:grid;grid-template-columns:96px minmax(0,1fr) max-content;gap:4px 14px;align-items:start;padding:12px 14px;border-bottom:1px solid var(--line)}
+.netList li:last-child{border-bottom:0}
+.netList code{font-weight:600;overflow-wrap:anywhere}
+.netList div>span{display:block;color:var(--muted)}
+.netList details{margin-top:6px}
+.netList summary{cursor:pointer;color:var(--accent)}
+.netList details p{margin:6px 0}
+.netList pre{margin:0;font-size:12px}
+@media (max-width:700px){
+  .netList li{grid-template-columns:minmax(0,1fr) max-content}
+  .netList li>div{grid-column:1/-1;grid-row:2}
+}

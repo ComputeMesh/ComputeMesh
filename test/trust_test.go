@@ -47,7 +47,7 @@ func TestTrust(t *testing.T) {
 	}
 	acme, peter, rival := company("acme"), company("peter"), company("rival")
 	machine := func(u store.User, name string, gpus int) int64 {
-		must(t, st.CreateEnrollToken(ctx, u, "enroll-"+name))
+		must(t, st.CreateEnrollToken(ctx, u, "enroll-"+name, 1))
 		id, err := st.Redeem(ctx, "enroll-"+name, store.Node{Owner: name, Arch: "amd64", CPU: 4, MemMB: 8192, DiskMB: 4096, GPUs: gpus, Isolated: true}, api.Hash("token-"+name))
 		must(t, err)
 		must(t, st.SetPrice(ctx, u, id, euro))

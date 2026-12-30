@@ -27,7 +27,7 @@ Your own machine works too, and costs nothing: add it first, then deploy to it.
 
 ## For providers: share your first machine
 
-1. Choose **Add hardware** and run the command it shows on the machine.
+1. Choose **Add servers** and run the command it shows on the machine.
 2. Set an hourly price.
 3. In **Marketplace**, open **Your offer**. A checklist shows what is left before others can find you. The operator approves your offer first.
 4. Accept the companies you want to work with under **Partners**.

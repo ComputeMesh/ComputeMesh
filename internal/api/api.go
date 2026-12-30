@@ -1313,7 +1313,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil, "on_demand": !s.Sched.SpotOnly})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil, "on_demand": !s.Sched.SpotOnly, "group_port": GroupPort})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.
@@ -1342,8 +1342,18 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, u store.User) {
 }
 
 func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.User) {
+	req := struct {
+		Count int `json:"count"`
+	}{1}
+	if r.ContentLength != 0 && !decode(w, r, &req) {
+		return
+	}
+	if req.Count < 1 || req.Count > store.MaxEnroll {
+		http.Error(w, fmt.Sprintf("choose 1 to %d machines", store.MaxEnroll), http.StatusBadRequest)
+		return
+	}
 	token := Token()
-	if err := s.Sched.CreateEnrollToken(r.Context(), u, Hash(token)); err != nil {
+	if err := s.Sched.CreateEnrollToken(r.Context(), u, Hash(token), req.Count); err != nil {
 		fail(w, err)
 		return
 	}

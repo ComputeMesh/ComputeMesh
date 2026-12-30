@@ -16,8 +16,7 @@ import (
 	"computemesh/internal/store"
 )
 
-// WellKnown are ports of services that are rarely meant for the internet. A check
-// tries no others, whatever a machine says: Windows file sharing, databases,
+// WellKnown are ports of services that are rarely meant for the internet: Windows file sharing, databases,
 // remote desktops, Docker, Kubernetes, and tools for notebooks and AI models.
 var WellKnown = []int{445, 2375, 2376, 3306, 3389, 5432, 5900, 6379, 6443, 8888, 9200, 10250, 11434, 27017}
 
@@ -56,17 +55,37 @@ func (s *Server) checkReach(w http.ResponseWriter, r *http.Request, u store.User
 	}
 }
 
+const (
+	mostListens = 40 // programs of one machine that are tried
+	mostSpares  = 3
+	mostOut     = 10
+	// The machine waits 15 seconds for the answer.
+	reachTime = 12 * time.Second
+)
+
+// Spare is a port a machine opened for a moment, and the word it says there.
+type Spare struct {
+	Port int    `json:"port"`
+	Word string `json:"word"`
+}
+
+func badWord(w string) bool { return len(w) < 16 || len(w) > 100 }
+
 // reached is a machine saying the port its owner asked about is open for a
 // moment. This server connects back, only to the address the request came from,
-// and expects to read the machine's word there. It also tries port 22 and the
-// well-known services the machine says it runs. Nothing is sent, and what is read
-// is only compared.
+// and expects to read the machine's word there. It also tries port 22, the
+// well-known services the machine says it runs, and its other programs. Those
+// only once a word was read: without that the address may be somebody else's.
+// Nothing is sent, and what is read is only compared.
 func (s *Server) reached(w http.ResponseWriter, r *http.Request, node int64) {
 	var req struct {
 		Port int    `json:"port"`
 		Word string `json:"word"` // "": the port is in use on the machine
 		// Services are the well-known ports in use on the machine.
-		Services []int `json:"services"`
+		Services []int            `json:"services"`
+		Listens  []int            `json:"listens"` // all ports in use, where the agent can tell
+		Spares   []Spare          `json:"spares"`
+		Out      []store.Outgoing `json:"out"`
 	}
 	if pathID(r) != node {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -75,35 +94,91 @@ func (s *Server) reached(w http.ResponseWriter, r *http.Request, node int64) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if len(req.Word) > 100 || (req.Word != "" && len(req.Word) < 16) {
-		http.Error(w, "bad word", http.StatusBadRequest)
+	bad := (req.Word != "" && badWord(req.Word)) || len(req.Spares) > mostSpares || len(req.Out) > mostOut
+	for _, p := range req.Spares {
+		bad = bad || badWord(p.Word) || p.Port < 1024 || p.Port > 65535
+	}
+	for _, o := range req.Out {
+		bad = bad || len(o.Name) > 60 || len(o.Host) > 253 || o.MS < 0 || !slices.Contains([]string{"", "dns", "blocked", "refused", "tls", "failed"}, o.Error)
+	}
+	if bad {
+		http.Error(w, "bad report", http.StatusBadRequest)
 		return
 	}
-	if err := s.Sched.TakeReach(r.Context(), node, req.Port); err != nil {
+	sshHost, err := s.Sched.TakeReach(r.Context(), node, req.Port)
+	if err != nil {
 		fail(w, err)
 		return
+	}
+	more := store.NetReport{Listens: []store.Listener{}, Spare: len(req.Spares), Out: req.Out}
+	if more.Out == nil {
+		more.Out = []store.Outgoing{}
+	}
+	slices.Sort(req.Listens)
+	for _, p := range slices.Compact(req.Listens) {
+		if p > 0 && p <= 65535 && p != req.Port && len(more.Listens) < mostListens {
+			more.Listens = append(more.Listens, store.Listener{Port: p})
+		}
 	}
 	ip, err := netip.ParseAddr(s.caller(r))
 	result, ssh, open := "private", false, []int{}
 	if err == nil && (ci.Public(ip) || s.ReachAny) {
-		host := make(chan bool, 1)
-		go func() { host <- strings.HasPrefix(greeting(r.Context(), ip, 22, 4), "SSH-") }()
-		answers := make([]bool, len(WellKnown))
+		ctx, stop := context.WithTimeout(r.Context(), reachTime)
+		defer stop()
+		more.Host = leadsTo(ctx, sshHost, ip)
 		var tries sync.WaitGroup
+		tries.Go(func() { ssh = strings.HasPrefix(greeting(ctx, ip, 22, 4), "SSH-") })
+		answers := make([]bool, len(WellKnown))
 		for i, port := range WellKnown {
 			if port != req.Port && slices.Contains(req.Services, port) {
-				tries.Go(func() { answers[i] = connects(r.Context(), ip, port) })
+				tries.Go(func() { answers[i] = connects(ctx, ip, port) })
 			}
+		}
+		spares := make([]bool, len(req.Spares))
+		for i, p := range req.Spares {
+			tries.Go(func() { spares[i] = greeting(ctx, ip, p.Port, len(p.Word)) == p.Word })
 		}
 		switch {
 		case req.Word == "":
 			result = "busy"
-		case greeting(r.Context(), ip, req.Port, len(req.Word)) == req.Word:
+		case greeting(ctx, ip, req.Port, len(req.Word)) == req.Word:
 			result = "open"
 		default:
 			result = "closed"
 		}
-		ssh = <-host
+		tries.Wait()
+		for _, ok := range spares {
+			if ok {
+				more.SpareOpen++
+			}
+		}
+		theirs := result == "open" || more.SpareOpen > 0
+		for i := range more.Listens {
+			l := &more.Listens[i]
+			known := slices.Index(WellKnown, l.Port)
+			tried := true
+			var answered bool
+			switch {
+			case l.Port == 22:
+				answered = ssh
+			case known >= 0 && slices.Contains(req.Services, l.Port):
+				answered = answers[known]
+			case theirs:
+				tries.Go(func() {
+					if l.State = "closed"; connects(ctx, ip, l.Port) {
+						l.State = "open"
+					}
+				})
+				continue
+			default:
+				tried = false
+			}
+			if answered {
+				l.State = "open"
+			} else if tried {
+				l.State = "closed"
+			}
+		}
 		tries.Wait()
 		for i, port := range WellKnown {
 			if answers[i] {
@@ -111,9 +186,37 @@ func (s *Server) reached(w http.ResponseWriter, r *http.Request, node int64) {
 			}
 		}
 	}
-	if err := s.Sched.SetReach(r.Context(), node, req.Port, result, ssh, open); err != nil {
+	if err := s.Sched.SetReach(r.Context(), node, req.Port, result, ssh, open, more); err != nil {
 		fail(w, err)
 	}
+}
+
+// leadsTo says whether the address an owner typed belongs to their machine. A
+// name is only looked up; nothing connects to it.
+func leadsTo(ctx context.Context, host string, ip netip.Addr) string {
+	if host == "" {
+		return ""
+	}
+	found := []netip.Addr{}
+	if a, err := netip.ParseAddr(host); err == nil {
+		found = append(found, a)
+	} else {
+		ctx, stop := context.WithTimeout(ctx, 4*time.Second)
+		defer stop()
+		if found, err = net.DefaultResolver.LookupNetIP(ctx, "ip", host); err != nil {
+			return "unknown"
+		}
+	}
+	said := "" // of the other kind, IPv4 or IPv6: nothing can be said
+	for _, a := range found {
+		if a.Unmap() == ip.Unmap() {
+			return "ok"
+		}
+		if a.Unmap().Is4() == ip.Unmap().Is4() {
+			said = "other"
+		}
+	}
+	return said
 }
 
 // connects reports whether a port accepts a connection, and closes it at once.

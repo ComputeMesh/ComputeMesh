@@ -80,7 +80,7 @@ docker compose up -d --build --wait      # the first time takes several minutes
 docker compose exec api cat /home/mesh/.computemesh/api.key    # your sign-in key
 ```
 
-Open [http://localhost:8080](http://localhost:8080), sign in with the key and choose **Add hardware**. Only your own computer can reach it. [More about the local setup](docs-site/guide/try-it.md).
+Open [http://localhost:8080](http://localhost:8080), sign in with the key and choose **Add servers**. Only your own computer can reach it. [More about the local setup](docs-site/guide/try-it.md).
 
 To use the hosted preview at [computemesh.io](https://computemesh.io), which is by invitation, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) asking for access. Issues are public, so leave out private details.
 
