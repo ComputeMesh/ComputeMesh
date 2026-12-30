@@ -5,6 +5,9 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- Security fix: on some gVisor machines, files that a finished GPU job had locked were not deleted. They now are, and a machine takes no more jobs while any file of the last one is left.
+- A new machine is online at once, while it still prepares the ready-made job images.
+- A machine starts its next waiting job at once, instead of up to 10 seconds later.
 - A home page and documentation that explain the marketplace, its three roles and who pays whom.
 - A clearer web app: Overview shows what needs your attention first, Notifications has its own page, Storage opens folders, and Billing names each of your jobs.
 - The marketplace has three parts: find capacity, your offer, and partners.
@@ -39,7 +42,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - [Low credit message](./pricing#what-happens-when-my-credit-reaches-zero), by email and chat
 - [Data centre certificates](./providers#show-a-data-centre-certificate) that the operator has looked up
 - A public [status page](./operations#status-page) with past problems
-- [Templates](./run-jobs#templates-for-ai-frameworks) for PyTorch, vLLM and fine-tuning. Not tested on a graphics card yet
+- [Templates](./run-jobs#templates-for-ai-frameworks) for PyTorch, vLLM and fine-tuning
 - Guides for [speech to text](./guide-speech), [your own script](./guide-script) and [long work](./guide-resume), and [job, pod or booking](./compare)
 - The documentation as [plain text for AI assistants](./integrations#documentation-for-assistants)
 - Connect [Google Cloud Storage and Azure Blob Storage](./storage#connect-your-storage), as well as S3

@@ -1,0 +1,12 @@
+# Added to the local setup for the GPU test: files stay in the test storage, as on
+# a server that only coordinates.
+services:
+  api:
+    environment:
+      MESH_SIGNAL_ONLY: "1"
+      MESH_SHARE: "1" # other accounts may use the machine
+      MESH_CI_ALLOW_HOSTS: ${GPU_TEST_HOST}
+      MESH_GITLAB_URL: http://${GPU_TEST_HOST}:8929 # made by gitlab.sh
+      SSL_CERT_FILE: /test-ca.pem
+    volumes: ["/etc/ssl/certs/ca-certificates.crt:/test-ca.pem:ro"] # the machine's list, with the test one
+    ports: ["${GPU_TEST_HOST}:8080:8000"] # for the pods of kind.sh

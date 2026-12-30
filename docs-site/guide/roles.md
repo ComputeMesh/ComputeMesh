@@ -31,7 +31,7 @@ A self-hosted server can also offer a public registration form (`MESH_SIGNUP`; h
 
 ## Managing people
 
-Company admins use **Team** to invite colleagues, set who runs jobs, who shares hardware and who is an admin, and remove people. The person gets an email with a link to choose a password. Without email on the server, the admin passes on a one-time password privately.
+Company admins use **Team** to invite colleagues. **Edit access** next to a person sets whether they run jobs, share hardware or are an admin, and removes them. The person gets an email with a link to choose a password. Without email on the server, the admin passes on a one-time password privately.
 
 Removing someone signs them out, refuses them at once and revokes the access keys they made, and the keys made with those. You can let them back in. A company always keeps at least one admin.
 

@@ -38,6 +38,8 @@ The tests in `test/` download and start a temporary PostgreSQL. You do not need 
 
 `TestAttacks` plays strangers, other companies, members without rights and machines, and tries every route of the API. A new route is included by itself. When you fix a security problem, add the attack there.
 
+To test real GPU jobs, Kubernetes and GitLab, make a temporary Linux machine with an NVIDIA card and follow the notes at the top of `test/gpu/setup.sh`, `run.py`, `kind.sh` and `gitlab.sh`. Delete the machine afterwards.
+
 To see the documentation while you edit it, you need Node.js:
 
 ```sh

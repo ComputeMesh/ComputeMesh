@@ -34,6 +34,7 @@ The server reads its settings from environment variables. With [`deploy/hosted`]
 | `MESH_COMMUNITY` | off | `1` lets any machine take jobs marked as public data, without a partnership |
 | `MESH_GAIAX_DIR` | | Folder with signed Gaia-X files to publish |
 | `MESH_CI_ALLOW_HOSTS` | | Self-hosted GitLab servers on private networks, separated by commas |
+| `MESH_GITLAB_URL` | `https://gitlab.com` | The GitLab server used when a connection names none |
 
 ## Email
 

@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -160,7 +161,7 @@ func main() {
 			agent.Secure(pki.Pinned(*caHash))
 		}
 		body, _ := json.Marshal(api.EnrollRequest{Token: *enroll, CSR: string(csr), Node: store.Node{
-			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker" || *kind == "confidential", BatchOnly: *kind == "firecracker" || *kind == "confidential", Confidential: *kind == "confidential", Sandboxed: *kind == "gvisor" || sandbox != "", Green: *green}})
+			Owner: host, Arch: arch, CPU: *cpu, MemMB: *mem, DiskMB: *disk, Schedule: *schedule, GPUs: *gpus, Isolated: *kind == "vm" || *kind == "firecracker" || *kind == "confidential", BatchOnly: *kind == "k8s" || *kind == "firecracker" || *kind == "confidential", Confidential: *kind == "confidential", Sandboxed: *kind == "gvisor" || sandbox != "", Green: *green}})
 		res, err := agent.HTTP.Post(*server+"/v1/nodes/enroll", "application/json", bytes.NewReader(body))
 		if err != nil {
 			log.Fatal(err)
@@ -295,7 +296,7 @@ func main() {
 	a := &agent.Agent{Server: cfg.Server, ID: cfg.ID, Token: cfg.Token, Home: home,
 		Runtime: rt, Interval: 10 * time.Second, Schedule: cfg.Schedule, CheckImage: runtime.CheckImage}
 	if cfg.Images != nil {
-		a.Images = *cfg.Images
+		a.SetImages(*cfg.Images)
 	}
 	// Only a machine that offers its cards says what they are.
 	if gpuCount() > 0 {
@@ -305,17 +306,58 @@ func main() {
 	if hosts := os.Getenv("MESH_STORAGE_ALLOW_HOSTS"); hosts != "" {
 		a.StorageHosts = strings.Split(strings.ToLower(hosts), ",")
 	}
-	built, err := cacheImages(ctx, rt, *jobTypes, *preload)
+	builds, pull, err := jobImages(rt, *jobTypes, *preload)
 	if err != nil {
-		log.Printf("could not prepare images, so ready-made jobs may not run here: %v", err)
+		log.Fatal(err)
 	}
-	if built != nil {
-		// Remembered, so a restart without the flag still reports them.
-		a.Images, cfg.Images = built, &built
+	remember := func(built []string) { // so a restart without the flag still reports them
+		a.SetImages(built)
+		cfg.Images = &built
 		if data, err := json.Marshal(cfg); err == nil {
 			if err := os.WriteFile(path, data, 0o600); err != nil {
 				log.Print(err)
 			}
+		}
+	}
+	if len(builds) > 0 {
+		log.Print("preparing the job images (several minutes the first time)")
+	}
+	const unprepared = "could not prepare images, so ready-made jobs may not run here: %v"
+	switch cache := rt.(type) {
+	case runtime.Docker:
+		// The machine is online meanwhile and takes the jobs it has the image for.
+		if len(builds) > 0 {
+			a.SetImages([]string{})
+		}
+		go func() {
+			built := []string{}
+			for _, b := range builds {
+				if err := cache.Cache(ctx, []runtime.Build{b}, nil); err != nil {
+					log.Printf(unprepared, err)
+					break
+				}
+				built = append(built, b.Image)
+				a.SetImages(slices.Clone(built))
+			}
+			if len(builds) > 0 && ctx.Err() == nil {
+				remember(built)
+				log.Printf("%d of %d job images are ready", len(built), len(builds))
+			}
+			if err := cache.Cache(ctx, nil, pull); err != nil {
+				log.Printf("could not download images ahead of time: %v", err)
+			}
+		}()
+	case interface {
+		Cache(context.Context, []runtime.Build, []string) error
+	}:
+		if err := cache.Cache(ctx, builds, pull); err != nil {
+			log.Printf(unprepared, err)
+		} else if len(builds) > 0 {
+			built := []string{}
+			for _, b := range builds {
+				built = append(built, b.Image)
+			}
+			remember(built)
 		}
 	}
 	if a.CloudRegion = agent.Cloud(ctx); a.CloudRegion != "" {
@@ -341,53 +383,27 @@ func main() {
 	}
 }
 
-// cacheImages prepares images ahead of time and returns the job images built.
-func cacheImages(ctx context.Context, rt runtime.Runtime, jobTypes bool, preload string) ([]string, error) {
-	cache, ok := rt.(interface {
-		Cache(context.Context, []runtime.Build, []string) error
-	})
-	var pull []string
+// jobImages lists what to prepare ahead of time: the ready-made job images to
+// build, and the owner's own choice to download.
+func jobImages(rt runtime.Runtime, jobTypes bool, preload string) (builds []runtime.Build, pull []string, err error) {
 	for _, image := range strings.Split(preload, ",") {
 		if image = strings.TrimSpace(image); image != "" {
 			pull = append(pull, image)
 		}
 	}
-	if !ok || (!jobTypes && len(pull) == 0) {
-		return nil, nil
+	if !jobTypes {
+		return nil, pull, nil
 	}
-	var builds []runtime.Build
-	if jobTypes {
-		builds = append(builds, runtime.Build{Image: jobtypes.Image, Files: tools.Jobs})
-		extra, err := fs.Sub(tools.Extra, "extra")
-		if err != nil {
-			return nil, err
-		}
-		builds = append(builds, runtime.Build{Image: jobtypes.ExtraImage, Files: extra}) // after Image, which it extends
-		data, err := fs.Sub(tools.Data, "data")
-		if err != nil {
-			return nil, err
-		}
-		builds = append(builds, runtime.Build{Image: jobtypes.DataImage, Files: data})
-		notebook, err := fs.Sub(tools.Notebook, "notebook")
-		if err != nil {
-			return nil, err
-		}
-		builds = append(builds, runtime.Build{Image: jobtypes.NotebookImage, Files: notebook})
-		if _, docker := rt.(runtime.Docker); docker && gpuCount() > 0 {
-			sub, err := fs.Sub(tools.GPU, "gpu")
-			if err != nil {
-				return nil, err
-			}
-			builds = append(builds, runtime.Build{Image: jobtypes.GPUImage, Files: sub})
-		}
-		log.Print("building the job images (several minutes the first time)")
+	add := func(image string, files fs.FS, folder string) {
+		sub, e := fs.Sub(files, folder)
+		builds, err = append(builds, runtime.Build{Image: image, Files: sub}), errors.Join(err, e)
 	}
-	if err := cache.Cache(ctx, builds, pull); err != nil {
-		return nil, err
+	add(jobtypes.Image, tools.Jobs, ".")
+	add(jobtypes.ExtraImage, tools.Extra, "extra") // after Image, which it extends
+	add(jobtypes.DataImage, tools.Data, "data")
+	add(jobtypes.NotebookImage, tools.Notebook, "notebook")
+	if _, docker := rt.(runtime.Docker); docker && gpuCount() > 0 {
+		add(jobtypes.GPUImage, tools.GPU, "gpu")
 	}
-	var built []string
-	for _, b := range builds {
-		built = append(built, b.Image)
-	}
-	return built, nil
+	return builds, pull, err
 }

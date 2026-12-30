@@ -3,11 +3,14 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,5 +111,38 @@ func TestCountdownCalledOff(t *testing.T) {
 	case <-ctx.Done():
 	case <-time.After(3 * time.Second):
 		t.Fatal("not stopped in time to save its volume")
+	}
+}
+
+// quick does nothing, at once.
+type quick struct{ runtime.Runtime }
+
+func (quick) Sweep(context.Context) error                       { return nil }
+func (quick) Run(context.Context, runtime.Spec) (string, error) { return "", nil }
+
+// Waiting jobs follow each other without a pause.
+func TestNoPauseBetweenJobs(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var claims atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/claim") {
+			return
+		}
+		if claims.Add(1) > 3 {
+			w.WriteHeader(http.StatusNoContent)
+			stop()
+			return
+		}
+		fmt.Fprint(w, `{"id":1,"job":{"timeout_s":60,"disk_mb":10}}`)
+	}))
+	defer srv.Close()
+	a := &Agent{Home: t.TempDir(), Server: srv.URL, ID: 1, Runtime: quick{}, Interval: time.Minute}
+	began := time.Now()
+	if err := a.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if claims.Load() != 4 || time.Since(began) > 30*time.Second {
+		t.Fatalf("%d claims in %s", claims.Load(), time.Since(began))
 	}
 }

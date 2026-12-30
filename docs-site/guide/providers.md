@@ -169,7 +169,7 @@ On cloud servers the agent can read its region from the provider and sets the co
 
 ## Ready-made job images
 
-Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. You can also download your consumers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
+Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. This takes several minutes. The machine is online meanwhile and takes each kind of job as soon as its image is ready. You can also download your consumers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
 
 ## Reliability
 

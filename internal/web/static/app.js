@@ -1016,7 +1016,7 @@ function footprint(job) {
     ["CO₂", `${rough(wh * 0.475, "g")}, at average grid power${green ? ". The machine's owner says it runs on renewable power." : ""}`]];
 }
 
-const level = n => n.confidential ? "Confidential (AMD SEV-SNP)" : n.batch_only ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
+const level = n => n.confidential ? "Confidential (AMD SEV-SNP)" : n.batch_only && n.isolated ? "Isolated (Firecracker)" : n.isolated ? "Isolated (VM)" : n.sandboxed ? "Standard (gVisor)" : "No isolation";
 // The operator looks after every machine, but changes and uses only its own.
 const ownMachine = n => !me.admin || n.operator;
 const deployable = () => nodes.filter(n => ownMachine(n) && !n.blocked);
@@ -3179,28 +3179,50 @@ const matches = (input, ...values) => values.join(" ").toLowerCase().includes($(
 
 let teamList = [], companyList = [];
 
+const RIGHTS = ["consumer", "provider", "admin"];
+let member; // the person whose access is open
+
+async function saveMember(m, patch) {
+  await api(teamURL(m.id), { method: "POST", body: JSON.stringify({ ...m, ...patch }) });
+  await drawTeam();
+}
+
+function editPerson(m) {
+  member = m;
+  const f = $("editPersonForm").elements;
+  for (const r of RIGHTS) f[r].checked = m[r];
+  $("editPersonTitle").textContent = `Access of ${m.first_name} ${m.last_name}`;
+  $("editPersonWho").textContent = m.email + (m.email === me.email ? " (you)" : "");
+  $("editPersonError").textContent = "";
+  $("editPersonNote").hidden = true;
+  $("editPerson").showModal();
+}
+$("editPersonForm").onchange = e => {
+  const f = e.currentTarget.elements;
+  $("editPersonNote").hidden = !RIGHTS.some(r => member[r] && !f[r].checked);
+};
+$("editPersonForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  try {
+    await saveMember(member, Object.fromEntries(RIGHTS.map(r => [r, f[r].checked])));
+    $("editPerson").close();
+  } catch (err) { $("editPersonError").textContent = err.message; }
+};
+$("removePerson").onclick = () => run(async () => {
+  const m = member;
+  $("editPerson").close();
+  if (await ask({ title: `Remove ${m.first_name} ${m.last_name}?`, text: "They are signed out at once and their access keys are revoked. You can let them back in later.", ok: "Remove", danger: true })) await saveMember(m, { enabled: false });
+});
+
 function drawMembers() {
-  const change = (m, patch) => run(async () => {
-    await api(teamURL(m.id), { method: "POST", body: JSON.stringify({ ...m, ...patch }) });
-    await drawTeam();
-  });
-  const reduce = async (m, patch, what) => {
-    if (await ask({ title: `${what} for ${m.first_name} ${m.last_name}?`, text: "It applies at once. Their access keys are revoked, so tools using them stop working. Jobs already running continue.", ok: what, danger: true })) change(m, patch);
-  };
-  const access = m => [m.admin && chip("Admin", "blue"), m.consumer && chip("Runs jobs"), m.provider && chip("Shares hardware")].filter(Boolean);
+  const access = m => [m.admin && chip("Company admin", "blue"), m.consumer && chip("Runs jobs"), m.provider && chip("Shares hardware")].filter(Boolean);
+  const resend = m => button("Resend invitation", async () => showSecret($("secretNote"), await (await api(teamURL(m.id, "invite"), { method: "POST" })).json()));
   const shown = teamList.filter(m => matches("memberSearch", m.first_name, m.last_name, m.email));
   rows($("members"), shown, m => [identityCell(`${m.first_name} ${m.last_name}${m.email === me.email ? " (you)" : ""}`, m.email),
     badges(access(m).length ? access(m) : [chip("No access", "amber")]), badges([!m.enabled ? chip("Removed", "red") : m.pending ? chip("Invited", "amber") : chip("Active", "green")]),
-    dots(m.email, () => m.enabled ? [
-      ...m.pending ? [["Resend invitation", () => run(async () => {
-        const made = await (await api(teamURL(m.id, "invite"), { method: "POST" })).json();
-        showSecret($("secretNote"), made);
-      })]] : [],
-      [m.admin ? "Remove admin rights" : "Make admin", () => m.admin ? reduce(m, { admin: false }, "Remove admin rights") : change(m, { admin: true })],
-      [m.consumer ? "Stop running jobs" : "Allow running jobs", () => m.consumer ? reduce(m, { consumer: false }, "Stop running jobs") : change(m, { consumer: true })],
-      [m.provider ? "Stop sharing hardware" : "Allow sharing hardware", () => m.provider ? reduce(m, { provider: false }, "Stop sharing hardware") : change(m, { provider: true })],
-      ["Remove from company", async () => { if (await ask({ title: `Remove ${m.first_name} ${m.last_name}?`, text: "They are signed out at once and their access keys are revoked. You can let them back in later.", ok: "Remove", danger: true })) change(m, { enabled: false }); }, { danger: true }],
-    ] : [["Let back in", () => change(m, { enabled: true })]])], teamList.length ? "Nobody matches your search." : "No people yet.");
+    actions(...m.enabled ? [...m.pending ? [resend(m)] : [], button("Edit access", () => editPerson(m))]
+      : [button("Let back in", () => saveMember(m, { enabled: true }))])], teamList.length ? "Nobody matches your search." : "No people yet.");
 }
 
 async function drawTeam() {
@@ -3678,15 +3700,15 @@ function checkFit() {
 const work = ["HOME=/out/work", "TMPDIR=/out/work", "HF_HUB_OFFLINE=1"], unpackModel = 'mkdir -p "$HOME/model" && tar -xf "$MODEL" -C "$HOME/model"', tidy = '; code=$?; rm -rf "$HOME"; exit $code';
 const RECIPES = {
   "gpu-pytorch": { title: "PyTorch script", text: "Your .py file, 1 GPU", image: "pytorch/pytorch@sha256:1262abc856a428933c0477b4be87079173a0b087b7691c47fcb396b7b5775c56",
-    command: 'mkdir -p "$HOME" && python /in/input > /out/result' + tidy, env: work, size: [4, 16384, 10240, 3600], file: "Python script",
-    help: ["Your file is a Python script. What it prints is the result.", "The image holds PyTorch 2.14 with CUDA 12.6 (4 GB)."] },
+    command: 'mkdir -p "$HOME" && python /in/input > /out/result' + tidy, env: work, size: [4, 8192, 10240, 3600], file: "Python script",
+    help: ["Your file is a Python script. What it prints is the result.", "The image holds PyTorch 2.14 with CUDA 12.6 (4 GB to download, 12 GB on the disk)."] },
   "gpu-vllm": { title: "Prompts with vLLM", text: "Your model, many prompts", image: "vllm/vllm-openai@sha256:690e6f539ad5745f0637f6eb0aff180733778e80c3a15fbed66952b131456aa2",
-    command: unpackModel + ' && vllm run-batch -i /in/input -o /out/result --model "$HOME/model" --served-model-name my-model' + tidy, env: [...work, "VLLM_NO_USAGE_STATS=1"], size: [4, 16384, 20480, 7200], file: "Prompts, one JSON per line", model: true,
-    help: ["Input: one request per line, in the format of OpenAI's batch files, with \"model\": \"my-model\".", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "The image holds vLLM 0.36 (10 GB)."] },
+    command: unpackModel + ' && vllm run-batch -i /in/input -o /out/result --model "$HOME/model" --served-model-name my-model' + tidy, env: [...work, "VLLM_NO_USAGE_STATS=1"], size: [4, 12000, 20480, 7200], file: "Prompts, one JSON per line", model: true,
+    help: ["Input: one request per line, in the format of OpenAI's batch files, with \"model\": \"my-model\".", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "The image holds vLLM 0.36 (10 GB to download, 37 GB on the disk)."] },
   "gpu-finetune": { title: "Fine-tune a model", text: "Your model and examples (LoRA)", image: "huggingface/trl@sha256:723c275295b826a198c30adfd881fffa4bb5e263756e0d2b0fcefe23a5c2d7a6",
     command: unpackModel + ' && mkdir -p "$HOME/data" && cp /in/input "$HOME/data/train.jsonl" && trl sft --model_name_or_path "$HOME/model" --dataset_name "$HOME/data" --dtype auto --use_peft --num_train_epochs 1 --per_device_train_batch_size 1 --save_strategy no --output_dir "$HOME/adapter" && tar -czf /out/result -C "$HOME/adapter" .' + tidy,
-    env: work, size: [4, 16384, 20480, 14400], file: "Training examples, one JSON per line", model: true,
-    help: ["Input: one example per line, such as {\"messages\": [{\"role\": \"user\", \"content\": \"…\"}, {\"role\": \"assistant\", \"content\": \"…\"}]}.", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "Result: a .tar.gz with the trained LoRA adapter. The image holds TRL 1.21 (8 GB)."] },
+    env: [...work, "USE_HUB_KERNELS=NO"], size: [4, 12000, 20480, 14400], file: "Training examples, one JSON per line", model: true,
+    help: ["Input: one example per line, such as {\"messages\": [{\"role\": \"user\", \"content\": \"…\"}, {\"role\": \"assistant\", \"content\": \"…\"}]}.", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "Result: a .tar.gz with the trained LoRA adapter. The image holds TRL 1.21 (8 GB to download, 26 GB on the disk)."] },
 };
 const TEMPLATES = { // id: [title, what you get]
   "pdf-text": ["Extract text from PDF", "PDF in, plain text out"],

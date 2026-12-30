@@ -20,6 +20,19 @@ On Linux, the agent reports whether AMD SEV-SNP or Intel TDX is switched on, and
 - Images pinned by digest
 - A clean environment for each job
 
+## What is left after a job
+
+Nothing of a job is meant to stay on the machine for the next customer:
+
+- The container or virtual machine is removed, with its memory and temporary files.
+- The input, the result and everything else the job wrote is deleted, also files that the job has locked.
+- A model file is deleted too, unless you chose to keep it. A kept model is never given to another company.
+- **If anything cannot be deleted, the machine takes no more jobs** until it is.
+
+The test `leftovers` in `test/gpu` checks this on a real machine: one customer fills files, memory and the graphics card's memory with a mark, and a second customer and the machine's owner search for it.
+
+Deleting does not overwrite the disk. Someone who owns the machine and reads the bare disk could find old data, so providers should use an encrypted disk.
+
 ## What to understand before sending data
 
 - **The provider can read your data.** Isolation protects the provider's computer from your job, and jobs from each other. It does not hide your data from the machine's owner.

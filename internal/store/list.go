@@ -195,7 +195,7 @@ type Offer struct {
 	PingMS    int    `json:"ping_ms"` // its round trip to this server; 0 unknown
 	Cloud     string `json:"cloud"`
 	Verified  bool   `json:"verified"`
-	BatchOnly bool   `json:"batch_only"` // a microVM: batch jobs only
+	BatchOnly bool   `json:"batch_only"` // a microVM or a Kubernetes cluster: batch jobs only
 	// What the agent found. Confidential says whether jobs use it.
 	ConfidentialHW string `json:"confidential_hw"`
 	SpotPrice      int64  `json:"spot_price"` // for interruptible jobs; 0: same as price

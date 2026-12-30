@@ -75,6 +75,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	srv.GitLab = strings.TrimRight(os.Getenv("MESH_GITLAB_URL"), "/")
 	srv.NoSignup = os.Getenv("MESH_SIGNUP") == "0"
 	srv.SignalOnly = os.Getenv("MESH_SIGNAL_ONLY") == "1"
 	srv.Sched.SpotOnly = os.Getenv("MESH_ON_DEMAND") != "1"

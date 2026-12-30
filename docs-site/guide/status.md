@@ -13,13 +13,16 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Prices and per-second billing with prepaid credit
 - Access keys for AI assistants
 - [Bookings](./bookings) and price negotiation, tested with simulated time. No company has completed a real booking yet
-- The [machine check](./providers#the-machine-check), on a computer with Docker. Its test on a graphics card has not run on a real card yet
-- The [free test of a machine](./run-jobs#test-a-machine-for-free), on a computer with Docker. Not yet on a machine with a graphics card
+- The [machine check](./providers#the-machine-check), on a computer with Docker, and on a server with a graphics card
+- The [free test of a machine](./run-jobs#test-a-machine-for-free), on a computer with Docker
 - [Company profile changes](./providers#your-company-profile) that both sides accept
 - [Planned maintenance](./providers#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
-- S3 storage, tested with two S3 servers. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
+- S3 storage, tested with two S3 servers and a real cloud bucket, also for a folder of files. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
 - [SQL on files](./data-tools#run-sql-on-files)
+- GPU jobs and the [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks), on two cards, an NVIDIA Tesla T4 (ready-made jobs only) and an NVIDIA A10G
+- That [nothing of one customer is left](./security#what-is-left-after-a-job) for the next, in files, memory and the graphics card's memory
 - Renting a cluster
+- [CI/CD builds](./integrations#ci-cd) from a private project on a self-hosted GitLab
 - Encrypted agent connections, tested on one computer
 - Splitting a job into parts
 - Running a folder of files as a job group, tested with two machines on one computer
@@ -35,8 +38,6 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - On virtual machine hosts, a job's time limit includes starting the virtual machine, so a very short limit can fail a job before it runs.
 - On a Linux machine with KVM, the installer can only install QEMU when it has a terminal. In automated setups, install it first.
 - On gVisor machines, a job's log can include messages from downloading its image.
-
-- The [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks) have not run on a graphics card yet.
 
 ## Not built yet
 

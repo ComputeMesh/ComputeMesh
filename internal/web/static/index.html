@@ -399,10 +399,6 @@
       <div class="secret" id="secretNote" role="status" hidden></div>
       <div class="kpis" id="teamKpis"></div>
       <div class="card flush"><div class="cardbar"><h2>Members</h2><input id="memberSearch" type="search" placeholder="Search by name or email" aria-label="Search members"></div><div class="scroll"><table class="people"><thead><tr><th>Member</th><th>Access</th><th>Status</th><th></th></tr></thead><tbody id="members"></tbody></table></div></div>
-      <div class="card"><h2>What each access allows</h2><dl class="wide">
-        <dt>Admin</dt><dd>Invite people, accept partners, connect storage and repositories, and set conditions</dd>
-        <dt>Runs jobs</dt><dd>Deploy jobs, read their results, and spend the company's credit</dd>
-        <dt>Shares hardware</dt><dd>Add machines and set their price</dd></dl></div>
     </section>
     <section id="page-admin" hidden>
       <div class="head pageHead"><div><h1>Administration</h1><p class="muted">Approve new companies and manage existing ones.</p></div><div class="toolbar-actions"><button type="button" id="openAddCompany">Add company</button></div></div>
@@ -729,7 +725,7 @@
           <div id="custom">
             <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
             <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
-            <div id="recipeBox" class="info" hidden><strong>Not tested on a GPU yet. Check it with a small file first.</strong><ul id="recipeHelp"></ul></div>
+            <div id="recipeBox" class="info" hidden><strong>Check it with a small file first.</strong><ul id="recipeHelp"></ul></div>
             <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>.<span id="offlineNote"> It has no network.</span></p>
           </div>
         </section>
@@ -1132,12 +1128,27 @@
     </div>
     <label>Work email<input name="email" type="email" required maxlength="120" autocomplete="off"></label>
     <fieldset><legend>Access</legend>
-      <label class="toggle"><input type="checkbox" name="consumer" checked><span><strong>Run jobs</strong><small>Deploy work and read the results</small></span></label>
+      <label class="toggle"><input type="checkbox" name="consumer" checked><span><strong>Run jobs</strong><small>Deploy jobs, read their results, and spend the company's credit</small></span></label>
       <label class="toggle"><input type="checkbox" name="provider"><span><strong>Share hardware</strong><small>Add machines and set their price</small></span></label>
-      <label class="toggle"><input type="checkbox" name="admin"><span><strong>Company admin</strong><small>Manage people, partners and storage</small></span></label>
+      <label class="toggle"><input type="checkbox" name="admin"><span><strong>Company admin</strong><small>Invite people, accept partners, connect storage and repositories, and set conditions</small></span></label>
     </fieldset>
     <p class="error" id="memberError" role="alert"></p>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button>Create account</button></div>
+  </form>
+</dialog>
+
+<dialog id="editPerson" class="modal" aria-labelledby="editPersonTitle">
+  <form id="editPersonForm">
+    <h2 id="editPersonTitle"></h2>
+    <p class="muted" id="editPersonWho"></p>
+    <fieldset><legend>Access</legend>
+      <label class="toggle"><input type="checkbox" name="consumer"><span><strong>Run jobs</strong><small>Deploy jobs, read their results, and spend the company's credit</small></span></label>
+      <label class="toggle"><input type="checkbox" name="provider"><span><strong>Share hardware</strong><small>Add machines and set their price</small></span></label>
+      <label class="toggle"><input type="checkbox" name="admin"><span><strong>Company admin</strong><small>Invite people, accept partners, connect storage and repositories, and set conditions</small></span></label>
+    </fieldset>
+    <p class="notice" id="editPersonNote" role="status" hidden>This takes access away. It applies at once, and this person's access keys are revoked, so tools using them stop working. Jobs already running continue.</p>
+    <p class="error" id="editPersonError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost danger apart" id="removePerson">Remove from company</button><button type="button" class="ghost" data-close>Cancel</button><button>Save</button></div>
   </form>
 </dialog>
 

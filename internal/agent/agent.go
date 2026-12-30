@@ -33,9 +33,9 @@ type Agent struct {
 	// ModelCache is the most disk, in bytes, kept models may use; 0 means 30 GB.
 	ModelCache int64
 	// Idle is called between jobs, when it is safe to restart.
-	Idle func()
-	// Images are the ready-made job images here; nil if not known.
-	Images []string
+	Idle   func()
+	images atomic.Pointer[[]string]
+	worked bool // the last Once had a job
 	// GPU describes the cards offered; nil where there are none.
 	GPU *GPU
 	// StorageHosts may be private addresses that customers' links point at.
@@ -54,6 +54,7 @@ type Agent struct {
 	testDue    atomic.Bool // the server wants that check
 
 	offline atomic.Bool
+	unclean atomic.Bool // files of a finished job could not be deleted
 	network network
 	ping    atomic.Int64 // last heartbeat's round trip, ms
 	probes  probes
@@ -153,6 +154,9 @@ func (a *Agent) post(ctx context.Context, path string, in, out any) (int, error)
 // ErrRemoved means the server no longer accepts this machine.
 var ErrRemoved = errors.New("this machine was removed from ComputeMesh")
 
+// SetImages says which ready-made job images are here. Without it they are not known.
+func (a *Agent) SetImages(images []string) { a.images.Store(&images) }
+
 func (a *Agent) heartbeat(ctx context.Context) error {
 	ips, sshd := a.network.look(ctx)
 	start := time.Now()
@@ -161,7 +165,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		Test  bool        `json:"test"`  // the machine is to check itself when it is free
 		Check int         `json:"check"` // a port the owner wants tried from outside; 0: none
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused(), "images": a.Images, "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -188,8 +192,9 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 func (a *Agent) Run(ctx context.Context) error {
 	a.sweep(ctx)
 	for ctx.Err() == nil {
+		a.worked = false
 		err := a.heartbeat(ctx)
-		if err == nil && !a.Paused() && InSchedule(a.Schedule, time.Now().Hour()) {
+		if err == nil && a.spotless() && !a.Paused() && InSchedule(a.Schedule, time.Now().Hour()) {
 			err = a.Once(ctx)
 			if err == nil && a.testDue.Swap(false) && ctx.Err() == nil && !a.Paused() {
 				err = a.test(ctx)
@@ -204,6 +209,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		if err != nil && !errors.Is(err, errOffline) {
 			log.Print(err)
+		}
+		if err == nil && a.worked {
+			continue // more may be waiting
 		}
 		select {
 		case <-ctx.Done():
@@ -302,10 +310,12 @@ func refuse(l net.Listener) {
 // Once claims and runs at most one job.
 func (a *Agent) Once(ctx context.Context) error {
 	var c api.ClaimResponse
+	a.worked = false
 	status, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/claim", a.ID), struct{}{}, &c)
 	if err != nil || status == http.StatusNoContent {
 		return err
 	}
+	a.worked = true
 	lease := fmt.Sprintf("/v1/leases/%d", c.ID)
 	gate, err := firewall.New(c.Job.AllowIPs)
 	if err != nil { // never open a port without knowing for whom

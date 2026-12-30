@@ -2,7 +2,7 @@
 
 ## AI jobs
 
-Run ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on one card, an NVIDIA Tesla T4, under gVisor. Other graphics cards are not yet tested. See [Graphics processors](./platforms#graphics-processors).
+Run ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on two cards, an NVIDIA Tesla T4 and an NVIDIA A10G, under gVisor. Other graphics cards are not yet tested. See [Graphics processors](./platforms#graphics-processors).
 
 ## AI agents
 

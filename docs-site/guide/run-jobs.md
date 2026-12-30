@@ -57,8 +57,8 @@ Under **Ask a language model** and **Train or fine-tune a model**, three templat
 | **Fine-tune a model** | A model and training examples, one per line | A trained LoRA adapter as `.tar.gz` |
 
 - Jobs have no network, so a model comes from your storage: pack its folder with `tar -cf my-model.tar -C my-model .`, up to 5 GB, and choose it under **Model file**.
-- The images are large, 4 to 10 GB. The first run on a machine downloads the image, and that counts towards the time limit.
-- **They have not been tested on a graphics card yet.** Start with a small file and a short time limit.
+- The images are large: 4 to 10 GB to download and 12 to 37 GB on the machine's disk. The first run on a machine downloads the image, and that counts towards the time limit.
+- They were tested on one card, an NVIDIA A10G, under gVisor, with a model of 1.5 billion parameters. Start with a small file and a short time limit.
 
 ## Test a machine for free
 

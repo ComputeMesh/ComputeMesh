@@ -108,7 +108,7 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 | | |
 |---|---|
 | **Run jobs** | Ready-made tasks for documents, text, AI, media and SQL on files, or your own container |
-| **Use GPUs** | Speech to text, prompts and video conversion, tested on one card, an NVIDIA Tesla T4. Templates for PyTorch, vLLM and fine-tuning, not tested on a card yet |
+| **Use GPUs** | Speech to text, prompts and video conversion, tested on an NVIDIA Tesla T4 and an A10G. Templates for PyTorch, vLLM and fine-tuning |
 | **See what you get** | Each machine shows when it was last checked and the results, planned maintenance, and a data centre certificate if the operator looked one up |
 | **Wait for a machine** | Get one message when a machine you need is free |
 | **Work interactively** | Pods with your own `ssh`, and web apps opened in the browser. Both connect straight to the machine |

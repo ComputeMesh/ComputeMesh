@@ -14,7 +14,7 @@ import (
 
 var (
 	ErrAddress  = errors.New("give your GitLab address as https://host, for example https://gitlab.example.com")
-	errInternal = errors.New("that address is on a private network; the operator must allow it in MESH_CI_ALLOW_HOSTS")
+	errInternal = errors.New("that address is on a private network; allow it with MESH_CI_ALLOW_HOSTS on the server, or MESH_STORAGE_ALLOW_HOSTS on the machine for storage")
 )
 
 // Address normalises the address of a self-hosted GitLab.

@@ -305,7 +305,7 @@ BEGIN
         ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id)
       THEN (SELECT name FROM accounts WHERE id = n.account_id) ELSE 'Community' END,
     'country', n.country, 'cloud', n.cloud, 'verified', n.verified, 'green', n.green,
-    'level', CASE WHEN to_jsonb(n)->>'confidential' = 'true' THEN 'Confidential (AMD SEV-SNP)' WHEN to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (Firecracker)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
+    'level', CASE WHEN to_jsonb(n)->>'confidential' = 'true' THEN 'Confidential (AMD SEV-SNP)' WHEN n.isolated AND to_jsonb(n)->>'batch_only' = 'true' THEN 'Isolated (Firecracker)' WHEN n.isolated THEN 'Isolated (VM)' WHEN n.sandboxed THEN 'Standard (gVisor)' ELSE 'No isolation' END,
     'arch', n.arch, 'ping_ms', n.ping_ms,
     'place', t.name, 'place_ms', t.ms)
   INTO NEW.node_info
@@ -354,6 +354,8 @@ CREATE TRIGGER a_keep_running BEFORE UPDATE OF state ON jobs FOR EACH ROW
 
 -- microVM machines run batch jobs only
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS batch_only boolean NOT NULL DEFAULT false;
+-- Imported clusters, which have this name, run batch jobs only. Newer agents say so.
+UPDATE nodes SET batch_only = true WHERE owner = 'kubernetes-cluster' AND NOT batch_only;
 
 -- Agreements: a provider publishes terms, a company accepts them, and they are enforced.
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS terms jsonb NOT NULL DEFAULT '{}';

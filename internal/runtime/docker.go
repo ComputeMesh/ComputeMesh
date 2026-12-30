@@ -149,12 +149,18 @@ func (Docker) Stop(ctx context.Context, name string) error {
 // files belong to its unprivileged user, so the agent alone cannot always read
 // or delete them.
 func (d Docker) chore(ctx context.Context, dir, mode, command string) ([]byte, error) {
+	// gVisor's own threads count towards the limit too, more of them on more processors.
 	a := []string{"run", "--rm", "--network", "none", "--read-only", "--log-driver", "none", "--security-opt", "no-new-privileges",
-		"--cap-drop", "ALL", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER", "--memory", "64m", "--pids-limit", "16", "-v", dir + ":/x" + mode}
+		"--cap-drop", "ALL", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER", "--memory", "256m", "--pids-limit", "2048", "-v", dir + ":/x" + mode}
 	if d.Sandbox != "" {
 		a = append(a, "--runtime="+d.Sandbox)
 	}
-	return exec.CommandContext(ctx, "docker", append(a, helperImage, "sh", "-c", command)...).Output()
+	out, err := exec.CommandContext(ctx, "docker", append(a, helperImage, "sh", "-c", command)...).Output()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) {
+		err = fmt.Errorf("%w: %s", err, lastLine(failed.Stderr))
+	}
+	return out, err
 }
 
 // Used is how many bytes dir takes on the disk, whoever owns what is in it.

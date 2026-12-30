@@ -37,6 +37,7 @@ dialog::backdrop{background:#0008}
 dialog form{display:grid;gap:12px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
 .actions{display:flex;justify-content:flex-end;gap:8px}
+.actions .apart{margin-right:auto}
 pre{background:var(--bg);padding:12px;border-radius:8px;max-height:50vh;overflow:auto;white-space:pre-wrap}
 .who{display:flex;gap:10px;align-items:center}
 #custom{display:grid;gap:12px}
@@ -359,8 +360,9 @@ table.people tbody tr:last-child td{border-bottom:0}
 .secret code{font-size:16px;padding:8px 12px;border:1px dashed var(--line);border-radius:8px;background:var(--card);user-select:all}
 #memberForm,#signupForm{display:grid;gap:12px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#memberForm fieldset,#addCompanyForm fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
-#memberForm legend{font-weight:600;font-size:13px;margin-bottom:6px}
+#memberForm fieldset,#editPersonForm fieldset,#addCompanyForm fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+#memberForm legend,#editPersonForm legend{font-weight:600;font-size:13px;margin-bottom:6px}
+#editPersonWho{margin-top:-14px}
 .toggle{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;cursor:pointer}
 .toggle input{width:auto;margin-top:3px}
 .toggle span{display:grid}

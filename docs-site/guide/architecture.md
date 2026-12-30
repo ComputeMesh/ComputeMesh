@@ -36,7 +36,7 @@ The agent always starts the connection. The server never connects to a machine, 
 The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) opens one port, and consumers connect to their own pods through it.
 
 - A one-time token enrolls the machine, which then gets its own credential, and a certificate when the encrypted port is on.
-- The agent checks in every 10 seconds and asks for work.
+- The agent checks in every 10 seconds and asks for work. After a job it asks again at once.
 - If the network drops, it keeps retrying and reconnects by itself.
 - Removing a machine rejects its credential, and the agent stops.
 
