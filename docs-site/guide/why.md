@@ -18,7 +18,7 @@ ComputeMesh is a marketplace that connects the two:
 | Where | AI hardware in data centres, 2026 |
 |---|---|
 | **Germany** | About **300,000 GPUs** for demanding AI work [[1]](#sources) |
-| **European Union** | About **2 gigawatts** of AI computing power, close to 5% of the world's. We estimate that this is enough for roughly **1 million GPUs** [[2]](#sources) |
+| **European Union** | About **2 gigawatts** of AI computing power, close to 5% of the world's. [[2]](#sources) |
 
 Owning GPUs does not mean using them. In a 2026 survey, **79% of the companies** that reported their GPU use said that their GPUs are busy half of the time or less [[3]](#sources). The survey is international, and companies chose to take part, so it shows a direction and not an exact number.
 
@@ -26,7 +26,7 @@ ComputeMesh helps companies share that unused time. These numbers describe the m
 
 ::: details Sources and limits {#sources}
 1. Bitkom and Borderstep Institute, [Rechenzentren in Deutschland 2026](https://www.bitkom.org/sites/main/files/2026-12/bitkom-studie-rechenzentren-in-deutschland-2026.pdf), page 64, in German. It includes the data centres of large cloud providers.
-2. Bruegel, [How can Europe address its pressing artificial-intelligence compute infrastructure shortfall?](https://fondazionecerm.it/wp-content/uploads/2026/09/PB-18-2026.pdf), 2026. It counts sites of 10 megawatts or more, without existing cloud data centres of US providers. The number of GPUs is our own estimate: the paper says that 1 gigawatt powers 450,000 to 750,000 GPUs, so 2 gigawatts power 0.9 to 1.5 million.
+2. Bruegel, [How can Europe address its pressing artificial-intelligence compute infrastructure shortfall?](https://fondazionecerm.it/wp-content/uploads/2026/09/PB-18-2026.pdf), 2026. It counts sites of 10 megawatts or more, without existing cloud data centres of US providers.
 3. VentureBeat, [survey of July to September 2026](https://venturebeat.com/infrastructure/ai-bubble-update-79-of-companies-say-their-gpus-sit-idle-at-least-half-the-time-yet-most-plan-new-ai-platforms): 172 of 218 answers. The companies have 100 or more employees and chose to take part, so the result does not stand for all companies. It is not limited to Germany or Europe.
 
 The three sources count in different ways. Do not multiply their numbers: they do not say how many GPUs stand idle in Germany or the EU.
