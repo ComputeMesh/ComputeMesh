@@ -1,6 +1,6 @@
 # Get started
 
-New here? [Watch the 80-second introduction](https://youtu.be/jFyblS-k2bs) on YouTube.
+New here? [Watch the 88-second introduction](https://youtu.be/YTD93y_TZ0U) on YouTube.
 
 ComputeMesh is a marketplace where companies share computing power. **Consumers** run jobs on other companies' machines, and **providers** offer theirs. Your company can be both.
 

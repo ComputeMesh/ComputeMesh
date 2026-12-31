@@ -42,8 +42,8 @@
 
 A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
 
-<p align="center"><a href="https://youtu.be/jFyblS-k2bs"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (80 seconds, on YouTube)"></a></p>
-<p align="center"><sub>Watch on YouTube · 80 seconds</sub></p>
+<p align="center"><a href="https://youtu.be/YTD93y_TZ0U"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (88 seconds, on YouTube)"></a></p>
+<p align="center"><sub>Watch on YouTube · 88 seconds</sub></p>
 
 - **Both sides agree first.** The provider sets the price and conditions and accepts each consumer.
 - **Isolated by design.** Each partner's job runs in its own virtual machine, or in a sandbox if the consumer accepts that.

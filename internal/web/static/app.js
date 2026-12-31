@@ -4595,7 +4595,7 @@ if (["127.0.0.1", "localhost"].includes(location.hostname)) $("docsLink").href =
 $("watch").onclick = e => {
   e.preventDefault();
   const player = document.createElement("iframe");
-  player.src = "https://www.youtube-nocookie.com/embed/jFyblS-k2bs?autoplay=1";
+  player.src = "https://www.youtube-nocookie.com/embed/YTD93y_TZ0U?autoplay=1";
   player.title = "What is ComputeMesh?";
   player.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
   // YouTube refuses to play when it is not told which site it is on.
