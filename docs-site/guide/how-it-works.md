@@ -37,7 +37,7 @@ A provider can set terms that a company accepts before it uses the provider's ma
 The provider can add a written note, for conditions that software cannot check.
 
 - Both companies accept the same copy, and ComputeMesh keeps it with the date and the person on each side.
-- A change to the provider's terms applies to new partners only. To move to new terms, end the partnership and request again.
+- A change to the provider's terms applies to new partners at once. A company that is a partner already keeps what it agreed to until its admin [accepts the new terms](./provider-offer#set-conditions). The partnership goes on.
 - Terms are checked when a job starts. A job that is running is not stopped.
 - A job that waits because of an agreement says which limit holds it back.
 

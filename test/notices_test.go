@@ -49,7 +49,30 @@ func alerts(t *testing.T, st *store.Store, sched scheduler.Scheduler, owner, buy
 	if list[0].Kind != "stopped" {
 		t.Fatalf("job %d lost its machine unannounced: %+v", job, list)
 	}
-	must(t, st.ReadAlerts(ctx, buyer))
+	// One is read alone, and nobody reads another company's.
+	unread := func() (n int) {
+		list, _, err := st.Alerts(ctx, buyer)
+		must(t, err)
+		for _, a := range list {
+			if !a.Read {
+				n++
+			}
+		}
+		return n
+	}
+	before := unread()
+	must(t, st.ReadAlerts(ctx, owner, list[0].ID))
+	if unread() != before {
+		t.Fatal("the owner read the customer's notice")
+	}
+	must(t, st.ReadAlerts(ctx, buyer, list[0].ID))
+	if now, _, err := st.Alerts(ctx, buyer); err != nil || !now[0].Read || unread() != before-1 {
+		t.Fatalf("one notice read: %d of %d left, %v", unread(), before, err)
+	}
+	must(t, st.ReadAlerts(ctx, buyer, 0))
+	if unread() != 0 {
+		t.Fatal("some are still unread")
+	}
 	// Others see none of it.
 	if other, _, err := st.Alerts(ctx, owner); err != nil || len(other) != 0 {
 		t.Fatal("the owner read the customer's notices: ", other, err)

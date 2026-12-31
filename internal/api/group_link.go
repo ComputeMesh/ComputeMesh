@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -41,6 +42,24 @@ func PrivateAddress(ip netip.Addr) bool {
 // shortName is a name that a provider gives to machines; "" is none.
 func shortName(name string) bool {
 	return len([]rune(name)) <= 40 && !strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
+const badTags = "use at most 5 tags of up to 40 characters each, separated by commas"
+
+// tagList tidies the tags a provider wrote, separated by commas: no empty ones
+// and none twice.
+func tagList(text string) (string, bool) {
+	var tags []string
+	for tag := range strings.SplitSeq(text, ",") {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || slices.ContainsFunc(tags, func(t string) bool { return strings.EqualFold(t, tag) }) {
+			continue
+		}
+		if tags = append(tags, tag); len(tags) > 5 || !shortName(tag) {
+			return "", false
+		}
+	}
+	return strings.Join(tags, ", "), true
 }
 
 // setGroup names the machines of a private network, or with none of them ends the group.

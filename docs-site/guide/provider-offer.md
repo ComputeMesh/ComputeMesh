@@ -49,6 +49,16 @@ Choose **Already on ComputeMesh** and enter its short name.
 - Remove a name before it is accepted, and the invitation is gone. A company that has accepted is a partner: end the partnership to stop it. That ends the invitation too.
 - **We cannot tell you whether a name exists**, because that would show who else is here.
 
+## Set conditions
+
+In **Marketplace**, **Your offer**, a sentence above **Conditions** says what your settings mean for partners, for example: *Partners' jobs can start on Saturday and Sunday only, at any time, on 1 of your 2 machines.* It changes while you edit.
+
+- **Days:** choose **Every day** or **Only on certain days**. Days and hours are in UTC.
+- **Before saving**, you are asked again if your conditions leave out days or keep partners from any of your machines.
+- **Partners you already have** keep the conditions they agreed to. Under **Partners** they are marked **Has your earlier conditions**. Their company admin sees **Review new conditions**, compares old and new, and accepts. You are told. Neither side can change the agreement alone, and the partnership goes on.
+- New conditions hold for jobs that start after that. Running jobs and bookings are not touched.
+- Partners can accept new conditions only while your offer is in the marketplace. A new written note needs the operator's approval first.
+
 ## Choose who can find you
 
 By default every company on the server sees your offer and can ask for access. If you want to hear only from companies you choose, select **Only companies I invite**.

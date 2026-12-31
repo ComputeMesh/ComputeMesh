@@ -91,7 +91,7 @@ type NodeSummary struct {
 	LinkAsked    *time.Time   `json:"link_asked"`  // when that was last checked
 	Links        []Link       `json:"links"`       // what it found about the others then
 	Connected    *Connected   `json:"connected"`   // nil unless all reach each other
-	NodeType     string       `json:"node_type"`   // as its owner calls it, for example a cloud's name for the size
+	NodeType     string       `json:"node_type"`   // its owner's tags, separated by commas
 }
 
 // Run is what a machine's owner may know about the job on it: who and how big,

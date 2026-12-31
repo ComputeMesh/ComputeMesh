@@ -16,7 +16,13 @@ func (s *Server) notices(w http.ResponseWriter, r *http.Request, u store.User) {
 }
 
 func (s *Server) readNotices(w http.ResponseWriter, r *http.Request, u store.User) {
-	if err := s.Sched.ReadAlerts(r.Context(), u); err != nil {
+	var req struct {
+		ID int64 `json:"id"` // 0: all of them
+	}
+	if r.ContentLength != 0 && !decode(w, r, &req) {
+		return
+	}
+	if err := s.Sched.ReadAlerts(r.Context(), u, req.ID); err != nil {
 		fail(w, err)
 	}
 }

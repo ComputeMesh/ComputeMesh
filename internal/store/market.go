@@ -35,6 +35,8 @@ type Company struct {
 	Certificate *Certificate `json:"certificate"`     // of its data centre, checked by the operator; nil: none
 	Invited     bool         `json:"invited"`         // it invited the caller, who has not answered
 	Paused      bool         `json:"paused"`          // it takes no new jobs from the caller for now
+	AgreedAt    *time.Time   `json:"agreed_at"`       // when the agreement got its present terms
+	NewTerms    bool         `json:"new_terms"`       // the caller, a partner, may move to what it asks today
 }
 
 // Card counts one kind of graphics card. The model is empty when unknown.
@@ -141,7 +143,9 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1),
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.state='ended' AND NOT b.broken)::int,
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`,
-		lower($2) = ANY(v.allowed) AND p.accepted IS NOT TRUE, COALESCE(p.paused, false)
+		lower($2) = ANY(v.allowed) AND p.accepted IS NOT TRUE, COALESCE(p.paused, false),
+		GREATEST(p.accepted_at, p.requested_at),
+		COALESCE(p.accepted AND v.listed AND v.approved AND p.agreement IS DISTINCT FROM v.terms, false)
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved AND NOT hidden_from(a.id, $1)) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -227,8 +231,8 @@ func (s *Store) Approve(ctx context.Context, account int64, approved bool) error
 	return s.changed(ctx, `UPDATE listings SET approved=$2 WHERE account_id=$1`, account, approved)
 }
 
-// SetTerms changes what new partners must accept. Agreements already made
-// stay as they are. New notes need a new approval, as a new description does.
+// SetTerms changes what new partners must accept. Agreements already made stay
+// as they are until the partner accepts the new terms (RequestPartner). New notes need a new approval, as a new description does.
 func (s *Store) SetTerms(ctx context.Context, account int64, t Terms) error {
 	_, err := s.DB.Exec(ctx, `UPDATE listings SET terms=$2,
 		terms_version = terms_version + (terms <> $2::jsonb)::int,
@@ -243,25 +247,28 @@ const open = `account_id=$1 AND listed AND approved AND NOT hidden_from(account_
 
 // RequestPartner asks a listed company to take the caller's jobs, accepting the
 // given version of its terms. If that company invited the caller, they are
-// partners at once.
+// partners at once. A partner moves its agreement to those terms this way; its
+// partnership and its jobs go on.
 func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by string, version int) error {
 	var asked int
-	err := s.DB.QueryRow(ctx, `WITH old AS (SELECT accepted FROM partners WHERE owner=$1 AND company=$2),
+	err := s.DB.QueryRow(ctx, `WITH old AS (SELECT accepted, agreement FROM partners WHERE owner=$1 AND company=$2),
 		put AS (INSERT INTO partners (owner, company, accepted, agreement, requested_by, requested_at, accepted_by, accepted_at)
 		SELECT account_id, $2, invited, terms, $3, now(), CASE WHEN invited THEN 'invitation' END, CASE WHEN invited THEN now() END
 		FROM listings CROSS JOIN LATERAL (SELECT lower($2) = ANY(allowed) AS invited) i
 		WHERE `+open+` AND terms_version=$4
 		ON CONFLICT (owner, company) DO UPDATE SET
-			agreement    = CASE WHEN partners.accepted THEN partners.agreement ELSE excluded.agreement END,
-			requested_by = CASE WHEN partners.accepted THEN partners.requested_by ELSE excluded.requested_by END,
-			requested_at = CASE WHEN partners.accepted THEN partners.requested_at ELSE excluded.requested_at END,
+			agreement    = excluded.agreement,
+			requested_by = CASE WHEN partners.accepted AND partners.agreement = excluded.agreement THEN partners.requested_by ELSE excluded.requested_by END,
+			requested_at = CASE WHEN partners.accepted AND partners.agreement = excluded.agreement THEN partners.requested_at ELSE excluded.requested_at END,
 			accepted     = partners.accepted OR excluded.accepted,
 			accepted_by  = COALESCE(partners.accepted_by, excluded.accepted_by),
 			accepted_at  = COALESCE(partners.accepted_at, excluded.accepted_at)
-		RETURNING accepted),
+		RETURNING accepted, agreement),
 		told AS (INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
 			SELECT $1, 0, 'partner', $5 || ' accepted your invitation', $5 || ' can now run jobs on the machines you offer.', false
-			FROM put WHERE accepted AND NOT EXISTS (SELECT 1 FROM old WHERE accepted))
+			FROM put WHERE accepted AND NOT EXISTS (SELECT 1 FROM old WHERE accepted)
+			UNION ALL SELECT $1, 0, 'partner', $5 || ' accepted your new conditions', 'They hold for its new jobs from now on.', false
+			FROM put, old WHERE old.accepted AND old.agreement IS DISTINCT FROM put.agreement)
 		SELECT count(*) FROM put`,
 		owner, company, by, version, CompanyLabel(company)).Scan(&asked)
 	if err != nil || asked > 0 {

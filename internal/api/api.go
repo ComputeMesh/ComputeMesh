@@ -1378,9 +1378,13 @@ func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.Use
 		http.Error(w, fmt.Sprintf("choose 1 to %d machines", store.MaxEnroll), http.StatusBadRequest)
 		return
 	}
-	req.Group, req.NodeType = strings.TrimSpace(req.Group), strings.TrimSpace(req.NodeType)
-	if !shortName(req.Group) || !shortName(req.NodeType) {
-		http.Error(w, "a group name and a server type have at most 40 characters", http.StatusBadRequest)
+	if req.Group = strings.TrimSpace(req.Group); !shortName(req.Group) {
+		http.Error(w, "a group name has at most 40 characters", http.StatusBadRequest)
+		return
+	}
+	var ok bool
+	if req.NodeType, ok = tagList(req.NodeType); !ok {
+		http.Error(w, badTags, http.StatusBadRequest)
 		return
 	}
 	token := Token()
@@ -1755,11 +1759,12 @@ func (s *Server) place(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	if req.NodeType != nil {
-		*req.NodeType = strings.TrimSpace(*req.NodeType)
-		if !shortName(*req.NodeType) {
-			http.Error(w, "a server type has at most 40 characters", http.StatusBadRequest)
+		tags, ok := tagList(*req.NodeType)
+		if !ok {
+			http.Error(w, badTags, http.StatusBadRequest)
 			return
 		}
+		req.NodeType = &tags
 	}
 	if req.Country != "" && !countryCode.MatchString(req.Country) {
 		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)

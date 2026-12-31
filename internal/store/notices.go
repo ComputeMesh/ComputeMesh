@@ -51,9 +51,9 @@ func (s *Store) Alerts(ctx context.Context, u User) ([]Alert, []PriceChange, err
 	return notices, changes, err
 }
 
-// ReadAlerts marks the account's notices as seen.
-func (s *Store) ReadAlerts(ctx context.Context, u User) error {
-	_, err := s.DB.Exec(ctx, `UPDATE notices SET read_at=now() WHERE account_id=$1 AND read_at IS NULL`, u.ID)
+// ReadAlerts marks one of the account's notices as seen, or all of them with id 0.
+func (s *Store) ReadAlerts(ctx context.Context, u User, id int64) error {
+	_, err := s.DB.Exec(ctx, `UPDATE notices SET read_at=now() WHERE account_id=$1 AND read_at IS NULL AND (id=$2 OR $2=0)`, u.ID, id)
 	return err
 }
 

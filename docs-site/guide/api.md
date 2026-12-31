@@ -78,7 +78,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `GET /v1/market` | Companies, offers and requests | Viewer |
 | `POST /v1/market/incoming` | Answers or ends a partnership with a `company` that uses your machines: `accept` with `terms`, or neither to decline or end it. `{"company": "example-labs", "paused": true}` starts no new jobs of theirs, `false` resumes. `stop_jobs` also stops their running jobs after 2 minutes | Admin |
 | `GET /v1/billing` | Balance and records | Viewer |
-| `POST /v1/enroll-tokens` | Makes the one-time `token` that adds `count` machines, 50 at most. `group` and `node_type`, the tag, are optional, 40 characters at most, and hold for all of them. `POST /v1/enroll-tokens/cancel` with the `token` ends it. A new machine waits until an admin approves it in the web app; keys cannot | Admin |
+| `POST /v1/enroll-tokens` | Makes the one-time `token` that adds `count` machines, 50 at most. `group`, 40 characters at most, and `node_type`, up to 5 tags of 40 characters separated by commas, are optional and hold for all of them. `POST /v1/enroll-tokens/cancel` with the `token` ends it. A new machine waits until an admin approves it in the web app; keys cannot | Admin |
 | `POST /v1/nodes/{id}/price` | Sets a machine's `price` and `spot_price`, and with `spot_only` whether it takes Spot jobs only | Manager |
 | `POST /v1/nodes/{id}/reclaim` | Takes a machine back after 2 minutes; `{"cancel": true}` shares it again | Manager |
 | `POST /v1/nodes/{id}/remove` | Removes a machine after 2 minutes; `{"cancel": true}` keeps it | Admin |

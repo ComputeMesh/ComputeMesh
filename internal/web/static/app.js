@@ -342,7 +342,7 @@ async function kubeconfig(id) {
   URL.revokeObjectURL(a.href);
 }
 async function release(id) {
-  if (!await ask({ title: `Release cluster #${id}?`, text: "Everything in it is deleted. Time used is charged.", ok: "Release cluster", danger: true })) return;
+  if (!await ask({ title: `Release cluster #${id}?`, text: "Everything in it is deleted. Time used is charged.", points: staysPartner, ok: "Release cluster", danger: true })) return;
   await post(`/v1/jobs/${id}/cancel`);
   await refresh();
 }
@@ -375,8 +375,10 @@ $("rentForm").onsubmit = async e => {
     await refresh();
   } catch (error) { $("rentError").textContent = error.message; }
 };
+// Giving a machine back is not leaving its company.
+const staysPartner = ["If a machine belongs to a partner, it is free again and you stay partners."];
 async function cancelJobs(ids) {
-  if (!await ask({ title: ids.length > 1 ? `Cancel ${ids.length} jobs?` : `Cancel job #${ids[0]}?`, text: "Work already done is charged.", ok: "Cancel jobs", danger: true })) return;
+  if (!await ask({ title: ids.length > 1 ? `Cancel ${ids.length} jobs?` : `Cancel job #${ids[0]}?`, text: "Work already done is charged.", points: staysPartner, ok: "Cancel jobs", danger: true })) return;
   for (const id of ids) await post(`/v1/jobs/${id}/cancel`);
   await refresh();
 }
@@ -738,8 +740,8 @@ function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
-    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh }))].sort(byDelay);
+    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance, node_type: n.node_type })),
+    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh, node_type: o.node_type }))].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -792,6 +794,7 @@ function machineRow(m, best) {
   chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []));
   name.append(el("strong", m.name), el("span", [org(m.from), whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
   if (reliability(m)) name.append(el("span", reliability(m), "sub"));
+  if (m.node_type) { const line = tagList(m); line.prepend(el("span", "Provider tags", "sub")); name.append(line); }
   name.append(...groupLine(m.offer), checkLine(m));
   if (planText(m)) name.append(el("span", planText(m), "sub ending-text"));
   const twins = m.bookable && !m.booking ? alike(m.offer).filter(o => !(o.booked ?? []).length).length : 0;
@@ -1495,10 +1498,21 @@ function drawNotices() {
     const job = me.consumer && /^Job #(\d+)/.exec(n.text)?.[1];
     words.append(el("strong", n.title || heading), el("p", n.text), since(n.created_at));
     li.append(el("span", icon, "sign " + n.kind), words, ...(job ? [button("Open job", () => { location.hash = "#/jobs/" + job; })] : n.kind in NOTICE_PAGES ? [button(NOTICE_PAGES[n.kind][0], () => { location.hash = NOTICE_PAGES[n.kind][1]; })] : []));
+    if (!n.read) {
+      // Whoever clicks it has seen it. The keyboard gets a button where there is no other.
+      if (li.lastChild === words) li.append(button("Mark as read", () => {}));
+      li.onclick = () => run(() => readNotice(n));
+    }
     ul.append(li);
   }
   $("noticeList").replaceChildren(...(out.length ? out : [blank(list.length ? "You have read everything" : "No notifications yet",
     list.length ? "New ones appear here." : "You are told here when a price changes, or when a job loses its machine.")]));
+}
+async function readNotice(n) {
+  n.read = true;
+  drawNotices();
+  await api("/v1/notices/read", { method: "POST", body: JSON.stringify({ id: n.id }) });
+  await refresh();
 }
 async function acceptPrice(p) {
   try {
@@ -1551,14 +1565,14 @@ function drawPartnerNodes() {
   rows($("partnerNodes"), list, o => {
     const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
-    size.append(...typeLine(o), ...groupLine(o));
+    size.append(...groupLine(o));
     const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id)));
     if (o.booking_id) actions.append(button("Open booking", () => openBooking(o.booking_id)));
     else if (o.bookable && canBook()) actions.append(button("Book", () => askToBook(o)), ...bookGroup(o));
     const state = cell(badge(o.busy ? "busy" : "online"));
-    actions.className = "right nowrap";
+    actions.className = "right partnerActions";
     if (o.ends_at) state.append(leavesIn(o));
-    return [identityCell(`Machine #${o.id}`, org(o.company), o.company), state, size,
+    return [identityCell(`Machine #${o.id}`, org(o.company), o.company), state, size, tagCell(o),
       el("td", o.booking_id ? "Booked by you" : o.price ? offerPrice(o) : "–"), el("td", o.ssh ? "Offered" : "Not offered"), actions];
   });
 }
@@ -1672,11 +1686,10 @@ function drawHardware() {
     const size = el("td", n.gpus ? `${n.gpus} GPU${n.gpu_model ? "" : " · " + n.cpu + " CPU"}` : `${n.cpu} CPU · ${amount(n.mem_mb)}`);
     if (n.gpus && n.gpu_model) size.replaceChildren(cardText(n));
     size.append(el("span", n.gpus ? `${n.cpu} CPU · ${amount(n.mem_mb)}` : `${amount(n.disk_mb)} disk`, "sub"));
-    size.append(...typeLine(n));
     if (n.schedule) size.append(el("span", `Jobs start ${hoursText(n.schedule)}`, "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n));
-    const s = sharingState(n), price = el("td", !n.private && n.price ? `${price2(n.price)}/h` : ""), next = cell(nextStep(n, manage));
-    price.prepend(el("span", s.label, "badge " + s.tone), " ");
+    const s = sharingState(n), price = el("td", "", "priceCell"), next = cell(nextStep(n, manage));
+    price.append(el("span", s.label, "badge " + s.tone), ...!n.private && n.price ? [el("span", `${price2(n.price)}/h`, "amount")] : []);
     if (me.on_demand && !n.private && n.price) price.append(el("span", n.spot_only ? "Spot only" : `Spot ${price2(n.spot_price || n.price)}`, "sub"));
     const net = cell(netChip(n));
     net.append(el("span", n.public_ip ? `${n.public_ip}${n.public_direct ? "" : ", behind a router or cloud firewall"}` : n.online ? "No public address" : "", "sub"));
@@ -1701,7 +1714,7 @@ function drawHardware() {
     ]);
     if (ownMachine(n)) menu.prepend(button("Manage", () => openShare(n.id)));
     menu.className = "right nowrap";
-    return [cell(pick, "pickCell"), name, state, size, net, price, next, menu];
+    return [cell(pick, "pickCell"), name, state, size, tagCell(n), net, price, next, menu];
   }, "No servers yet. Choose Add servers.");
 }
 
@@ -1819,7 +1832,7 @@ $("pickCheck").onclick = () => run(async () => {
 // Ends a pod before its time limit. Cancelling would lose what it changed in its volume.
 async function finishJob(job) {
   if (!await ask({ title: `Finish ${title(job)}?`, ok: "Finish",
-    points: ["It stops within seconds and the machine is free again. You pay for the time it ran.", job.volume ? `The files in /data are saved to the volume ${job.volume} first.` : "It has no volume, so its files are deleted."] })) return;
+    points: ["It stops within seconds and the machine is free again. You pay for the time it ran.", job.volume ? `The files in /data are saved to the volume ${job.volume} first.` : "It has no volume, so its files are deleted.", ...staysPartner] })) return;
   return run(async () => { await api(`/v1/jobs/${job.id}/finish`, { method: "POST", body: "{}" }); await refresh(); });
 }
 
@@ -2423,7 +2436,7 @@ function termLines(t) {
   if (!t) return [];
   return [
     (t.from || 0) !== (t.to || 0) && `Jobs start only from ${fullHour(t.from || 0)} to ${fullHour(t.to || 0)} UTC`,
-    t.days?.length && `Jobs start only on ${t.days.map(d => DAYS[d]).join(", ")} (UTC)`,
+    t.days?.length && `Jobs start only on ${dayNames(t.days)} (UTC)`,
     t.max_minutes && `Each job has a time limit of at most ${plural(t.max_minutes, "minute")}`,
     t.max_price && `Only machines priced up to ${hourly(t.max_price)}`,
     t.countries?.length && `Only machines in ${t.countries.join(", ")}`,
@@ -2440,6 +2453,15 @@ const requestAccess = async c => await ask({ title: `Request access to ${org(c.n
 const joinInvited = async c => await ask({ title: `Accept the invitation of ${org(c.name)}?`,
   text: "Your jobs can then run on their machines. You need no further answer from them.", points: [...termLines(c.terms), ...terms(org(c.name))],
   consent: "I accept these terms for my company", ok: "Accept invitation" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`${org(c.name)} is now your partner.`));
+// A provider's later conditions hold for a partner only once the partner accepts them.
+const otherTerms = (a, b) => termLines(a).join("\n") !== termLines(b).join("\n");
+const hasNewTerms = c => c.new_terms && otherTerms(c.terms, c.agreement);
+const termsText = t => termLines(t).join(". ") || "No conditions";
+const reviewTerms = async c => await ask({ title: `New conditions of ${org(c.name)}`,
+  text: "Your present conditions stay until you accept the new ones. You stay partners either way.",
+  points: [`Now: ${termsText(c.agreement)}.`, `New: ${termsText(c.terms)}.`, "They hold for jobs that start from then on. Running jobs and bookings go on."],
+  consent: "I accept the new conditions for my company", ok: "Accept new conditions" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`The new conditions of ${org(c.name)} hold from now on.`));
+const reviewButton = c => me.company_admin && hasNewTerms(c) ? [button("Review new conditions", () => reviewTerms(c))] : [];
 const declineInvite = async c => await ask({ title: `Decline the invitation of ${org(c.name)}?`, text: "They are told. If they show their offer only to invited companies, you no longer see it.",
   ok: "Decline", danger: true }) && send("requests", { owner: c.id, end: true });
 const invitations = () => (market.companies ?? []).filter(c => c.invited);
@@ -2500,6 +2522,7 @@ const onDate = t => t ? new Date(t).toLocaleDateString([], { year: "numeric", mo
 const cardsText = cards => (cards ?? []).map(c => `${c.count > 1 ? c.count + " × " : ""}${c.model ? `${c.model} ${Math.round(c.mem_mb / 1024)} GB` : "GPU"}`);
 const endAccess = async c => await ask({ title: c.status === "partner" ? `End the partnership with ${org(c.name)}?` : `Withdraw the request to ${org(c.name)}?`,
   text: c.status === "partner" ? "Your new jobs no longer run on their machines. To come back, request access again." : "They no longer see it. You can ask again later.",
+  points: c.status === "partner" ? ["To give back only a machine, cancel the job on it or end its booking. You then stay partners."] : [],
   ok: c.status === "partner" ? "End partnership" : "Withdraw", danger: true }) && send("requests", { owner: c.id, end: true });
 
 // Deploys to a company's machine: the cheapest free one if there is one.
@@ -2551,7 +2574,7 @@ function companyCard(c, preview = false) {
 
   // A partner sees what was agreed; anyone else sees what would be asked today.
   const lines = termLines(c.status ? c.agreement : c.terms), deal = el("details", "", "terms"), ul = el("ul", "");
-  deal.append(el("summary", `${plural(lines.length, "condition")}${c.accepted_at ? ` · agreed on ${onDate(c.accepted_at)}` : ""}`), ul);
+  deal.append(el("summary", `${plural(lines.length, "condition")}${c.accepted_at ? ` · agreed on ${onDate(c.agreed_at ?? c.accepted_at)}` : ""}`), ul);
   ul.append(...lines.map(l => el("li", l)));
   deal.open = unfolded.has(c.id);
   deal.ontoggle = () => deal.open ? unfolded.add(c.id) : unfolded.delete(c.id);
@@ -2562,7 +2585,8 @@ function companyCard(c, preview = false) {
   if (c.mine) { if (me.company_admin) foot.append(button("Edit offer", () => { location.hash = "#/market/offer"; })); }
   else if (preview) foot.append(el("span", "Request access", "fake"));
   else if (c.status === "partner") {
-    if (me.consumer) foot.append(runWith(c));
+    if (me.consumer) foot.append(...reviewButton(c), runWith(c));
+    else foot.append(...reviewButton(c));
     if (me.company_admin) foot.append(...dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]]).childNodes);
   } else if (c.invited && me.company_admin) foot.append(button("Decline", () => declineInvite(c)), button("Accept", () => joinInvited(c), ""));
   else if (!me.company_admin) foot.append(el("span", c.invited ? "Your company admin can accept the invitation" : c.status ? "Waiting for their answer" : "Your company admin can request access", "muted"));
@@ -2879,17 +2903,36 @@ function ownCompany(about, terms, profile) {
     price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0), profile: profile ?? {} };
 }
 // Conditions that shut out the provider's own machines, so that no partner's job can start there.
-function drawTermsBlock(t) {
+function shutBy(t) {
   const list = nodes.filter(canOffer), shut = [];
   const out = (off, text) => { if (off.length) shut.push([off, text]); };
   if (t.vm_only) out(list.filter(n => !n.isolated), "have no virtual machine isolation, which your conditions ask for");
   if (t.countries?.length) out(list.filter(n => !t.countries.includes(n.country)), `are not in ${t.countries.map(countryName).join(" or ")}, or state no country`);
   if (t.max_price) out(list.filter(n => n.price > t.max_price), `cost more than ${hourly(t.max_price)}`);
-  const all = new Set(shut.flatMap(([off]) => off)), names = off => off.slice(0, 5).map(n => "#" + n.id).join(", ") + (off.length > 5 ? ` and ${off.length - 5} more` : ""), ul = el("ul");
+  const names = off => off.slice(0, 5).map(n => "#" + n.id).join(", ") + (off.length > 5 ? ` and ${off.length - 5} more` : "");
+  return { list, all: new Set(shut.flatMap(([off]) => off)), why: shut.map(([off, text]) => `${names(off)}: ${text}.`) };
+}
+const blockedText = ({ list, all }) => all.size === list.length ? `With these conditions no partner can use ${list.length === 1 ? "your machine" : "any of your machines"}.` : `With these conditions partners cannot use ${all.size} of your ${list.length} machines.`;
+const listOf = words => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+const dayNames = days => listOf([1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d)).map(d => DAYS[d]));
+const daysOff = t => t.days.length ? dayNames([0, 1, 2, 3, 4, 5, 6].filter(d => !t.days.includes(d))) : "";
+// What the conditions mean for partners' jobs, in one or two sentences.
+function termsSummary(t, { list, all }) {
+  const open = list.filter(n => !all.has(n)), vm = open.filter(n => n.isolated).length, soft = open.length - vm;
+  const hours = t.from !== t.to ? `from ${fullHour(t.from)} to ${fullHour(t.to)} UTC` : "at any time";
+  if (list.length && !open.length) return `Partners' jobs cannot start on any of your ${list.length === 1 ? "machines" : `${list.length} machines`}.`;
+  const where = !list.length ? "You share no machine yet" : open.length === list.length ? `on ${list.length === 1 ? "your machine" : `all ${list.length} of your machines`}` : `on ${open.length} of your ${list.length} machines`;
+  const jail = !open.length ? "" : !soft ? " Each job runs in its own virtual machine." : !vm ? " Each job runs in its own gVisor sandbox." : ` Each job runs in its own virtual machine on ${vm} of them, and in a gVisor sandbox on ${soft}.`;
+  return `Partners' jobs can start ${t.days.length ? `on ${dayNames(t.days)} only` : "every day"}, ${hours}${list.length ? `, ${where}.` : `. ${where}.`}${t.max_minutes ? ` A job can run for up to ${plural(t.max_minutes, "minute")}.` : ""}${jail}`;
+}
+function drawTermsBlock(t) {
+  const shut = shutBy(t), { all, why } = shut, ul = el("ul");
+  $("termsSum").textContent = termsSummary(t, shut);
+  $("dayBoxes").hidden = !$("offerForm").elements.daymode.value;
   $("termsBlock").hidden = !all.size;
-  ul.append(...shut.map(([off, text]) => el("li", `${names(off)}: ${text}.`)), ...t.days?.length ? [el("li", `Also, jobs start only on ${t.days.map(d => DAYS[d]).join(", ")}.`)] : []);
-  $("termsBlock").replaceChildren(el("strong", all.size === list.length ? `With these conditions no partner can use ${list.length === 1 ? "your machine" : "any of your machines"}.` : `With these conditions partners cannot use ${all.size} of your ${list.length} machines.`), ul,
-    el("span", "Change them under Conditions. Companies that are your partners already keep the old conditions until the partnership ends and they ask again.", "muted"));
+  ul.append(...why.map(text => el("li", text)));
+  $("termsBlock").replaceChildren(el("strong", blockedText(shut)), ul,
+    el("span", "Change them under Conditions. Companies that are your partners already keep the conditions they agreed to until they accept the new ones.", "muted"));
 }
 function drawPreview() {
   const f = $("offerForm").elements;
@@ -2929,13 +2972,17 @@ const span = (from, to) => {
 };
 const startText = at => at ? "from " + when(at) : "as soon as it is accepted";
 const bookingOpen = b => b.state === "open", bookingOn = b => b.state === "booked" && new Date(b.ends_at) > Date.now();
-// The provider's own word, which nobody checks. It must never look like a fact.
-function typeLine(m) {
-  if (!m.node_type) return [];
-  const tag = el("span", m.node_type, "ownTag");
-  tag.title = "A tag the provider wrote. It is not checked. CPUs, memory, disk and graphics card come from the agent.";
-  return [tag];
+// The provider's own words, which nobody checks. They must never look like facts.
+function tagList(m) {
+  const box = el("div", "", "ownTags");
+  box.append(...(m.node_type ?? "").split(",").map(t => t.trim()).filter(Boolean).map(t => {
+    const tag = el("span", t, "ownTag");
+    tag.title = `${t}: a tag the provider wrote. It is not checked. CPUs, memory, disk and graphics card come from the agent.`;
+    return tag;
+  }));
+  return box;
 }
+const tagCell = m => m.node_type ? cell(tagList(m)) : el("td", "–", "muted");
 const sizeOf = m => [`${m.cpu} CPU`, amount(m.mem_mb), m.gpus ? `${m.gpus} × ${m.gpu_model || "GPU"}` : ""].filter(Boolean).join(" · ");
 const machineOf = b => b.all ? `${b.all.length} machines` : b.machine ? `${short(b.machine)} #${b.node_id}` : `Machine #${b.node_id}`;
 // Machines booked together show as one booking, as long as they share its fate.
@@ -3243,7 +3290,8 @@ function drawSameType(n) {
 
 // What each side can still do about an agreed booking; the same rules as the server's.
 function agreedButtons(b, consumer, company, may, offer) {
-  const list = [], notice = Date.now() + NOTICE_DAYS * DAY, end = (label, title, points, now) => button(label, async () => {
+  const list = [], notice = Date.now() + NOTICE_DAYS * DAY, end = (label, title, why, now) => button(label, async () => {
+    const points = [...why, "You stay partners."];
     if (await ask({ title, ok: "End booking", danger: true, points: b.all ? [`This ends all ${b.all.length} machines. To end only one, open it in the list.`, ...points] : points })) await bookingCall(`/${b.id}/end`, { now, all: !!b.all });
   }, "ghost danger");
   if (!bookingOn(b)) {
@@ -3288,12 +3336,12 @@ function drawPartners() {
         : [identityCell(i.company, `${i.first_name} ${i.last_name} · ${i.email}`), badges([i.registered ? chip("Operator is checking", "blue") : chip(`Link works until ${onDate(i.expires_at)}`, "amber")]),
           does(...i.registered ? [] : [button("New link", () => inviteAgain(i))], button("Take back", () => takeBack(i)))]),
     ...block("Companies that use your machines", "Pause a company for a while, or stop sharing with it.", using, r => [partnerCell(r.company, r, r.accepted_at ? `Partner since ${onDate(r.accepted_at)}` : "Partner"),
-      badges([...r.paused ? [chip("Paused", "amber")] : [], chip(r.running ? `${plural(r.running, "job")} running` : "No jobs running", r.running ? "green" : ""), ...r.booked ? [chip(plural(r.booked, "booking"), "blue")] : [],
+      badges([...r.paused ? [chip("Paused", "amber")] : [], ...m.mine?.listed && otherTerms(r.agreement, m.mine.terms) ? [chip("Has your earlier conditions")] : [], chip(r.running ? `${plural(r.running, "job")} running` : "No jobs running", r.running ? "green" : ""), ...r.booked ? [chip(plural(r.booked, "booking"), "blue")] : [],
         ...me.pricing ? [chip(`${eur(r.earned)} earned in 30 days`)] : []]),
       ...admin ? [does(r.paused ? button("Resume", () => resumePartner(r), "") : button("Pause", () => pausePartner(r)), button("Stop sharing", () => endUse(r), "ghost danger"))] : []]),
     ...block("Companies whose machines you use", "", theirs, c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${c.accepted_at ? ` · partner since ${onDate(c.accepted_at)}` : ""}`),
-      badges(c.paused ? [chip("They paused sharing with you", "amber")] : []),
-      ...me.consumer || admin ? [does(...me.consumer ? [runWith(c)] : [], ...admin ? [button("End partnership", () => endAccess(c), "ghost danger")] : [])] : []]),
+      badges([...c.paused ? [chip("They paused sharing with you", "amber")] : [], ...hasNewTerms(c) ? [chip("New conditions", "blue")] : []]),
+      ...me.consumer || admin ? [does(...reviewButton(c), ...me.consumer ? [runWith(c)] : [], ...admin ? [button("End partnership", () => endAccess(c), "ghost danger")] : [])] : []]),
     ...block("Requests you sent", "You get an email when they answer.", sent, c => [partnerCell(c.name, c, "Waiting for their answer"),
       ...admin ? [does(button("Withdraw", () => endAccess(c)))] : []]),
   ];
@@ -3376,10 +3424,12 @@ function fillTerms(f, t) {
   e.vm_only.checked = !!t.vm_only;
   e.notes.value = t.notes ?? "";
   for (const box of f.querySelectorAll("[name=day]")) box.checked = !!t.days?.includes(+box.value);
+  e.daymode.value = t.days?.length ? "some" : "";
 }
+const chosenDays = f => [...f.querySelectorAll("[name=day]:checked")].map(b => +b.value);
 const readTerms = f => ({
   from: +f.elements.from.value, to: +f.elements.to.value,
-  days: [...f.querySelectorAll("[name=day]:checked")].map(b => +b.value),
+  days: f.elements.daymode.value && chosenDays(f).length < 7 ? chosenDays(f) : [], // []: every day
   max_minutes: +f.elements.max_minutes.value, max_price: Math.round(+f.elements.max_price.value * 1e6),
   countries: f.elements.countries.value.split(/[\s,]+/).filter(Boolean),
   vm_only: f.elements.vm_only.checked, notes: f.elements.notes.value,
@@ -3421,6 +3471,12 @@ $("offerForm").onsubmit = async e => {
   const post = (path, body) => api("/v1/market/" + path, { method: "POST", body: JSON.stringify(body) });
   addAudience(); // a name that was typed but not added counts
   $("offerError").textContent = "";
+  if (me.provider) {
+    const t = readTerms(form), shut = shutBy(t), off = daysOff(t);
+    if (f.daymode.value && !chosenDays(form).length) return void ($("conditions").open = true, $("offerError").textContent = "Choose at least one day, or Every day.");
+    if ((off || shut.all.size) && otherTerms(t, market.mine.terms) && !await ask({ title: "Save these conditions?", text: termsSummary(t, shut),
+      points: [...off ? [`Jobs will not start on ${off}.`] : [], ...shut.all.size ? [blockedText(shut), ...shut.why] : []], ok: "Save" })) return;
+  }
   save.disabled = true;
   try {
     await post("profile", readProfile(form));

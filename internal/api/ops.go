@@ -50,8 +50,8 @@ func (w *statusWriter) WriteHeader(code int) {
 
 // audited records every successful change a user makes.
 func (s *Server) audited(w http.ResponseWriter, r *http.Request, u store.User, h userHandler) {
-	// Calls to a model are use, not changes, and would drown the log.
-	if r.Method == http.MethodGet || strings.HasPrefix(r.URL.Path, "/v1/endpoints/") {
+	// Calls to a model and seen notifications are use, not changes, and would drown the log.
+	if r.Method == http.MethodGet || r.URL.Path == "/v1/notices/read" || strings.HasPrefix(r.URL.Path, "/v1/endpoints/") {
 		h(w, r, u)
 		return
 	}

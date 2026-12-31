@@ -74,6 +74,19 @@ Under **Ask a language model** and **Train or fine-tune a model**, three templat
 - The images are large: 4 to 10 GB to download and 12 to 37 GB on the machine's disk. The first run on a machine downloads the image, and that counts towards the time limit.
 - They were tested on two cards, an NVIDIA Tesla T4 and an A10G, under gVisor, with a model of 1.5 billion parameters. Start with a small file and a short time limit.
 
+## Give a machine back
+
+You can stop using a partner's machine at any time and **stay partners**:
+
+| You have | Do this |
+|---|---|
+| A job | **Cancel job** |
+| A pod | [**Finish**](./pods#finish-early), which saves its files first |
+| A rented cluster | **Release cluster** |
+| A booking | [End the booking](./bookings#end-a-booking-early) |
+
+**End partnership** is only for leaving the company: you then have to ask for access again. If a provider changed its conditions, you do not need to leave either. A company admin chooses **Review new conditions** under **Partners** or on the provider's card in the marketplace. Until then the conditions you agreed to stay valid.
+
 ## Test a machine for free
 
 Before you run or book anything on a partner's machine, you can test it. In **Machines you can use**, choose **Test for free**. The button is there if the provider allows it and the machine is free. If the conditions you agreed on do not allow a job there now, the test does not start and you see why.

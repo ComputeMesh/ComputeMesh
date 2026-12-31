@@ -1302,6 +1302,38 @@ func TestTerms(t *testing.T) {
 		t.Fatalf("a job within the agreement: %v %d", err, l.Job.ID)
 	}
 
+	// The partner moves to the later terms without ending the partnership. It
+	// accepts exactly what it read, and the provider is told once.
+	company := func() store.Company {
+		m, err := st.Market(ctx, store.User{ID: &a, Account: "a", Company: true})
+		must(t, err)
+		return m.Companies[0]
+	}
+	if !company().NewTerms {
+		t.Fatal("the new terms are not offered")
+	}
+	if err := st.RequestPartner(ctx, b, "a", "buyer", 1); !errors.Is(err, store.ErrTermsChanged) || company().Agreement.MaxMinutes != 1 {
+		t.Fatalf("an old version changed the agreement: %v", err)
+	}
+	was := company()
+	for range 2 {
+		must(t, st.RequestPartner(ctx, b, "a", "buyer", 2))
+	}
+	if c := company(); c.Status != "partner" || c.NewTerms || c.Agreement.MaxMinutes != 60 || !c.Agreement.VMOnly || !c.AcceptedAt.Equal(*was.AcceptedAt) || !c.AgreedAt.After(*was.AgreedAt) {
+		t.Fatalf("after the new terms: %+v %+v", c, c.Agreement)
+	}
+	told, _, err := st.Alerts(ctx, store.User{ID: &b})
+	must(t, err)
+	if len(told) != 1 || !strings.Contains(told[0].Title, "accepted your new conditions") {
+		t.Fatalf("the provider was told: %+v", told)
+	}
+	// While the offer is hidden, nothing new can be accepted.
+	must(t, st.SetTerms(ctx, b, store.Terms{MaxMinutes: 5}))
+	must(t, st.SetListing(ctx, b, "spare servers", false, nil))
+	if err := st.RequestPartner(ctx, b, "a", "buyer", 3); !errors.Is(err, store.ErrNotFound) || company().NewTerms || company().Agreement.MaxMinutes != 60 {
+		t.Fatalf("terms of a hidden offer: %v %+v", err, company().Agreement)
+	}
+
 	// Graphics cards are counted by kind, and a machine that is not shared counts for nothing.
 	_, err = st.DB.Exec(ctx, `UPDATE nodes SET gpus=2, gpu_model='Card', gpu_mem_mb=16384, country='DE' WHERE id=$1`, node)
 	must(t, err)
