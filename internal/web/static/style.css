@@ -1006,6 +1006,9 @@ td .diff{min-width:230px}
 #hardware header { flex-wrap: wrap; }
 .badge.waiting { color: var(--warn); }
 .nextStep .row-actions, .arrival .row-actions { justify-content: flex-start; margin-top: 6px; }
+.ownHidden { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 16px; }
+.ownHidden[hidden] { display: none; }
+.ownHidden p, .ownHidden button { margin: 0; }
 .ownTag { display: inline-block; width: max-content; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; margin-top: 3px; padding: 0 7px; border: 1px dashed var(--muted); border-radius: 4px; color: var(--muted); font-size: 12px; }
 p .ownTag { margin: 0; }
 td > .ownTag { display: block; cursor: help; }

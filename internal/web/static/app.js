@@ -2529,7 +2529,8 @@ function companyCard(c, preview = false) {
   const places = (c.countries ?? []).map(countryName).join(", ");
   name.append(el("strong", org(c.name)), el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
-  if (c.invited) head.append(chip("Invites you", "blue"));
+  if (c.mine) head.append(chip("That's you", "blue"));
+  else if (c.invited) head.append(chip("Invites you", "blue"));
   else if (c.paused) head.append(chip("Paused", "amber"));
   else if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
 
@@ -2539,6 +2540,7 @@ function companyCard(c, preview = false) {
     has.append(el("dt", label), el("dd", value, tone));
 
   const facts = el("div", "", "chips");
+  if (c.mine) facts.append(market.mine.approved ? chip("In the marketplace", "green") : chip("In review, only you see it", "amber"));
   if (c.online) facts.append(chip(`${plural(c.online, "machine")} online`, "green"));
   if (c.online > c.standard) facts.append(chip("Isolated (VM)", "blue"));
   if (c.standard) facts.append(chip("Standard (gVisor)"));
@@ -2557,7 +2559,8 @@ function companyCard(c, preview = false) {
   const foot = el("footer", ""), price = el("div", "", "price");
   if (me.pricing && c.price_to) price.append(el("strong", price2(c.price_from)), el("span", c.price_from === c.price_to ? "per hour" : "per hour and up", "sub"));
   foot.append(price);
-  if (preview) foot.append(el("span", "Request access", "fake"));
+  if (c.mine) { if (me.company_admin) foot.append(button("Edit offer", () => { location.hash = "#/market/offer"; })); }
+  else if (preview) foot.append(el("span", "Request access", "fake"));
   else if (c.status === "partner") {
     if (me.consumer) foot.append(runWith(c));
     if (me.company_admin) foot.append(...dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]]).childNodes);
@@ -2569,21 +2572,28 @@ function companyCard(c, preview = false) {
 }
 
 function drawCompanies() {
-  const companies = market.companies ?? [], form = $("companyFilters"), f = form.elements, q = f.q.value.trim().toLowerCase();
+  const others = market.companies ?? [], own = me.provider && me.company && market.mine?.listed, form = $("companyFilters"), f = form.elements, q = f.q.value.trim().toLowerCase();
+  // A company sees its own offer as it is saved, but cannot ask itself for access.
+  const companies = own ? [{ ...ownCompany(market.mine.about, market.mine.terms, market.profile), id: "mine", mine: true, certificate: market.certificate }, ...others] : others;
   whereOptions(f.where, companies.flatMap(c => (c.countries ?? []).map(country => ({ country }))));
   const shown = companies.filter(c => `${c.name} ${org(c.name)} ${c.about} ${c.profile.legal_name} ${cardsText(c.cards)}`.toLowerCase().includes(q)
     && (!f.where.value || (c.countries ?? []).some(country => inPlace({ country }, f.where.value)))
     && (!f.level.value || (f.level.value === "standard" ? c.standard > 0 : c.online > c.standard))
     && (!f.gpu.checked || c.cards?.length)
     && (!f.online.checked || c.online > 0));
-  form.hidden = !companies.length;
+  form.hidden = !others.length;
   $("clearCompanies").hidden = !(q || f.where.value || f.level.value || f.gpu.checked || f.online.checked);
-  // Invitations first, then partners, then whoever is online, then whoever has a GPU.
-  const rank = c => !!c.invited * 8 + (c.status === "partner") * 4 + !!c.online * 2 + !!c.cards?.length;
+  // Your own, then invitations, then partners, then whoever is online, then whoever has a GPU.
+  const rank = c => !!c.mine * 16 + !!c.invited * 8 + (c.status === "partner") * 4 + !!c.online * 2 + !!c.cards?.length;
   shown.sort((a, b) => rank(b) - rank(a));
   const list = paged("companyPager", "companies", shown, 12, drawCompanies);
-  $("mCompanies").replaceChildren(...list.length ? list.map(c => companyCard(c))
-    : [el("p", companies.length ? "No company matches these filters." : "No company is listed yet. When one is, you can request access here.", "card muted empty")]);
+  const only = $("ownHidden");
+  only.hidden = !me.provider || !me.company || own;
+  $("ownPublish").hidden = !me.company_admin;
+  $("ownNote").textContent = own && market.mine.approved && market.mine.audience?.restricted ? "Only the companies you chose can see your offer." : "";
+  $("ownNote").hidden = !$("ownNote").textContent;
+  $("mCompanies").replaceChildren(...list.map(c => companyCard(c)),
+    ...others.length ? list.length ? [] : [el("p", "No company matches these filters.", "card muted empty")] : [el("p", `No ${own ? "other " : ""}company is listed yet. When one is, you can request access here.`, "card muted empty")]);
 }
 // A changed filter starts again at the first page. Reset clears the fields first.
 for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAvailable($("mAvailable"))], ["companyFilters", "companies", drawCompanies]]) {
@@ -2651,6 +2661,7 @@ function drawMarket() {
   if (view === "offer") drawOffer();
   if (view === "bookings") drawBookings();
 }
+$("ownPublish").onclick = () => { location.hash = "#/market/offer"; };
 const toAnswer = () => canManage() ? together(bookings).filter(b => b.my_turn && !lastOffer(b).refused).length : 0;
 const marketNote = text => { const note = $(route().page === "partners" ? "pNote" : "mNote"); note.textContent = text; note.hidden = false; };
 
@@ -2859,18 +2870,21 @@ function drawOffer() {
 }
 
 // The company's card as others see it, with what is typed right now.
+// The caller's own company, the way others see it.
+function ownCompany(about, terms, profile) {
+  const on = nodes.filter(n => canOffer(n) && n.online && !n.paused && (n.price || !me.pricing)), cards = {}, prices = on.map(n => n.price).filter(Boolean);
+  for (const n of on) if (n.gpus) (cards[`${n.gpu_model}/${n.gpu_mem_mb}`] ??= { model: n.gpu_model, mem_mb: n.gpu_mem_mb, count: 0 }).count += n.gpus;
+  return { id: "preview", name: me.account, logo: market.logo, about, status: "", terms, online: on.length, jobs: 0,
+    standard: on.filter(n => !n.isolated).length, cpu: sum(on, "cpu"), mem_mb: sum(on, "mem_mb"), cards: Object.values(cards), countries: [...new Set(on.map(n => n.country).filter(Boolean))],
+    price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0), profile: profile ?? {} };
+}
 function drawPreview() {
-  const f = $("offerForm").elements, on = nodes.filter(n => canOffer(n) && n.online && !n.paused && (n.price || !me.pricing));
+  const f = $("offerForm").elements;
   $("aboutLeft").textContent = `${f.about.value.length} of 300 characters`;
   $("previewBox").hidden = !me.company_admin;
-  const cards = {};
-  for (const n of on) if (n.gpus) (cards[`${n.gpu_model}/${n.gpu_mem_mb}`] ??= { model: n.gpu_model, mem_mb: n.gpu_mem_mb, count: 0 }).count += n.gpus;
-  const prices = on.map(n => n.price).filter(Boolean), t = readTerms($("offerForm")), lines = termLines(t);
+  const t = readTerms($("offerForm")), lines = termLines(t);
   $("conditionsSum").textContent = lines.length ? `${lines.length} set` : "none: any partner, any time";
-  $("offerPreview").replaceChildren(companyCard({ id: "preview", name: me.account, about: f.about.value.trim(), status: "", terms: t, online: on.length, jobs: 0,
-    standard: on.filter(n => !n.isolated).length, cpu: sum(on, "cpu"), mem_mb: sum(on, "mem_mb"), cards: Object.values(cards), countries: [...new Set(on.map(n => n.country).filter(Boolean))],
-    price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0),
-    profile: readProfile($("offerForm")) }, true));
+  $("offerPreview").replaceChildren(companyCard(ownCompany(f.about.value.trim(), t, readProfile($("offerForm"))), true));
 }
 
 // A titled table; nothing at all when it would be empty.

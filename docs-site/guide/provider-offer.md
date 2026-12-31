@@ -13,6 +13,8 @@ In **Marketplace**, **Your offer**, state your company's name, country, city, we
 - The company name is what others see. The short name, which identifies the company, stays the same. A name that another company has, or that looks the same, is refused.
 - Machines, prices, partnerships and your place in the marketplace are not affected while a change waits.
 
+Once you have asked to be in the marketplace, your own company stands first in the list, marked **That's you**. The card says whether it is still in review, when only you see it, or in the marketplace. You cannot ask yourself for access.
+
 ## Invite companies
 
 You can invite the companies you want to work with, instead of waiting for requests. Open **Partners** and choose **Invite a company**.
