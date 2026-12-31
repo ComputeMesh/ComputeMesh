@@ -104,7 +104,7 @@ Before you run or book anything on a partner's machine, you can test it. In **Ma
 
 Compare machines with a graphics card only with each other: their test uses another program for the processor. It does not measure how fast the card is.
 
-The program runs on the provider's machine, so the figures help you choose but prove nothing. To see how your own program does, run it as a normal job with a short time limit: you pay for the time it runs, at least one minute.
+The program runs on the provider's machine, so the figures help you choose but prove nothing. To see how your own program does, run it as a normal job with a short time limit: you pay for [the minutes it runs](./pricing#how-billing-works).
 
 ## Wait for a machine
 
@@ -126,7 +126,7 @@ For many documents, recordings, images or prompt files. In **Deploy job**, choos
 - If a machine is lost, its file goes back in the queue.
 - Once a group is running, other jobs go first when a machine becomes free, so it does not block them.
 
-Each file is one container start and one job on the bill. On another company's machine at least one minute is charged for each, so join very small files first. All files get the size that the largest one needs.
+Each file is one container start and one job on the bill. On another company's machine each started minute is charged for each file, so join very small files first. All files get the size that the largest one needs.
 
 The machines do not work together on one file. For that, run [one job on several machines](./teams).
 

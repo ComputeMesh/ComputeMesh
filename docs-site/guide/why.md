@@ -34,7 +34,7 @@ The three sources count in different ways. Do not multiply their numbers: they d
 
 ## Room for new ideas
 
-- **Try it before you buy.** Test an idea on a real GPU and pay only for the time used, at least one minute.
+- **Try it before you buy.** Test an idea on a real GPU and pay only for the minutes used.
 - **Small teams, serious hardware.** Rent for an hour, or [book](./bookings) for months at a fixed price.
 - **Get more from what is already built.** Use idle machines before buying new ones.
 - **Open source.** Read the code, run it yourself, and build on it.
@@ -67,7 +67,7 @@ You gain only if a partner machine really is closer than your alternative. Noteb
 | No hardware to buy | Add capacity when you need it |
 | Partners you choose | Work runs only on your own machines and on companies you have both agreed with |
 | Proximity | Choose machines by latency and country |
-| Pay for time used | Billed per second, at least one minute. You do not pay when the machine is at fault |
+| Pay for time used | Billed per started minute. You do not pay when the machine is at fault |
 | Isolation | A fresh virtual machine or sandbox for each job, with no network by default |
 | Simple to use | Web app, command line, CI/CD and AI assistants |
 

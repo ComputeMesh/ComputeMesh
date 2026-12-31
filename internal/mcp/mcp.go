@@ -660,7 +660,7 @@ func tools() []any {
 				"keep_logs":     map[string]any{"type": "boolean", "description": "keep what the job prints, so job_logs can show it; needed on a server that only coordinates. Logs can contain data: ask the user first"},
 				"input_text":    str("input contents"), "input_file": str("or a local file to upload"),
 				"input_object":       str("or a file in the user's own storage, from list_storage_files; the result is written back to that storage"),
-				"input_folder":       str("or a folder in assistant/ of that storage: one job for each file, up to 100, on every free machine. Each is charged at least one minute on other companies' machines, so tell the user how many files there are first. job_status of the returned id lists all parts"),
+				"input_folder":       str("or a folder in assistant/ of that storage: one job for each file, up to 100, on every free machine. On other companies' machines each is charged for a shortest time, one minute unless the operator chose another, so tell the user how many files there are first. job_status of the returned id lists all parts"),
 				"machine_id":         num("run on this machine from list_machines; default: any that fits"),
 				"machines":           num("with a machine_id you own or have booked: run on so many machines at once, as one team. They reach each other as node-1, node-2 and so on"),
 				"max_price_per_hour": map[string]any{"type": "number", "description": "highest price in euros per hour; default: any"},

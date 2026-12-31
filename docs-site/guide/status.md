@@ -10,7 +10,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - Jobs under gVisor (Linux servers, x86 and ARM, including a container host)
 - Sharing a Kubernetes cluster (with gVisor and network policy)
 - Hosting with `deploy/hosted`, which runs the preview at computemesh.io
-- Prices and per-second billing with prepaid credit
+- Prices and per-minute billing with prepaid credit
 - Access keys for AI assistants
 - [Bookings](./bookings) of one or several machines, with a price list and automatic acceptance, tested with simulated time. No company has completed a real booking yet
 - The [machine check](./providers#the-machine-check), on a computer with Docker, and on a server with a graphics card

@@ -5,6 +5,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- Time is billed per started minute, before per second. Jobs deployed earlier keep the old rule. The operator can set [the billing rules](./pricing#billing-rules): the platform fee, the unit of time and the shortest time charged.
 - Providers can [invite a company that is not on ComputeMesh yet](./provider-offer#invite-companies), by email or with a link. **Invite a company** now opens on the **Partners** page.
 - **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.
 - **Add servers** goes step by step, with **Next** and **Back**. The first step asks what the servers are, and takes a group name, a tag and [how much each may share](./providers#add-servers).

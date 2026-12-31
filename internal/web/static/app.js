@@ -362,7 +362,7 @@ function openRent(m) {
 function drawRentCost() {
   const f = $("rentForm").elements;
   const rate = !me.pricing || renting.own ? 0 : renting.amount;
-  $("rentCost").textContent = !rate ? "Free on your own machine." : `At most ${money(rate * f.hours.value)}. Billed per second until you release it, including the minutes it takes to start.`;
+  $("rentCost").textContent = !rate ? "Free on your own machine." : `At most ${money(rate * f.hours.value)}. ${cap(billedBy())} until you release it, including the minutes it takes to start.`;
 }
 $("rentForm").oninput = drawRentCost;
 $("rentForm").onsubmit = async e => {
@@ -836,6 +836,7 @@ function kpi(label, value, note, href) {
 }
 
 const sum = (list, key) => list.reduce((t, x) => t + x[key], 0);
+const cap = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // At most four figures: the ones that matter for what this person does here.
@@ -1385,7 +1386,7 @@ function drawEarnings() {
   const price = micros(f.price.value), spot = f.plan.value === "both" ? micros(f.spot.value) : 0;
   const gets = p => `€${(p * share / 100 / 1e6).toFixed(4)}`;
   $("earnings").textContent = !price ? `Partners can use this machine once it has a price. You receive ${share}% of it.`
-    : `You receive ${gets(price)} per busy hour${spot ? `, ${gets(spot)} for Spot` : ""} (${share}%). Billed per second, at least 1 minute.`;
+    : `You receive ${gets(price)} per busy hour${spot ? `, ${gets(spot)} for Spot` : ""} (${share}%). ${cap(billedBy())}.`;
 }
 const shareTyped = e => {
   if (e.target.name === "about" || e.target.name.startsWith("maint")) return;
@@ -2444,8 +2445,15 @@ function termLines(t) {
     t.notes && `Provider's note (not checked by ComputeMesh): ${t.notes}`,
   ].filter(Boolean);
 }
+// How time is billed, as the operator chose.
+const minutes = s => s >= 3600 ? "1 hour" : plural(s / 60, "minute");
+const billedBy = () => {
+  const { unit = 60, least = 60 } = me.pricing ?? {};
+  return `billed per ${unit === 1 ? "second" : unit === 60 ? "started minute" : "started hour"}` + (least > unit ? `, at least ${minutes(least)}` : "");
+};
+const billedSeconds = s => Math.ceil(Math.max(s, me.pricing.least) / me.pricing.unit) * me.pricing.unit;
 const terms = who => [`${who} can read the data of jobs that run on its machines.`,
-  "You pay each machine's hourly price, billed per second with a 1-minute minimum.",
+  `You pay each machine's hourly price, ${billedBy()}.`,
   "The price is fixed when you deploy. The machine is released when the job ends.", "Either side can end the partnership at any time."];
 const requestAccess = async c => await ask({ title: `Request access to ${org(c.name)}`,
   text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(org(c.name))],
@@ -2467,7 +2475,7 @@ const declineInvite = async c => await ask({ title: `Decline the invitation of $
 const invitations = () => (market.companies ?? []).filter(c => c.invited);
 const acceptPartner = async company => await ask({ title: `Accept ${org(company)}?`,
   text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${org(company)}'s jobs that run on your machines, and must handle it responsibly.`,
-    `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
+    `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, ${billedBy()}.`,
     "Your machine is released when each job ends.", "Either side can end the partnership at any time."],
   consent: "I accept these terms for my company", ok: "Accept partner" }) && send("incoming", { company, accept: true, terms: true });
 // What happens to a partner's jobs that run now; asked only when there are some.
@@ -3117,7 +3125,7 @@ function drawDeal() {
   // The agreement and its money.
   $("bookingFacts").hidden = !b || !b.agreed_at;
   if (b?.agreed_at) {
-    const share = 1 - (me.pricing?.fee_percent ?? 15) / 100;
+    const share = 1 - b.fee_percent / 100;
     facts($("bookingFacts"), [["Time", span(b.starts_at, b.ends_at)], ["Agreed", `${eur(b.price)} for ${plural(b.days, "day")} (${eur(b.price / b.days)} per day)`],
       ...consumer ? [["Paid so far", eur(b.paid)], ["Next payment", b.state === "booked" && b.next_at ? `${eur(b.next_part)} on ${when(b.next_at)}` : ""]]
         : [["You receive", b.ended_by ? "" : `${eur(b.price * share)} after the fee, if it runs to its end`], ["Paid to you", "After each week, for the time the machine was online"]],
@@ -3700,7 +3708,7 @@ const euro = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toLocale
 // Whole cents need two digits; everything else gets four, so amounts line up.
 const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: Math.round(n / 100) % 100 ? 4 : 2, maximumFractionDigits: 4 });
 const hourly = price => price ? `${price2(price)} per hour` : "No price set";
-const BILLING_RULES = "Billed per second of running time, at least 1 minute. The price is fixed when the job is deployed, and the machine is released when the job ends.";
+const billingRules = () => `${cap(billedBy())}. The price is fixed when the job is deployed, and the machine is released when the job ends.`;
 const entryName = e => !e.booking_id ? kinds[e.kind] : e.kind === "charge" ? e.amount > 0 ? "Booking refund" : "Booking payment" : e.kind === "earning" ? "Booking earning" : kinds[e.kind];
 const kinds = { credit: "Credit", charge: "Job charge", earning: "Earning", fee: "ComputeMesh fee" };
 
@@ -3713,7 +3721,7 @@ async function drawBilling() {
     ...(me.consumer && !me.admin ? [kpi("Held", euro(b.reserved), bookings.some(b => b.side === "consumer" && bookingOn(b)) ? "For running jobs and the next booking payment" : "For jobs that have not ended")] : []),
     ...(me.provider ? [kpi(me.admin ? "Earned by providers" : "Earned", euro(b.earned), me.admin ? "In total" : "From partners' jobs, in total")] : []));
   $("bRules").replaceChildren(...[
-    "Billed per second of running time, at least 1 minute.",
+    `${cap(billedBy())}.`,
     "The price is fixed when the job is deployed.",
     "Jobs on your own machines are free, and so are runs that fail because of the machine.",
     "A booking is paid each week in advance, also for days without a job. Its jobs cost nothing more.",
@@ -3730,7 +3738,8 @@ async function drawBilling() {
     li.append(name, el("span", euro(c.amount)), bar);
     return li;
   }));
-  $("accountsCard").hidden = !me.admin;
+  $("accountsCard").hidden = $("rulesForm").hidden = !me.admin;
+  if (!$("rulesForm").dataset.edited) for (const k of ["fee_percent", "unit", "least"]) $("rulesForm").elements[k].value = p[k];
   accountList = b.accounts ?? [];
   if (me.admin) drawAccounts();
   $("bWho").hidden = !me.admin;
@@ -3747,6 +3756,24 @@ async function drawBilling() {
       el("td", (e.amount > 0 ? "+" : "") + money(e.amount), "right num" + (e.amount > 0 ? " plus" : ""))];
   }, blank("No transactions yet", "Credit, job charges and earnings appear here."));
 }
+
+$("rulesForm").oninput = () => { $("rulesForm").dataset.edited = "1"; $("rulesSaved").textContent = ""; };
+$("rulesForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, chosen = Object.fromEntries(["fee_percent", "unit", "least"].map(k => [k, +f.elements[k].value])), was = me.pricing;
+  me.pricing = chosen; // so the question shows the new rules in the app's own words
+  const points = [`${cap(billedBy())}.`, `The platform keeps ${chosen.fee_percent}% of each charge, and providers receive ${100 - chosen.fee_percent}%.`,
+    "This holds for new jobs and bookings. Those agreed before keep their rules.", "Every company gets a notification."];
+  me.pricing = was;
+  if (!await ask({ title: "Change the billing rules?", points, ok: "Change rules" })) return;
+  try {
+    await api("/v1/billing/rules", { method: "POST", body: JSON.stringify(chosen) });
+    me.pricing = chosen;
+    delete f.dataset.edited;
+    await drawBilling();
+    $("rulesSaved").textContent = "Saved.";
+  } catch (err) { $("rulesSaved").textContent = err.message; }
+};
 
 $("lowForm").oninput = () => { $("lowForm").dataset.edited = "1"; $("lowSaved").textContent = ""; };
 $("lowForm").onsubmit = async e => {
@@ -4537,18 +4564,19 @@ function summarise() {
   const what = yamlMode ? "your YAML job" : (TEMPLATES[f.type.value]?.[0] ?? RECIPES[f.type.value]?.title ?? (f.goal.value === "agent" ? "your agent" : "a custom container"));
   const where = +f.node.value > 0 ? "the chosen machine" : "the first free machine";
   const size = yamlMode ? "" : ` · ${f.cpu.value} CPU, ${Math.max(+f.mem.value, types.find(t => t.id === f.type.value)?.mem_mb ?? 0)} MB`;
-  // The most this can cost; only the time used is charged, at least one minute.
+  // The most this can cost; only the time used is charged, rounded up by the operator's rules.
   let max = 0;
   const own = nodes.some(n => n.id === +f.node.value);
   if (me.pricing && !me.admin && !yamlMode && !own && !f.network.checked) {
     const asked = Math.round((+f.maxprice.value || 0) * 1e6), chosen = chosenOffer();
     const rate = chosen?.booking_id ? 0 : chosen ? (f.plan.value === "spot" && chosen.spot_price) || chosen.price : asked || Math.max(0, ...offers.filter(o => o.partner).map(o => o.price));
-    max = rate * Math.max(+f.timeout.value, 60) / 3600 * (groupSize() || 1);
+    max = rate * billedSeconds(+f.timeout.value) / 3600 * (groupSize() || 1);
   }
   $("summary").textContent = !yamlMode && !f.goal.value ? "" : `Run ${what.replace(/^Run /, "")} ${groupSize() ? `on ${plural(groupSize(), "file")}` : `on ${where}`}${size}` + (max ? ` · at most ${money(max)}` : chosenBooking() ? " · covered by your booking" : f.network.checked ? " · free on your own machines" : "");
   $("billingNote").hidden = !me.pricing;
-  $("billingNote").textContent = BILLING_RULES;
+  $("billingNote").textContent = me.pricing ? billingRules() : "";
 }
+const billedSeconds1 = () => me.pricing ? billedSeconds(1) : 0;
 const groupSize = () => +($("submitForm").elements.folder.selectedOptions[0]?.dataset.files ?? 0);
 // A file can come from three places; one is enough.
 function fileSource(f) {
@@ -4556,7 +4584,7 @@ function fileSource(f) {
   const given = f.object.value || n || f.inputurl.value.trim();
   f.file.required = !yamlMode && !!t && !t.port && !cloneFrom && !given && !$("dropBox").hidden;
   $("groupNote").hidden = !n;
-  $("groupNote").textContent = `${plural(n, "job")}, one for each file, on every machine that is free. Faster machines do more of them.${me.pricing ? " On other companies' machines each job is charged for at least one minute, so put very small files together first." : ""}`;
+  $("groupNote").textContent = `${plural(n, "job")}, one for each file, on every machine that is free. Faster machines do more of them.${billedSeconds1() > 1 ? ` On other companies' machines each job is charged for at least ${minutes(billedSeconds1())}, so put very small files together first.` : ""}`;
   f.outobject.placeholder = n ? "results/" : "results/output.txt";
   $("outLabel").textContent = n ? "Folder for the results (optional)" : "Save the result as (optional)";
   return t && !t.port && !cloneFrom && !given && $("dropBox").hidden;

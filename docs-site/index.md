@@ -73,7 +73,7 @@ features:
 Companies that need computing power and do not want to buy servers for it.
 
 - Compare GPUs, memory, location, latency and price
-- Pay per second of use, with a one-minute minimum
+- Pay per started minute of use
 - Pay nothing when the machine is at fault
 
 Start with [Run a job](/guide/run-jobs).
@@ -103,7 +103,7 @@ Start with [Host your own server](/guide/hosting).
 1. **Connect.** A provider adds a machine with one command and sets its price.
 2. **Agree.** A consumer requests access and accepts the conditions. The provider decides.
 3. **Run.** The consumer chooses a task and a machine. The result goes to its own storage.
-4. **Settle.** Use is billed per second. Each side sees its own costs or earnings.
+4. **Settle.** Use is billed per started minute. Each side sees its own costs or earnings.
 
 See [How it works](/guide/how-it-works) and [Architecture and networking](/guide/architecture).
 

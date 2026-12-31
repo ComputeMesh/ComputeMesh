@@ -844,7 +844,7 @@ func TestBilling(t *testing.T) {
 	if _, err := create(); !errors.Is(err, store.ErrFunds) {
 		t.Fatalf("no credit: %v", err)
 	}
-	const limit = 100_000 // the most one job can cost
+	const limit = 120_000 // the most one job can cost: 100 seconds are two started minutes
 	must(t, st.Credit(ctx, buyer, limit))
 	_, err = create()
 	must(t, err)

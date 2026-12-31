@@ -100,6 +100,7 @@ The answer holds the job's number: `{"id": 42}`.
 | `GET /v1/watches` | The machines you [wait for](./run-jobs#wait-for-a-machine) | Viewer |
 | `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
 | `DELETE /v1/watches/{id}` | Stops waiting | Jobs |
+| `POST /v1/billing/rules` | Sets the [billing rules](./pricing#billing-rules): `fee_percent`, `unit` (1, 60 or 3600 seconds) and `least` (seconds) | Operator |
 | `POST /v1/billing/warning` | Sets the balance below which you get a message, as `amount`. 0 is never | Admin |
 | `GET /v1/market/invitations` | Your open [invitations](./provider-offer#invite-companies) to companies that are not here yet | Admin |
 | `POST /v1/market/invitations` | Invites a company that is here by its short name, as `company`; `"end": true` takes that back. New companies can only be invited in the app | Admin |

@@ -239,13 +239,17 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (int64, error) {
 				return ErrRoom
 			}
 		}
-		rate, limit, err := s.reserve(ctx, tx, j)
+		rules, err := s.Rules(ctx, tx)
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id, trial_node, spread, team_size, team_node)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0),CASE WHEN $44::boolean THEN NULLIF($12::bigint,0) END,$45,$46,$47) RETURNING id`,
-			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking, j.Trial, j.Spread && j.Booking != 0, j.Nodes, j.TeamNode).Scan(&id)
+		rate, limit, err := s.reserve(ctx, tx, j, rules)
+		if err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO jobs (image, command, cpu, mem_mb, disk_mb, timeout_s, arch, input_key, account_id, gpus, env, target_node, name, rate, public, allow_standard, price_cap, network, cluster, input_url, output_url, check_of, input_object, output_object, model_object, model_id, endpoint, country, green, latency_target, max_latency, always, keep_logs, interruptible, gpu_mem_mb, volume, ssh_key, confidential, web_port, max_price, allow_ips, keep_model, booking_id, trial_node, spread, team_size, team_node, fee_percent, bill_unit, bill_least)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::bigint,0),$13,$14,$15,$16,$17,$18,$19,$20,$21,NULLIF($22::bigint,0),$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,NULLIF($43::bigint,0),CASE WHEN $44::boolean THEN NULLIF($12::bigint,0) END,$45,$46,$47,$48,$49,$50) RETURNING id`,
+			j.Image, j.Command, j.CPU, j.MemMB, j.DiskMB, j.TimeoutS, j.Arch, j.InputKey, j.AccountID, j.GPUs, kept.Env, j.Target, j.Name, rate, j.Public, j.AllowStandard, limit, j.Network, j.Cluster, kept.InputURL, kept.OutputURL, j.CheckOf, j.InputObject, j.OutputObject, j.ModelObject, j.ModelID, j.Endpoint, j.Country, j.Green, j.LatencyTarget, j.MaxLatency, j.Always, j.KeepLogs, j.Interruptible, j.GPUMemMB, j.Volume, j.SSHKey, j.Confidential, j.WebPort, j.MaxPrice, j.AllowIPs, j.KeepModel, j.Booking, j.Trial, j.Spread && j.Booking != 0, j.Nodes, j.TeamNode, rules.FeePercent, rules.Unit, rules.Least).Scan(&id)
 	})
 	return id, err
 }

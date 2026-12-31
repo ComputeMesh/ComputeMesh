@@ -174,6 +174,7 @@ type Booking struct {
 	GPUModel string         `json:"gpu_model"`
 	Hourly   int64          `json:"hourly"`   // the machine's normal price for the consumer
 	Group    int64          `json:"group_id"` // booked together with the others that have it; 0: alone
+	Fee      int64          `json:"fee_percent"`
 	Offers   []BookingOffer `json:"offers"`
 }
 
@@ -229,6 +230,7 @@ type deal struct {
 	downS                        float64
 	answerBy, now                time.Time
 	group                        int64
+	feePercent                   int64
 	// For notices about a group: the machines it names, and whether another
 	// booking of the group tells it already.
 	named []int64
@@ -275,9 +277,9 @@ func (d deal) nextPaid() int {
 
 func lockDeal(ctx context.Context, tx pgx.Tx, id int64) (d deal, err error) {
 	err = tx.QueryRow(ctx, `SELECT id, node_id, provider, consumer, state, turn, days, price, starts_at, ends_at, started, ended_by,
-		paid_days, settled_days, warned_days, down_since, down_s, answer_by, now(), COALESCE(group_id, 0) FROM bookings WHERE id=$1 FOR UPDATE`, id).
+		paid_days, settled_days, warned_days, down_since, down_s, answer_by, now(), COALESCE(group_id, 0), fee_percent FROM bookings WHERE id=$1 FOR UPDATE`, id).
 		Scan(&d.id, &d.node, &d.provider, &d.consumer, &d.state, &d.turn, &d.days, &d.price, &d.starts, &d.ends, &d.started, &d.endedBy,
-			&d.paid, &d.settled, &d.warned, &d.down, &d.downS, &d.answerBy, &d.now, &d.group)
+			&d.paid, &d.settled, &d.warned, &d.down, &d.downS, &d.answerBy, &d.now, &d.group, &d.feePercent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -706,6 +708,10 @@ func (s *Store) agree(ctx context.Context, tx pgx.Tx, ds []deal, by string, asks
 	if err := s.canPay(ctx, tx, ds[0].consumer, all, days, true); err != nil {
 		return err
 	}
+	rules, err := s.Rules(ctx, tx)
+	if err != nil {
+		return err
+	}
 	var losers []deal
 	for i, d := range ds {
 		if err := free(ctx, tx, d.node, from, days); err != nil {
@@ -720,8 +726,8 @@ func (s *Store) agree(ctx context.Context, tx pgx.Tx, ds []deal, by string, asks
 		if guaranteed {
 			return ErrOnDemandRuns
 		}
-		if _, err := tx.Exec(ctx, `UPDATE bookings SET state='booked', days=$2, price=$3, agreed_at=now(), agreed_by=$4, starts_at=$5, ends_at=$6 WHERE id=$1`,
-			d.id, days, asks[i].Price, by, from, to); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE bookings SET state='booked', days=$2, price=$3, agreed_at=now(), agreed_by=$4, starts_at=$5, ends_at=$6, fee_percent=$7 WHERE id=$1`,
+			d.id, days, asks[i].Price, by, from, to, rules.FeePercent); err != nil {
 			return err
 		}
 	}
@@ -756,7 +762,7 @@ func (s *Store) agree(ctx context.Context, tx pgx.Tx, ds []deal, by string, asks
 	together(ds)
 	text := fmt.Sprintf("%s booked for %s, from %s to %s, for %s.", ds[0].isAre(), dayCount(days), onTime(from), onTime(to), money(all))
 	title := ds[0].isAre() + " booked"
-	err := errors.Join(tellSide(ctx, tx, ds[0], "consumer", title, text), tellSide(ctx, tx, ds[0], "provider", title, text))
+	err = errors.Join(tellSide(ctx, tx, ds[0], "consumer", title, text), tellSide(ctx, tx, ds[0], "provider", title, text))
 	for _, o := range losers {
 		err = errors.Join(err, tellSide(ctx, tx, o, "consumer", fmt.Sprintf("Machine #%d is no longer free", o.node),
 			fmt.Sprintf("Another company booked machine #%d for days you asked for. Your request has ended and costs nothing. Ask for other days, or choose another machine.", o.node)))
@@ -979,7 +985,7 @@ func (s *Store) Bookings(ctx context.Context, u User) ([]Booking, error) {
 		b.days, b.price, b.agreed_at, b.starts_at, b.ends_at, b.state='booked' AND b.starts_at <= now() AND b.ends_at > now(), b.ended_by, b.broken,
 		COALESCE((SELECT -sum(amount) FROM ledger l WHERE l.booking_id=b.id AND l.kind='charge'), 0)::bigint,
 		booking_next(b), CASE WHEN booking_next(b) > 0 THEN b.starts_at + b.paid_days * interval '24 hours' END, b.down_since,
-		n.cpu, n.mem_mb, n.gpus, n.gpu_model, price_for(n.id, b.consumer, true), COALESCE(b.group_id, 0),
+		n.cpu, n.mem_mb, n.gpus, n.gpu_model, price_for(n.id, b.consumer, true), COALESCE(b.group_id, 0), b.fee_percent,
 		(SELECT jsonb_agg(jsonb_build_object('id', o.id, 'side', o.side, 'actor', CASE WHEN (o.side='provider') = (b.provider=$1) THEN o.actor ELSE '' END,
 			'price', o.price, 'days', o.days, 'starts_at', o.starts_at, 'message', o.message, 'refused', o.refused, 'created_at', o.created_at) ORDER BY o.id)
 			FROM booking_offers o WHERE o.booking_id=b.id AND `+seen+`)
@@ -1204,7 +1210,7 @@ func (s *Store) settleBooking(ctx context.Context, tx pgx.Tx, d *deal) error {
 	held := partCost(*d, d.settled, d.paid)
 	earned := min(held, int64(math.Round(float64(held)*(used/whole))))
 	if s.Pricing != nil {
-		fee := earned * s.Pricing.FeePercent / 100
+		fee := earned * d.feePercent / 100
 		var err error
 		if back := held - earned; back > 0 {
 			err = bookingEntry(ctx, tx, d.id, &d.consumer, "charge", back)

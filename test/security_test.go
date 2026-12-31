@@ -397,6 +397,7 @@ func TestAttacks(t *testing.T) {
 				{"/v1/keys", map[string]any{"name": "x", "role": "manager"}},
 				{"/v1/me/roles", map[string]any{"consumer": true, "provider": true}},
 				{"/v1/billing/credit", map[string]any{"account": victim, "amount": 1000000}},
+				{"/v1/billing/rules", map[string]any{"fee_percent": 0, "unit": 60, "least": 60}},
 			} {
 				code, out := call(key, "POST", c.path, c.in)
 				if code < 300 {

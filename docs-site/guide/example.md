@@ -39,8 +39,9 @@ Each provider sets its own price. In this invented example, it is €0.60 per ho
 
 | Running time | Cost |
 |---|---|
-| 20 seconds | €0.01, because at least one minute is billed |
+| 20 seconds | €0.01, because each started minute counts |
 | 3 minutes | €0.03 |
+| 3 minutes 10 seconds | €0.04 |
 | 30 minutes | €0.30 |
 
 With a time limit of one hour, €0.60 of your credit is held while the job runs. What is not used is released when it ends. If the machine fails, you pay nothing. See [Pricing and billing](./pricing) and [Job, pod or booking](./compare).

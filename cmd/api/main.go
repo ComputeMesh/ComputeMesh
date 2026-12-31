@@ -42,7 +42,7 @@ func main() {
 		log.Fatal(err)
 	}
 	if os.Getenv("MESH_BILLING") == "1" {
-		// EUR 0.02 per CPU hour, 0.005 per GB hour, 0.40 per GPU hour.
+		// Until the operator chooses other rules on the Billing page.
 		s.Pricing = &store.Pricing{FeePercent: 15}
 	}
 	blobs, err := blob.New("data/blobs")

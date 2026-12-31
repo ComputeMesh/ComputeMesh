@@ -789,3 +789,20 @@ CREATE INDEX IF NOT EXISTS jobs_unfinished ON jobs (created_at) WHERE state IN (
 CREATE INDEX IF NOT EXISTS jobs_by_account ON jobs (account_id, id DESC);
 CREATE INDEX IF NOT EXISTS leases_by_job ON leases (job_id);
 CREATE INDEX IF NOT EXISTS nodes_by_account ON nodes (account_id);
+
+-- What the operator chose for billing. No row: the server's defaults.
+CREATE TABLE IF NOT EXISTS billing_rules (
+  one         boolean PRIMARY KEY DEFAULT true CHECK (one),
+  fee_percent int NOT NULL,
+  unit        int NOT NULL CHECK (unit > 0), -- seconds; a started one counts in full
+  least       int NOT NULL                   -- the shortest time charged, in seconds
+);
+-- A job and a booking keep the rules they were agreed with. The defaults are
+-- those from before the operator could choose.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS fee_percent int NOT NULL DEFAULT 15;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS bill_unit int NOT NULL DEFAULT 1;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS bill_least int NOT NULL DEFAULT 60;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS fee_percent int NOT NULL DEFAULT 15;
+CREATE OR REPLACE FUNCTION billed_seconds(used double precision, unit int, shortest int) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
+  SELECT (ceil(GREATEST($1, $3) / $2) * $2)::bigint
+$$;

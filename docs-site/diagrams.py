@@ -672,7 +672,7 @@ def money():
     d.line([(131, 57), (349, 57)], SLATE, width=2.6), d.line([(411, 57), (629, 57)], TEAL, width=2.6)
     d.text(240, 44, "price × time used", 13.5, SLATE, 650, "middle"), d.text(520, 44, "price minus the fee", 13.5, TEAL, 650, "middle")
     d.rect(14, 154, 732, 68, "#f6f9ff", LINE)
-    for x, a, b in ((136, "Before", "the most it can cost is held"), (380, "During", "each second counts, 1 minute at least"), (624, "After", "what was not used is released")):
+    for x, a, b in ((136, "Before", "the most it can cost is held"), (380, "During", "each started minute counts"), (624, "After", "what was not used is released")):
         d.text(x, 182, a, 14, INK, 650, "middle"), d.text(x, 203, b, 12.5, MUTED, 400, "middle")
     d.save()
 

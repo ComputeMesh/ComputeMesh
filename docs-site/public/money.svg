@@ -18,7 +18,7 @@
 <text x="136" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">Before</text>
 <text x="136" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">the most it can cost is held</text>
 <text x="380" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">During</text>
-<text x="380" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">each second counts, 1 minute at least</text>
+<text x="380" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">each started minute counts</text>
 <text x="624" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">After</text>
 <text x="624" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">what was not used is released</text>
 </svg>

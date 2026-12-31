@@ -40,7 +40,7 @@
 
 **The computing power you need may already exist.** New servers are expensive and can take months to arrive. Meanwhile, many companies own GPUs and servers that stand idle. ComputeMesh connects the two: owners earn from their hardware, and others start work without buying any.
 
-A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per second. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
+A provider adds a machine with one command and sets its price. A consumer picks a machine by GPU, location, latency and price, and pays per minute. Both companies agree before anything runs, and each job runs isolated from the machine and from other jobs.
 
 <p align="center"><a href="https://youtu.be/YTD93y_TZ0U"><img src="docs-site/public/video.jpg" width="720" alt="Watch the video: What is ComputeMesh? (88 seconds, on YouTube)"></a></p>
 <p align="center"><sub>Watch on YouTube · 88 seconds</sub></p>
@@ -59,7 +59,7 @@ A provider adds a machine with one command and sets its price. A consumer picks 
 |---|---|---|
 | Owns hardware: GPUs, processors, memory | Needs computing power | Runs the ComputeMesh server |
 | Sets the price and accepts each consumer | Chooses a machine and runs jobs | Admits companies, enforces agreements, keeps the billing |
-| Earns from capacity that would sit unused | Pays per second of use | Keeps a platform fee |
+| Earns from capacity that would sit unused | Pays per minute of use | Keeps a platform fee |
 
 One company can be both provider and consumer. See [the three roles in detail](docs-site/guide/participants.md).
 
@@ -115,7 +115,7 @@ To use the hosted preview at [computemesh.io](https://computemesh.io), which is 
 | **Choose where it runs** | By country, EU only, latency and highest price |
 | **Book for longer** | Keep a partner's machine for days or months. Pay the provider's price, or offer your own once |
 | **Share hardware** | Mac, Linux, Docker hosts and Kubernetes. You set the price, the conditions and who may use it |
-| **Work as a company** | Single sign-on, teams, roles, partnerships, per-second billing and an activity log |
+| **Work as a company** | Single sign-on, teams, roles, partnerships, per-minute billing and an activity log |
 | **Automate** | API, command line, CI/CD on your own machines, and AI assistants through MCP |
 
 Some features work only on a server you host yourself, or are switched off by default. See [feature availability](docs-site/guide/availability.md) and [what is tested](docs-site/guide/status.md).

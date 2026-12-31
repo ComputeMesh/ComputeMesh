@@ -13,7 +13,7 @@ ComputeMesh is a marketplace for computing power between companies. Three partie
 |---|---|---|---|
 | **Who** | A company that owns hardware | A company that needs computing power | The organisation that runs the ComputeMesh server |
 | **Brings** | GPUs, processors, memory and disk | Jobs, data and credit | The platform that connects both sides |
-| **Decides** | Price, conditions, and which consumers may use its machines | Which provider and machine to use, and which data to send | Which companies and offers are admitted |
+| **Decides** | Price, conditions, and which consumers may use its machines | Which provider and machine to use, and which data to send | Which companies and offers are admitted, and [the billing rules](./pricing#billing-rules) |
 | **Money** | Earns the agreed price, minus the platform fee | Pays for the time used | Keeps the platform fee |
 | **Does not** | See a consumer's other jobs | Get access to the machine itself, only to its own job | Own the machines, or choose partners for anyone |
 

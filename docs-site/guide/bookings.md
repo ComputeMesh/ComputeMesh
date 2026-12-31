@@ -5,7 +5,7 @@ A job uses a partner's machine for minutes or hours, and the provider can take t
 | | Single job | Booking |
 |---|---|---|
 | Price | The machine's hourly price | The provider's price for that length, or your own offer if it is accepted |
-| You pay | Per second of use | The whole time, also when you do not use it |
+| You pay | Per started minute of use | The whole time, also when you do not use it |
 | Who can use the machine | Any partner of the provider | Only your company |
 | The provider needs it back | 2 minutes' notice | 7 days' notice |
 | Good for | Work that can start again | Training, projects and servers that must stay |

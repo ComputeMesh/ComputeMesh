@@ -464,6 +464,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /v1/billing", s.user(s.billing))
 	m.HandleFunc("POST /v1/billing/credit", s.user(s.credit))
 	m.HandleFunc("POST /v1/billing/warning", s.user(s.lowCredit))
+	m.HandleFunc("POST /v1/billing/rules", s.user(s.billingRules))
 	m.HandleFunc("GET /v1/status", s.status)
 	m.HandleFunc("GET /status", statusPage)
 	m.HandleFunc("POST /v1/admin/incidents", s.user(s.saveIncident))
@@ -1334,9 +1335,18 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u store.User)
 	reply(w, nodes)
 }
 
-func (s *Server) me(w http.ResponseWriter, _ *http.Request, u store.User) {
+func (s *Server) me(w http.ResponseWriter, r *http.Request, u store.User) {
+	var pricing *store.Pricing // none: nothing is billed
+	if s.Sched.Pricing != nil {
+		p, err := s.Sched.Rules(r.Context(), s.Sched.DB)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		pricing = &p
+	}
 	reply(w, map[string]any{"name": u.Name, "account": u.Account, "full_name": u.FullName, "email": u.Email, "company": u.Company, "company_admin": u.CompanyAdmin, "admin": u.Admin(),
-		"consumer": u.Consumer, "provider": u.Provider, "pricing": s.Sched.Pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil, "on_demand": !s.Sched.SpotOnly, "group_port": GroupPort})
+		"consumer": u.Consumer, "provider": u.Provider, "pricing": pricing, "community": s.Sched.Community, "directory": s.Directory != nil, "key_role": u.KeyRole, "signal_only": s.SignalOnly, "confidential": s.Confidential, "web_apps": s.Web != nil, "on_demand": !s.Sched.SpotOnly, "group_port": GroupPort})
 }
 
 // invite creates an account. The key is shown once and only its hash is kept.
@@ -1517,6 +1527,31 @@ func (s *Server) credit(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	if err := s.Sched.Credit(r.Context(), req.Account, req.Amount); err != nil {
+		fail(w, err)
+	}
+}
+
+// billingRules sets the platform fee and how time is billed, for new jobs and bookings.
+func (s *Server) billingRules(w http.ResponseWriter, r *http.Request, u store.User) {
+	if !u.Admin() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var p store.Pricing
+	if !decode(w, r, &p) {
+		return
+	}
+	unit := map[int64]string{1: "second", 60: "started minute", 3600: "started hour"}[p.Unit]
+	if s.Sched.Pricing == nil || unit == "" || p.FeePercent < 0 || p.FeePercent > 50 || p.Least < 0 || p.Least > 3600 || p.Least%60 != 0 {
+		http.Error(w, "choose a fee from 0 to 50%, a second, minute or hour, and at most 60 whole minutes as the shortest time", http.StatusBadRequest)
+		return
+	}
+	text := "Billed per " + unit
+	if p.Least > p.Unit {
+		text += fmt.Sprintf(", at least %d min", p.Least/60)
+	}
+	text += fmt.Sprintf(". The platform fee is %d%% of each charge. This holds for new jobs and bookings. Those agreed before keep their rules.", p.FeePercent)
+	if err := s.Sched.SetRules(r.Context(), p, text); err != nil {
 		fail(w, err)
 	}
 }

@@ -12,17 +12,28 @@ ComputeMesh has no price list of its own. **Each provider sets an hourly price f
 | **Receives** | Computing power | The price minus the platform fee | The platform fee |
 | **Free of charge** | Jobs on its own machines, and runs that fail because of the machine | Jobs on its own machines | |
 
-The fee is a fixed share of each charge. The app shows providers what they receive before they save a price. [A complete example](./example#what-it-costs) shows what a job costs.
+The fee is a share of each charge that the operator sets. The app shows providers what they receive before they save a price. [A complete example](./example#what-it-costs) shows what a job costs.
 
 ## How billing works
 
-- Billed per second of running time, at least one minute.
+- Billed per started minute of running time: 1 minute and 1 second count as 2 minutes. The operator [can choose another rule](#billing-rules).
 - The price is fixed when you deploy.
 - The most a job could cost is held from your credit until it ends.
 - A job whose own program fails, or runs out of time, memory or disk space, is charged for the time it used. It runs once and is not tried again.
 - If the machine is at fault, or its owner takes it back, the run is free. Work on your own machines is always free.
-- ComputeMesh keeps a platform fee from each paid job.
 - A rented cluster is billed until released, including the time it takes to start.
+
+## Billing rules
+
+The operator sets these on the **Billing** page. Everyone sees the present rules there, under **How billing works**.
+
+| Rule | Choices | At the start |
+|---|---|---|
+| **Platform fee** | 0 to 50% of each charge | 15% |
+| **Time is billed per** | Second, started minute or started hour | Started minute |
+| **Shortest time charged** | None, or 1 minute to 1 hour | 1 minute |
+
+A change holds for new jobs and bookings, and every company gets a notification. Jobs and bookings agreed before keep the rules they had. Providers always set their own prices. All amounts are in euros.
 
 ## How bookings are billed
 

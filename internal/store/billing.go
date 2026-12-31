@@ -21,10 +21,42 @@ var ErrFunds = errors.New("not enough credit for this job's time limit; ask your
 // millionths of a euro; FeePercent of each charge is the platform's share.
 type Pricing struct {
 	FeePercent int64 `json:"fee_percent"`
+	Unit       int64 `json:"unit"`  // time is billed in started units of so many seconds; 0: the default, a minute
+	Least      int64 `json:"least"` // the shortest time charged, in seconds
 }
 
-// MinBilled is the shortest time a job is charged for.
-const MinBilled = 60 // seconds
+// Rules are the billing rules for new jobs and bookings: the operator's, or
+// else the server's own.
+func (s *Store) Rules(ctx context.Context, q querier) (Pricing, error) {
+	p := Pricing{}
+	if s.Pricing != nil {
+		p = *s.Pricing
+	}
+	if p.Unit == 0 {
+		p.Unit, p.Least = 60, 60
+	}
+	err := q.QueryRow(ctx, `SELECT fee_percent, unit, least FROM billing_rules`).Scan(&p.FeePercent, &p.Unit, &p.Least)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return p, err
+}
+
+// SetRules changes the billing rules and tells every company. What was agreed
+// before keeps its own.
+func (s *Store) SetRules(ctx context.Context, p Pricing, text string) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO billing_rules AS r (fee_percent, unit, least) VALUES ($1,$2,$3)
+			ON CONFLICT (one) DO UPDATE SET fee_percent=$1, unit=$2, least=$3 WHERE (r.fee_percent, r.unit, r.least) <> ($1,$2,$3)`,
+			p.FeePercent, p.Unit, p.Least)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
+			SELECT id, 0, 'credit', 'The billing rules have changed', $1, false FROM accounts WHERE NOT suspended`, text)
+		return err
+	})
+}
 
 // MaxPrice is the highest hourly price a machine may ask: 1000 euros.
 const MaxPrice = 1_000_000_000
@@ -33,7 +65,7 @@ const MaxPrice = 1_000_000_000
 // on top of its other unfinished jobs. limit is the most per hour this job will
 // pay, 0 if only the account's own machines can take it. rate is the same, and
 // both are nil for a job that is never billed.
-func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int64, err error) {
+func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job, p Pricing) (rate, limit *int64, err error) {
 	// Jobs with network access run only on the account's own machines, which is free.
 	// A booking has already paid for its jobs, and a test of a machine is free.
 	if s.Pricing == nil || j.AccountID == nil || j.Network || j.Booking != 0 || j.Trial {
@@ -86,7 +118,11 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, j Job) (rate, limit *int
 	if err != nil {
 		return nil, nil, err
 	}
-	if balance-reserved < cap*int64(max(j.TimeoutS, MinBilled))/3600 {
+	var longest int64
+	if err := tx.QueryRow(ctx, `SELECT billed_seconds($1, $2, $3)`, float64(j.TimeoutS), p.Unit, p.Least).Scan(&longest); err != nil {
+		return nil, nil, err
+	}
+	if balance-reserved < cap*longest/3600 {
 		return nil, nil, ErrFunds
 	}
 	return &cap, &cap, nil
@@ -150,7 +186,7 @@ type querier interface {
 func funds(ctx context.Context, q querier, account *int64) (balance, reserved int64, err error) {
 	err = q.QueryRow(ctx, `SELECT
 		COALESCE((SELECT sum(amount) FROM ledger WHERE account_id IS NOT DISTINCT FROM $1), 0)::bigint,
-		COALESCE((SELECT sum(COALESCE(price_cap, rate) * GREATEST(timeout_s, 60) / 3600) FROM jobs
+		COALESCE((SELECT sum(COALESCE(price_cap, rate) * billed_seconds(timeout_s, bill_unit, bill_least) / 3600) FROM jobs
 			WHERE account_id = $1 AND state IN ('pending','assigned','running')), 0)::bigint
 		-- the next part of each booking
 		+ COALESCE((SELECT sum(booking_next(b)) FROM bookings b WHERE b.consumer = $1 AND b.state='booked'), 0)::bigint`, account).Scan(&balance, &reserved)
@@ -159,27 +195,26 @@ func funds(ctx context.Context, q querier, account *int64) (balance, reserved in
 
 // Settle charges the job's owner and pays the machine's owner for one lease.
 // Time is what the server measured, never more than the agent reports or the limit,
-// and never less than MinBilled.
+// rounded up by the rules the job was deployed with.
 func (s *Store) Settle(ctx context.Context, tx pgx.Tx, lease int64, reported float64) error {
 	if s.Pricing == nil {
 		return nil
 	}
-	var job, rate int64
+	var job, rate, seconds, percent int64
 	var buyer, seller *int64
-	var seconds float64
 	err := tx.QueryRow(ctx, `SELECT j.id, COALESCE(l.rate, j.rate), j.account_id, n.account_id,
-		GREATEST($3, LEAST($2, extract(epoch FROM now() - l.started_at), j.timeout_s))::float8
+		billed_seconds(LEAST($2, extract(epoch FROM now() - l.started_at), j.timeout_s)::float8, j.bill_unit, j.bill_least), j.fee_percent
 		FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id
-		WHERE l.id=$1 AND j.rate IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id`, lease, reported, MinBilled).
-		Scan(&job, &rate, &buyer, &seller, &seconds)
+		WHERE l.id=$1 AND j.rate IS NOT NULL AND j.account_id IS DISTINCT FROM n.account_id`, lease, reported).
+		Scan(&job, &rate, &buyer, &seller, &seconds, &percent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	cost := int64(float64(rate) * seconds / 3600)
-	fee := cost * s.Pricing.FeePercent / 100
+	cost := rate * seconds / 3600
+	fee := cost * percent / 100
 	if seller == nil { // the operator's own machine
 		fee = cost
 	}

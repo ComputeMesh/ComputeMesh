@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ComputeMesh: the marketplace for computing power between companies</title>
-<meta name="description" content="Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay per second. Open source.">
+<meta name="description" content="Companies offer idle GPUs and servers at their own price. Other companies run AI and data jobs on them and pay for the time used. Open source.">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -39,7 +39,7 @@
     <h2>One marketplace, three roles</h2>
     <div class="grid">
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg><h3>Consumers</h3><p>Companies that need computing power and do not want to buy servers for it.</p>
-        <ul><li>Compare GPUs, memory, location, latency and price</li><li>Pay per second of use, with a one-minute minimum</li><li>Pay nothing when the machine is at fault</li></ul></article>
+        <ul><li>Compare GPUs, memory, location, latency and price</li><li>Pay only for the time your jobs run</li><li>Pay nothing when the machine is at fault</li></ul></article>
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg><h3>Providers</h3><p>Companies whose GPUs and servers stand idle some of the time.</p>
         <ul><li>Set your own price and conditions</li><li>Accept each company before it can run anything</li><li>Connect a machine with one command</li></ul></article>
       <article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><h3>The operator</h3><p>The organisation that runs the platform. It does not need to own any machines.</p>
@@ -53,7 +53,7 @@
       <li><strong>Connect.</strong> A provider adds a machine with one command and sets its price.</li>
       <li><strong>Agree.</strong> A consumer requests access and accepts the conditions. The provider decides.</li>
       <li><strong>Run.</strong> The consumer chooses a task and a machine. The result goes to its own storage.</li>
-      <li><strong>Settle.</strong> Use is billed per second. Each side sees its own costs or earnings.</li>
+      <li><strong>Settle.</strong> The time used is billed. Each side sees its own costs or earnings.</li>
     </ol>
     <div class="shots">
       <figure class="shot"><a href="/screens/hardware.png" target="_blank" rel="noopener"><img src="/screens/hardware.png" width="1440" height="900" alt="The hardware page with three servers, their network check and the next step for each" loading="lazy"></a><figcaption>Connect your machines and accept partners (example data)</figcaption></figure>
@@ -284,7 +284,7 @@
       <ol class="path" id="mPath" hidden>
         <li><strong>Request access</strong><span>Choose a company and accept its terms.</span></li>
         <li><strong>They accept</strong><span>You get an email when they answer.</span></li>
-        <li><strong>Run a job</strong><span>Use their machines and pay per second.</span></li>
+        <li><strong>Run a job</strong><span>Use their machines and pay for the time used.</span></li>
       </ol>
       <nav class="switch" id="mView" aria-label="Show"></nav>
       <div id="directoryCard">
@@ -605,6 +605,12 @@
             <label>Tell us when the balance falls below<span class="unit"><input name="amount" type="number" min="0" max="1000000" step="0.01" placeholder="Never"><em>€</em></span></label>
             <p class="muted">Company admins get an email, and your chat a message if it is connected. Leave it empty for none.</p>
             <div class="actions"><span class="muted" id="lowSaved" role="status"></span><button>Save</button></div></div></form>
+          <form class="card stackForm" id="rulesForm" hidden><div class="stackForm"><h2>Billing rules</h2>
+            <label>Platform fee<span class="unit"><input name="fee_percent" type="number" min="0" max="50" step="1" required><em>%</em></span></label>
+            <label>Time is billed per<select name="unit"><option value="1">Second</option><option value="60">Started minute</option><option value="3600">Started hour</option></select></label>
+            <label>Shortest time charged<select name="least"><option value="0">No minimum</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select></label>
+            <p class="muted">For new jobs and bookings. Those agreed before keep their rules. Providers set their own prices.</p>
+            <div class="actions"><span class="muted" id="rulesSaved" role="status"></span><button>Save</button></div></div></form>
           <div class="card" id="costCard" hidden><h2>Biggest costs this month</h2><ul class="costs" id="bCosts"></ul></div>
           <div class="card"><h2>How billing works</h2><ul class="can" id="bRules"></ul></div>
         </div>
