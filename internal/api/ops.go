@@ -164,7 +164,7 @@ func (s *Server) Notify(ctx context.Context) error {
 	}
 	notices, err := s.Sched.Notices(ctx)
 	for _, n := range notices {
-		to, serr := s.Sched.Subscribers(ctx, n.Account)
+		to, serr := s.Sched.Subscribers(ctx, n.Account, map[string]string{"Succeeded": "job_done", "Failed": "job_failed", "Offline": "offline", "Online": "online"}[n.Status])
 		if serr != nil {
 			log.Print("notify: ", serr)
 		}
@@ -187,7 +187,7 @@ func (s *Server) Notify(ctx context.Context) error {
 }
 
 func noticeEmail(n store.Notice) message {
-	m := message{subject: n.Title, why: "you switched on email notifications. Turn them off under Settings, Notifications."}
+	m := message{subject: n.Title, why: "you switched on emails of this kind. Choose which ones you get under Settings, Notifications."}
 	if n.Job {
 		m.text, m.button, m.page = "Its log and results are on the job's page.\n", "View job", fmt.Sprintf("jobs/%d", n.ID)
 		if n.Status == "Failed" {

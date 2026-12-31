@@ -2217,17 +2217,31 @@ async function fillBucket() {
   $("bucketBox").hidden = false;
 }
 
+// The emails a person can choose, by the server's names.
+const MAIL_GROUPS = [["Jobs and machines", { job_done: "A job has finished", job_failed: "A job has failed", offline: "A machine is offline", online: "A machine is back online" }],
+  ["For company admins", { partner: "Partners: requests, answers, invitations and new conditions", booking: "Bookings: offers, answers, start and end", credit: "Billing: low credit and new billing rules",
+    maintenance: "Planned maintenance on machines you use", machine: "Your machines: a new one waits for approval, or a check failed", free: "A machine you wait for is free", profile: "Company profile and data centre certificates" }]];
 async function loadMail() {
   const m = await (await api("/v1/email")).json();
-  $("mailRow").hidden = !m.available && !m.on;
-  $("mailOn").checked = m.on;
-  $("mailState").textContent = m.available || m.on ? `Sent to ${m.email}, the address you sign in with.`
+  // Without email here, only what is still switched on can be switched off.
+  const shown = m.available ? m.choices : m.on;
+  $("mailKinds").replaceChildren(...MAIL_GROUPS.map(([title, kinds]) => [title, Object.entries(kinds).filter(([k]) => shown.includes(k))]).filter(([, list]) => list.length).map(([title, list]) => {
+    const set = el("fieldset");
+    set.append(el("legend", title), ...list.map(([k, text]) => {
+      const label = el("label", "", "check"), box = el("input");
+      Object.assign(box, { type: "checkbox", value: k, checked: m.on.includes(k) });
+      label.append(box, " " + text);
+      return label;
+    }));
+    return set;
+  }));
+  $("mailState").textContent = m.available || m.on.length ? `Choose what is sent to ${m.email || "you"}${m.email ? ", the address you sign in with" : ""}. You always see everything important in the app.`
     : "Email is not available. It needs a mail server set up by the operator, and a sign-in with an email address.";
 }
-$("mailOn").onchange = async e => {
+$("mailKinds").onchange = async e => {
   try {
-    await api("/v1/email", { method: "POST", body: JSON.stringify({ on: e.target.checked }) });
-    $("mailMessage").textContent = e.target.checked ? "Emails are on." : "Emails are off.";
+    await api("/v1/email", { method: "POST", body: JSON.stringify({ on: [...$("mailKinds").querySelectorAll("input:checked")].map(b => b.value) }) });
+    $("mailMessage").textContent = "Saved.";
   } catch (err) { e.target.checked = !e.target.checked; $("mailMessage").textContent = err.message; }
 };
 

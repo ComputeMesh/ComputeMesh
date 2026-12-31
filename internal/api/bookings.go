@@ -154,7 +154,11 @@ func (s *Server) mailNotices(ctx context.Context) error {
 			continue
 		}
 		page := noticePage[m.Kind]
-		s.tellAdmins(ctx, m.Company, message{subject: m.Title, text: m.Text, button: page[0], page: page[1]})
+		kind := m.Kind
+		if group := mailKind[kind]; group != "" {
+			kind = group
+		}
+		s.tellAdmins(ctx, m.Company, message{kind: kind, subject: m.Title, text: m.Text, button: page[0], page: page[1]})
 		sealed, werr := s.Sched.Webhook(ctx, &m.Account)
 		if werr != nil {
 			continue

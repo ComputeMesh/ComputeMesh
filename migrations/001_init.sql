@@ -806,3 +806,8 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS fee_percent int NOT NULL DEFAULT 1
 CREATE OR REPLACE FUNCTION billed_seconds(used double precision, unit int, shortest int) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
   SELECT (ceil(GREATEST($1, $3) / $2) * $2)::bigint
 $$;
+
+-- The kinds of email a person switched on, and those for company admins they
+-- switched off. Rows from before are those of the one choice there was.
+ALTER TABLE email_subs ADD COLUMN IF NOT EXISTS kinds text[] NOT NULL DEFAULT '{job_done,job_failed,offline,online}';
+ALTER TABLE email_subs ADD COLUMN IF NOT EXISTS muted text[] NOT NULL DEFAULT '{}';

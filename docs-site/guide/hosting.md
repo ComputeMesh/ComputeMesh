@@ -135,7 +135,7 @@ MESH_SMTP_FROM='ComputeMesh <no-reply@example.com>'
 MESH_PUBLIC_URL=https://mesh.example.com                  # link put in emails
 ```
 
-- People turn on job and machine emails under **Settings**, Notifications. They go only to the address the person signs in with.
+- Each person [chooses their emails](./operations#choose-your-emails) under **Settings**, **Notifications**. They go only to the address the person signs in with.
 - Approval or refusal of a registration, being added to or removed from a company, and suspension are emailed automatically.
 - A provider can have an [invitation](./provider-offer#invite-companies) emailed to a company that is not here yet.
 - Company admins are emailed when another company asks to use their machines, and when a request is answered.

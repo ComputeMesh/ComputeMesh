@@ -8,6 +8,18 @@ Under **Settings → Notifications**, add a Slack, Teams or Mattermost webhook. 
 
 Companies also get messages about low credit, planned maintenance, a machine that did not pass its check and a machine they wait for. Company admins receive them by email, and in the company's chat if one is connected.
 
+## Choose your emails
+
+Under **Settings**, **Notifications**, each person ticks the emails they want. A change is saved at once and counts only for you.
+
+| Emails | Who can choose | At first |
+|---|---|---|
+| A job has finished, a job has failed, a machine is offline, a machine is back online | Everyone | Off |
+| Partners, bookings, billing, planned maintenance, your machines, a free machine, company profile | Company admins | On |
+
+- Emails about your account, such as an invitation, always arrive.
+- The **Notifications** page and the company's chat are not affected.
+
 ## Status page
 
 Everybody can open `/status`, without signing in. It shows whether the server works, how much of each of the last 90 days it worked, and the problems you reported.

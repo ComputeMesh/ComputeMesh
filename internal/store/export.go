@@ -39,7 +39,7 @@ var exported = []struct{ name, sql string }{
 	{"places", `SELECT name, host FROM latency_targets WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"watches", `SELECT gpu_model, gpu_mem_mb, gpus, cpu, mem_mb, max_price, created_at FROM watches WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 	{"notifications", `SELECT kind, text, created_at, read_at FROM notices WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
-	{"email_subscriptions", `SELECT username, email FROM email_subs WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY username`},
+	{"email_subscriptions", `SELECT username, email, kinds, muted FROM email_subs WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY username`},
 	{"activity", `SELECT at, actor, action FROM audit WHERE account_id=$1 AND $2::text IS NOT NULL ORDER BY id`},
 }
 

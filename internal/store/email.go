@@ -2,32 +2,47 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// Subscribe records or removes one person's wish to be emailed.
-func (s *Store) Subscribe(ctx context.Context, account *int64, username, email string, on bool) error {
-	if !on {
+// Subscribe records which emails one person wants: kinds are switched on, and
+// muted are those for company admins they do not want. Without either, nothing is kept.
+func (s *Store) Subscribe(ctx context.Context, account *int64, username, email string, kinds, muted []string) error {
+	if len(kinds)+len(muted) == 0 {
 		_, err := s.DB.Exec(ctx, `DELETE FROM email_subs WHERE COALESCE(account_id,0)=COALESCE($1::bigint,0) AND username=$2`, account, username)
 		return err
 	}
-	_, err := s.DB.Exec(ctx, `INSERT INTO email_subs (account_id, username, email) VALUES ($1,$2,$3)
-		ON CONFLICT ((COALESCE(account_id, 0)), username) DO UPDATE SET email=$3`, account, username, email)
+	_, err := s.DB.Exec(ctx, `INSERT INTO email_subs (account_id, username, email, kinds, muted) VALUES ($1,$2,$3,COALESCE($4::text[],'{}'),COALESCE($5::text[],'{}'))
+		ON CONFLICT ((COALESCE(account_id, 0)), username) DO UPDATE SET email=EXCLUDED.email, kinds=EXCLUDED.kinds, muted=EXCLUDED.muted`, account, username, email, kinds, muted)
 	return err
 }
 
-func (s *Store) Subscribed(ctx context.Context, account *int64, username string) (on bool, err error) {
-	err = s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM email_subs
-		WHERE COALESCE(account_id,0)=COALESCE($1::bigint,0) AND username=$2)`, account, username).Scan(&on)
-	return on, err
+func (s *Store) Subscribed(ctx context.Context, account *int64, username string) (kinds, muted []string, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT kinds, muted FROM email_subs
+		WHERE COALESCE(account_id,0)=COALESCE($1::bigint,0) AND username=$2`, account, username).Scan(&kinds, &muted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return kinds, muted, err
 }
 
-// Subscribers returns the addresses to tell about an account. A suspended
-// account is told nothing.
-func (s *Store) Subscribers(ctx context.Context, account *int64) ([]string, error) {
-	rows, err := s.DB.Query(ctx, `SELECT email FROM email_subs e WHERE COALESCE(account_id,0)=COALESCE($1::bigint,0)
-		AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id=e.account_id AND a.suspended)`, account)
+// Subscribers returns the addresses to tell about something of this kind in an
+// account. A suspended account is told nothing.
+func (s *Store) Subscribers(ctx context.Context, account *int64, kind string) ([]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT email FROM email_subs e WHERE COALESCE(account_id,0)=COALESCE($1::bigint,0) AND $2 = ANY(kinds)
+		AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id=e.account_id AND a.suspended)`, account, kind)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// Muted returns the people of a company who do not want this kind of email.
+func (s *Store) Muted(ctx context.Context, company, kind string) ([]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT e.username FROM email_subs e JOIN accounts a ON a.id=e.account_id
+		WHERE a.external_id='company:'||$1 AND $2 = ANY(e.muted)`, company, kind)
 	if err != nil {
 		return nil, err
 	}

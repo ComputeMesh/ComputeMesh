@@ -305,16 +305,19 @@ func companies(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler
 	queued("ann@new.test", "suspended")
 	queued("ann@new.test", "active again")
 	// Subscribers hear only about their own account, and nothing while suspended.
-	must(t, st.Subscribe(ctx, &id, "ann", "ann@new.test", true))
+	must(t, st.Subscribe(ctx, &id, "ann", "ann@new.test", []string{"job_failed"}, nil))
 	other, err := st.SSOAccount(ctx, "company:rights-co", "rights-co")
 	must(t, err)
 	for account, want := range map[int64]int{id: 1, other: 0} {
-		if to, err := st.Subscribers(ctx, &account); err != nil || len(to) != want {
+		if to, err := st.Subscribers(ctx, &account, "job_failed"); err != nil || len(to) != want {
 			t.Fatal("subscribers: ", to, err)
 		}
 	}
+	if to, err := st.Subscribers(ctx, &id, "job_done"); err != nil || len(to) != 0 {
+		t.Fatal("emailed about what she did not choose: ", to, err)
+	}
 	must(t, st.Suspend(ctx, id, true))
-	if to, err := st.Subscribers(ctx, &id); err != nil || len(to) != 0 {
+	if to, err := st.Subscribers(ctx, &id, "job_failed"); err != nil || len(to) != 0 {
 		t.Fatal("a suspended company is emailed: ", to, err)
 	}
 	must(t, st.Suspend(ctx, id, false))

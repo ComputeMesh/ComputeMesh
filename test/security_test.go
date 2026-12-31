@@ -542,7 +542,7 @@ func TestAttacks(t *testing.T) {
 				t.Error("credited itself: ", code)
 			}
 		}
-		must(t, st.Credit(ctx, attacker, 100_000)) // enough for one job of 100 s
+		must(t, st.Credit(ctx, attacker, 120_000)) // enough for one job of 100 s, which is two started minutes
 		var ok int
 		var mu sync.Mutex
 		var all sync.WaitGroup

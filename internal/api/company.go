@@ -490,7 +490,7 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, u store.Us
 		s.apps.drop(id, company) // opened with an access key
 	}
 	if err == nil && !m.Enabled {
-		err = s.Sched.Subscribe(r.Context(), &id, m.Username, "", false)
+		err = s.Sched.Subscribe(r.Context(), &id, m.Username, "", nil, nil)
 	}
 	if err != nil {
 		s.directoryFail(w, err)
