@@ -85,7 +85,25 @@ The server cannot open its own backups, so someone who breaks into it cannot rea
 openssl cms -decrypt -binary -inform DER -inkey backup.key -in FILE.enc -out FILE
 ```
 
-Keep the bucket private all the same, and test a restore from time to time.
+Keep the bucket private all the same.
+
+### Restore a backup
+
+You need a new server with Docker and the same version of ComputeMesh, on which `init.sh` has **not** been run.
+
+1. On your own computer, open the four files of one backup with the command above: `computemesh-….dump`, `keycloak-….dump`, `files-….tar.gz` and `env-…`. Copy them to one directory on the new server.
+2. On the new server:
+
+```sh
+cd deploy/hosted
+./restore.sh /path/to/backup          # databases, files, keys and settings
+docker compose up -d
+```
+
+3. Point the DNS records to the new server. Sign-ins, companies, machines and access keys are as they were at the time of the backup, and machines connect again by themselves.
+4. Delete the opened files. They hold passwords and keys.
+
+`restore.sh` stops if ComputeMesh is already set up on the server, so it cannot overwrite anything. Try a restore on a spare server from time to time. Do not point the DNS records to it, and set `MESH_SMTP_URL=` in its `.env` before you start it, so that it sends no email.
 
 ## Deleting old data
 

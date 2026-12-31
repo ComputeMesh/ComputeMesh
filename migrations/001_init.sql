@@ -783,3 +783,9 @@ ALTER TABLE enroll_tokens ADD COLUMN IF NOT EXISTS pool text NOT NULL DEFAULT ''
 ALTER TABLE enroll_tokens ADD COLUMN IF NOT EXISTS node_type text NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_pool text NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS node_type text NOT NULL DEFAULT '';
+
+-- Machines ask for work all the time: finished jobs must not slow that down.
+CREATE INDEX IF NOT EXISTS jobs_unfinished ON jobs (created_at) WHERE state IN ('pending','assigned','running');
+CREATE INDEX IF NOT EXISTS jobs_by_account ON jobs (account_id, id DESC);
+CREATE INDEX IF NOT EXISTS leases_by_job ON leases (job_id);
+CREATE INDEX IF NOT EXISTS nodes_by_account ON nodes (account_id);

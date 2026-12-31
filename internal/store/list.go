@@ -248,26 +248,28 @@ const partnered = `EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.externa
 func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 	rows, err := s.DB.Query(ctx, `SELECT cpu, mem_mb, disk_mb, gpus, arch,
 		EXISTS (SELECT 1 FROM leases l WHERE l.node_id=n.id AND l.active),
-		(n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
+		(n.account_id IS NULL OR w.partner),
 		NOT isolated,
-		CASE WHEN n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN n.id ELSE 0 END,
-		CASE WHEN n.account_id IS NULL THEN 'ComputeMesh' WHEN EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1) THEN (SELECT name FROM accounts o WHERE o.id = n.account_id) ELSE '' END,
+		CASE WHEN n.account_id IS NULL OR w.partner THEN n.id ELSE 0 END,
+		CASE WHEN n.account_id IS NULL THEN 'ComputeMesh' WHEN w.partner THEN (SELECT name FROM accounts o WHERE o.id = n.account_id) ELSE '' END,
 		price_for(n.id, $1, false),
-		clusters AND NOT spot_only AND (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = $1)),
+		clusters AND NOT spot_only AND (n.account_id IS NULL OR w.partner),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
 		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'),
 		country, green, ping_ms, cloud, verified, batch_only, confidential_hw, CASE WHEN spot_price > 0 THEN price_for(n.id, $1, true) ELSE 0 END, gpu_model, gpu_mem_mb,
 		pods AND ssh_host <> '' AND partner_pods, confidential, web AND ssh_host <> '' AND partner_pods, spot_only, LEAST(reclaim_at, remove_at), require_allow, firewall,
-		bookable AND schedule='' AND `+partnered+`, book_auto AND `+partnered+`, CASE WHEN `+partnered+` THEN `+shownPrices+` ELSE '[]' END, CASE WHEN `+partnered+` THEN book_many ELSE 0 END, CASE WHEN `+partnered+` THEN book_off ELSE 0 END, CASE WHEN `+partnered+` THEN `+BookedPeriods+` ELSE '[]' END,
+		bookable AND schedule='' AND w.partner, book_auto AND w.partner, CASE WHEN w.partner THEN `+shownPrices+` ELSE '[]' END, CASE WHEN w.partner THEN book_many ELSE 0 END, CASE WHEN w.partner THEN book_off ELSE 0 END, CASE WHEN w.partner THEN `+BookedPeriods+` ELSE '[]' END,
 		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0),
-		checked - 'error', checked_at, CASE WHEN `+partnered+` THEN `+planned+` ELSE `+planned+` - 'note' END,
-		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR `+partnered+`), CASE WHEN `+partnered+` THEN `+connected+` END,
-		CASE WHEN n.account_id IS NULL OR `+partnered+` THEN node_type ELSE '' END
-		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
+		checked - 'error', checked_at, CASE WHEN w.partner THEN `+planned+` ELSE `+planned+` - 'note' END,
+		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR w.partner), CASE WHEN w.partner THEN `+connected+` END,
+		CASE WHEN n.account_id IS NULL OR w.partner THEN node_type ELSE '' END
+		FROM nodes n CROSS JOIN LATERAL (SELECT `+partnered+` AS partner OFFSET 0) w -- once for each machine
+		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0)
-		AND (NOT paused_for(n.account_id, $1) OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now()))
-		AND (NOT hidden_from(n.account_id, $1) OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.ends_at > now())) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
+		-- paused or hidden owners are looked up once, not for each of their machines
+		AND ((n.account_id = ANY(ARRAY(SELECT p.owner FROM partners p WHERE p.paused AND paused_for(p.owner, $1)))) IS NOT TRUE OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now()))
+		AND ((n.account_id = ANY(ARRAY(SELECT v.account_id FROM listings v WHERE v.restricted AND hidden_from(v.account_id, $1)))) IS NOT TRUE OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.ends_at > now())) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
 	}

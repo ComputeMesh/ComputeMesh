@@ -11,6 +11,12 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - **Add servers** now recommends sharing everything, asks for a start and an end time, and says [what consumers see](./providers#add-servers). At least 1 GB of memory stays for the server's own system.
 - Consumers see which machines are connected in one private network, and can [book them together](./bookings#book-several-machines-together). The provider's name for the group stays private.
 - **Hardware** says where a machine is shared: in the marketplace, or with your partners only. Open ports that need a look are shown as **to check**.
+- Much faster with many servers: in a test with 250 servers and 100 open browsers, requests are usually answered in under a tenth of a second.
+- **Deploy job** shows the later steps only after you say what you want to do.
+- The form, the error message and the documentation now say [how to find an image's digest](./run-jobs#find-an-image-s-digest).
+- Fixed: some buttons were shown to people who may not use them, such as **Revoke** for another person's access key. People without a role are told whom to ask.
+- The documentation shows how to [add many servers with Ansible](./providers#add-many-servers-with-your-own-tools).
+- Self-hosting: `restore.sh` [brings a backup back](./hosting#restore-a-backup) on a new server.
 - Fixed: when one machine of a group was removed, the others no longer counted as connected.
 - Partners no longer get the number of machines in a group, which also counted machines that were not shared.
 - Fixed: the **+** button for the number of servers did nothing.

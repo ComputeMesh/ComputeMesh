@@ -3,12 +3,22 @@
 A job takes an input, runs a container and gives back a result.
 
 1. Sign in and choose **Deploy job**.
-2. **Say what you want to do**, for example read documents, turn speech into text, train a model or run your own code. You then see the tasks for it, and ComputeMesh fills in a size that is enough. For a container image of your own, pinned by digest, choose **Run my own code**, **Custom container**.
+2. **Say what you want to do**, for example read documents, turn speech into text, train a model or run your own code. You then see the tasks for it, and ComputeMesh fills in a size that is enough. For a container image of your own, [pinned by digest](#find-an-image-s-digest), choose **Run my own code**, **Custom container**.
 3. **Choose the input**: a file from your [connected storage](./storage), or a link. A self-hosted server can also accept an upload of up to 100 MB.
 4. **Choose a size**: processors, memory, disk and a time limit of up to 24 hours. On a machine you have [booked](./bookings), a job can run until the booking ends.
 5. **Choose where**: any machine that fits, or a particular one. **Suits this job** marks the machine that fits, is free now and costs least; your own come first. You can set a highest hourly price, a [location and a longest latency](./placement).
 
 The input appears in the job as `/in/input`. Write the output to `/out/result`. With connected storage, the result is saved to your bucket.
+
+## Find an image's digest
+
+A name such as `alpine:3.22` can mean another image tomorrow. The digest always means the same one, so ComputeMesh asks for it. With Docker on your computer:
+
+```sh
+docker buildx imagetools inspect alpine:3.22
+```
+
+Take the value on the line `Digest` and put it after the name and an `@`, without the tag: `alpine@sha256:4934…`, with all 64 characters. The image must be public, and must exist for the processor type of the machine.
 
 ## What to expect
 

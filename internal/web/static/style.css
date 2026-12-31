@@ -1018,3 +1018,5 @@ td .diff{min-width:230px}
 .sub.linked{color:var(--accent);font-weight:600}
 #nodes .badge.shared{white-space:normal;max-width:108px}
 #nodes td:not(:first-child){padding-left:6px;padding-right:6px}
+/* The later steps of a new job appear once it is clear what it does. */
+#formBox:not([hidden]):not(:has([name=goal]:checked))~*{display:none}

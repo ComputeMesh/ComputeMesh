@@ -854,7 +854,9 @@ function headline() {
 
 // What waits for this person: [what, why, button, where it is dealt with].
 function toDo() {
-  const list = [], prices = inbox.prices ?? [];
+  const list = [], prices = me.consumer ? inbox.prices ?? [] : [];
+  if (!me.consumer && !me.provider && !me.admin) list.push(me.company_admin ? ["Choose what you want to do here", "You can run jobs, share machines, or both.", "Choose", "#/settings"]
+    : ["You have no role yet", "Ask your company admin to let you run jobs or share machines.", "Your settings", "#/settings"]);
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
   if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/partners"]);
@@ -926,6 +928,7 @@ function drawCapacity() {
       button("Manage", () => openShare(n.id))));
   $("capTitle").textContent = me.consumer ? "Available machines" : "Your machines";
   $("capLink").textContent = me.consumer ? (me.company ? "Marketplace" : "") : "View all";
+  $("capLink").hidden = !$("capLink").textContent;
   $("capLink").href = me.consumer ? "#/market" : "#/hardware";
   $("capacityList").replaceChildren(...list.length ? list.slice(0, 5) : [el("li", "No machine is online.", "muted")]);
 }
@@ -1453,7 +1456,7 @@ const NOTICE_KINDS = { invite: ["Invitation", "+"], partner: ["Partner", "+"], c
 const NOTICE_PAGES = { invite: ["Open partners", "#/partners"], partner: ["Open partners", "#/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"], join: ["Open hardware", "#/hardware"] };
 let noticeTab = "all";
 function drawNotices() {
-  const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
+  const list = inbox.notices ?? [], prices = me.consumer ? inbox.prices ?? [] : [], unread = list.filter(n => !n.read);
   // A price without an answer still counts after its notice was read.
   const waiting = unread.length || prices.length;
   $("nNotices").textContent = waiting > 99 ? "99+" : waiting;
@@ -1708,7 +1711,7 @@ function nextStep(n, manage) {
   const act = (label, tab, why) => { if (!manage) return say(label, why); const d = say(""); d.append(button(label, () => openShare(n.id, tab), "")); if (why) d.append(el("span", why, "sub wide")); return d; };
   if (n.join_code) {
     const d = say(`Its number is ${n.join_code}`, `Compare it with the server's screen. It joined from ${n.join_from || "an unknown address"}${n.added_by ? `, command by ${n.added_by}` : ""}.`);
-    if (mayApprove()) d.append(actionsRow(button("Approve", () => approveNode(n), ""), button("Remove", () => turnAway(n), "ghost danger")));
+    if (mayApprove() && ownMachine(n)) d.append(actionsRow(button("Approve", () => approveNode(n), ""), button("Remove", () => turnAway(n), "ghost danger")));
     return d;
   }
   if (n.blocked) return say("Blocked by the operator", n.blocked);
@@ -2350,6 +2353,7 @@ async function drawCharts() {
   if (key === drawnCharts) return;
   drawnCharts = key;
   tabs($("chartTabs"), list.map(c => [c.tab, c.tab]), chartTab, t => { chartTab = t; return drawCharts(); });
+  $("charts").closest(".split").hidden = !list.length;
   $("charts").replaceChildren(...list.filter(c => c.tab === chartTab).map(c => chart(c, days)));
 }
 
@@ -3492,6 +3496,9 @@ $("keyCreate").onchange = () => { drawRoles(); drawSetup(); };
 let aiView = "";
 let freshKey = "", aiTab = "claudeCode"; // the key is kept only while the page is open
 
+// Members revoke their own keys, a company admin all of the company's.
+const mayRevoke = k => !me.company || me.company_admin || k.created_by === me.name;
+
 async function drawKeys() {
   drawRoles();
   drawSetup();
@@ -3506,12 +3513,12 @@ async function drawKeys() {
   $("aiState").className = "badge " + (used ? "online" : keys.length ? "pending" : "");
   rows($("keyList"), keys, k => [el("td", k.name, "name"), cell(chip(KEY_ROLES[k.role]?.name ?? k.role, k.role === "admin" ? "amber" : "")), (() => { const by = el("td", k.created_by); const at = el("span", "", "sub"); at.append(since(k.created_at)); by.append(at); return by; })(),
     k.used_at ? cell(since(k.used_at)) : el("td", "Never", "muted"),
-    el("td", !k.expires_at ? "No end" : (Date.parse(k.expires_at) < Date.now() ? "Ended " : "") + new Date(k.expires_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })), actions(button("Revoke", async () => {
+    el("td", !k.expires_at ? "No end" : (Date.parse(k.expires_at) < Date.now() ? "Ended " : "") + new Date(k.expires_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })), actions(...mayRevoke(k) ? [button("Revoke", async () => {
       if (!await ask({ title: `Revoke "${k.name}"?`, text: "Tools using this key stop working at once.", ok: "Revoke key", danger: true })) return;
       await api(`/v1/keys/${k.id}`, { method: "DELETE" });
       forgetKey();
       await drawKeys();
-    }))], blank("No access keys yet", "An assistant needs a key to act for you.", button("Connect an assistant", () => { aiView = "connect"; return drawKeys(); }, "")));
+    })] : [])], blank("No access keys yet", "An assistant needs a key to act for you.", button("Connect an assistant", () => { aiView = "connect"; return drawKeys(); }, "")));
 }
 
 // How each assistant is connected. Those that can reach a web address use the
@@ -4004,7 +4011,10 @@ addEventListener("hashchange", () => {
   if (me.consumer && route().page === "jobs") run(loadJobs);
 });
 
-async function refresh() {
+// The marketplace changes seldom: unless it is on the screen, the regular
+// refresh loads it every 15 seconds.
+let marketAt = 0;
+async function refresh(regular = false) {
   if (!key) return;
   me = await (await api("/v1/me")).json();
   const [newest, list, shared] = await Promise.all([me.consumer ? "/v1/jobs" : null, "/v1/nodes", me.consumer ? "/v1/capacity" : null]
@@ -4015,7 +4025,8 @@ async function refresh() {
       return r.json();
     }));
   nodes = (list ?? []).map(onePrice);
-  if (me.company || me.admin) {
+  if ((me.company || me.admin) && !(regular && Date.now() - marketAt < 15000 && !["market", "partners"].includes(route().page))) {
+    marketAt = Date.now();
     market = await (await api("/v1/market")).json();
     chosenNames.clear();
     for (const [name, p] of [[me.account, market.profile], ...(market.companies ?? []).map(c => [c.name, c.profile]), ...(market.incoming ?? []).map(c => [c.company, c.profile]), ...(market.profiles ?? []).map(c => [c.name, c.profile])])
@@ -4887,7 +4898,17 @@ const leftWith = sessionStorage.getItem("signedOut");
 sessionStorage.removeItem("signedOut");
 start().then(() => { if (leftWith) $("loginError").textContent = leftWith; })
   .catch(e => { $("login").hidden = false; $("loginError").textContent = e.message; });
-setInterval(() => refresh().catch(report), 3000);
+// One at a time, so a slow connection does not pile up requests. A tab in the
+// background asks every 30 seconds, and at once when it is opened again.
+let refreshing = false, beat = 0;
+async function poll() {
+  if (refreshing || (document.hidden && ++beat % 10)) return;
+  refreshing = true;
+  await refresh(true).catch(report);
+  refreshing = false;
+}
+setInterval(poll, 3000);
+document.addEventListener("visibilitychange", poll);
 
 // On this computer the documentation is the local preview.
 if (["127.0.0.1", "localhost"].includes(location.hostname)) $("docsLink").href = "http://127.0.0.1:5173/";
@@ -4931,6 +4952,9 @@ function choices(input, options, other = "Other…") {
   input.form.addEventListener("reset", () => setTimeout(sync));
   new MutationObserver(() => { list.disabled = input.disabled; }).observe(input, { attributeFilter: ["disabled"] });
   list.disabled = input.disabled;
+  // The label then names the list, so the field for an own value needs its name too.
+  const name = input.closest("label")?.firstChild.textContent.trim();
+  if (name) input.ariaLabel ||= name;
   box.before(list);
   sync();
 }

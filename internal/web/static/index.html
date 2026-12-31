@@ -771,6 +771,7 @@
           </div>
           <div id="custom">
             <label>Container image, pinned by digest<input name="image" placeholder="alpine@sha256:…"></label>
+            <details><summary>Where do I find the digest?</summary><p class="muted">It makes sure that every run uses exactly the same image. With Docker on your computer, <code>docker buildx imagetools inspect alpine:3.22</code> shows it on the line <strong>Digest</strong>. Then enter <code>alpine@</code> and that value.</p></details>
             <label>Shell command<input name="command" class="mono" value="echo hello | tee /out/result"></label>
             <div id="recipeBox" class="info" hidden><strong>Check it with a small file first.</strong><ul id="recipeHelp"></ul></div>
             <p class="muted">Your container reads <code>/in/input</code> and writes <code>/out/result</code>.<span id="offlineNote"> It has no network.</span></p>
@@ -780,6 +781,22 @@
 
       <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
         <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
+        <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
+        <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
+        <div id="bucketBox" hidden>
+          <label>Or pick a file from your storage<select name="object"></select></label>
+          <label>Or a whole folder, one job for each file<select name="folder"></select></label>
+          <p class="info" id="groupNote" hidden></p>
+          <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
+          <label class="check"><input type="checkbox" name="keepmodel"> Keep the model on the machine, so the next job starts faster. Its provider can read it. Otherwise it is deleted when the job ends.</label>
+          <label><span id="outLabel">Save the result as (optional)</span><input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
+        </div>
+        <p class="muted" id="bucketHint" hidden>Large files? <a href="#/storage" id="toStorage">Connect your S3 storage</a> once, then just pick a file here.</p>
+        <details id="storageBox"><summary>Large files: use your own storage (S3 or compatible)</summary>
+          <p class="muted">Give signed https links. The machine reads and writes your storage directly, up to the job's disk limit (5 GB at most). Its owner can see the links, so sign them for one file and a short time. They are erased when the job ends.</p>
+          <label>Input link (signed GET)<input name="inputurl" type="url" placeholder="https://…" autocomplete="off"></label>
+          <label>Result link (signed PUT)<input name="outputurl" type="url" placeholder="https://…" autocomplete="off"></label>
+        </details>
         <label>SSH, to open a shell in this job<select name="sshpick"></select></label>
         <div id="sshNew" class="field" hidden>
           <label>Your public key<input name="sshkey" class="mono" maxlength="4096" autocomplete="off" placeholder="ssh-ed25519 AAAA… (from ~/.ssh/id_ed25519.pub)"></label>
@@ -797,22 +814,6 @@
         </div>
         <label>Volume, kept between runs<input name="volume" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="None, or a name such as my-models"></label>
         <p class="muted">Files in <code>/data</code> are saved to your connected storage when the job ends, and before a provider takes the machine back. Container machines only.</p>
-        <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
-        <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
-        <div id="bucketBox" hidden>
-          <label>Or pick a file from your storage<select name="object"></select></label>
-          <label>Or a whole folder, one job for each file<select name="folder"></select></label>
-          <p class="info" id="groupNote" hidden></p>
-          <label>Model file, available to the job at /model (optional)<select name="model"></select></label>
-          <label class="check"><input type="checkbox" name="keepmodel"> Keep the model on the machine, so the next job starts faster. Its provider can read it. Otherwise it is deleted when the job ends.</label>
-          <label><span id="outLabel">Save the result as (optional)</span><input name="outobject" maxlength="900" placeholder="results/output.txt" autocomplete="off"></label>
-        </div>
-        <p class="muted" id="bucketHint" hidden>Large files? <a href="#/storage" id="toStorage">Connect your S3 storage</a> once, then just pick a file here.</p>
-        <details id="storageBox"><summary>Large files: use your own storage (S3 or compatible)</summary>
-          <p class="muted">Give signed https links. The machine reads and writes your storage directly, up to the job's disk limit (5 GB at most). Its owner can see the links, so sign them for one file and a short time. They are erased when the job ends.</p>
-          <label>Input link (signed GET)<input name="inputurl" type="url" placeholder="https://…" autocomplete="off"></label>
-          <label>Result link (signed PUT)<input name="outputurl" type="url" placeholder="https://…" autocomplete="off"></label>
-        </details>
       </section>
 
       <div id="sizeBox">
@@ -1350,8 +1351,8 @@
     <ul id="placesList" class="plain"></ul>
     <div id="placeAdd">
       <div class="pair">
-        <label>Name<input name="name" maxlength="40" placeholder="Our API, Berlin"></label>
-        <label>Public host name<input name="host" placeholder="api.example.com" autocomplete="off"></label>
+        <label>Name<input name="name" maxlength="40" placeholder="Our API, Berlin" required></label>
+        <label>Public host name<input name="host" placeholder="api.example.com" autocomplete="off" required></label>
       </div>
       <p class="muted">The host must answer on port 443 (HTTPS). Connected storage is listed by itself.</p>
     </div>

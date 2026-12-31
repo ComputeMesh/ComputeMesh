@@ -83,6 +83,33 @@ The next step follows them: connected, protection chosen, tested. You can close 
 
 **Hardware** shows for each server the one thing to do next, such as **Set a price** or **Open port 22001**.
 
+## Add many servers with your own tools
+
+Adding a server is one ordinary command, so any tool that runs commands on your servers can do it. This example is for Ansible:
+
+```yaml
+- hosts: gpu_servers
+  tasks:
+    - name: Add this server to ComputeMesh
+      ansible.builtin.shell: "{{ computemesh_command }}"
+      args:
+        creates: "{{ ansible_facts.env.HOME }}/.computemesh/agent.json"
+      register: added
+      no_log: true
+    - name: Number to compare in the web app before you approve
+      ansible.builtin.debug:
+        msg: "{{ (added.stdout ~ added.stderr) | regex_search('number is [0-9 ]+') }}"
+      when: added is changed
+```
+
+- `computemesh_command` is the command from **Add servers** with ` -yes` at the end, so that it asks nothing. Keep it in Ansible Vault.
+- The user on the servers needs `sudo` without a password and access to Docker. Install Docker, and for graphics cards the driver and the NVIDIA Container Toolkit, first.
+- Servers with KVM also need QEMU installed and the user in the `kvm` group beforehand. Without them they get the lower protection, gVisor.
+- One command adds up to 50 servers within 4 hours. Make another one for more.
+- For servers that are created automatically, put the command in their start script, for example with Terraform. Whoever can read that script, or Terraform's state, can read the command.
+
+Then approve the servers under **Hardware**, tick them, and choose **Set up together** for price, country and sharing. Approval stays with a person on purpose.
+
 ## Check the network
 
 Open **Manage**, then **Network**. The first check runs by itself when a server is added, and again when you save a new address or port. After you change a firewall, choose **Check again**. It takes up to 20 seconds.

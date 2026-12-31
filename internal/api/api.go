@@ -970,10 +970,14 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u store.User) {
 			req.Endpoint = app
 		}
 	}
-	if !(approved || pinned.MatchString(j.Image)) || j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
+	if !approved && !pinned.MatchString(j.Image) {
+		http.Error(w, "give the image with its digest, such as alpine@sha256:… and 64 characters, so that it is always the same one. This shows it: docker buildx imagetools inspect NAME:TAG", http.StatusBadRequest)
+		return
+	}
+	if j.CPU < 1 || j.MemMB < 16 || j.DiskMB < 1 ||
 		j.TimeoutS < 1 || j.TimeoutS > 86400 && !booked || j.TimeoutS > 366*86400 || j.GPUs < 0 || j.GPUMemMB < 0 || j.Arch == "" ||
 		max(j.CPU, j.MemMB, j.DiskMB, j.GPUs, j.GPUMemMB) > math.MaxInt32 {
-		http.Error(w, "image must be pinned by digest and limits must be positive, and not larger than any machine", http.StatusBadRequest)
+		http.Error(w, "CPU, memory, disk and time must be positive, and not larger than any machine", http.StatusBadRequest)
 		return
 	}
 	// A job that can never fit would wait for ever.
