@@ -1,6 +1,18 @@
 {$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	header Referrer-Policy "no-referrer"
+	# Smaller answers. Live streams, downloads and pictures are left as they are.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type application/json*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
 	reverse_proxy 127.0.0.1:8080 {
 		header_up X-Real-IP {remote_host}
 	}
@@ -14,6 +26,18 @@ docs.{$DOMAIN} {
 	# The documentation's own pages hold small inline scripts and styles.
 	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 	header Referrer-Policy "no-referrer"
+	# Smaller answers. Live streams, downloads and pictures are left as they are.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type application/json*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
 	root * /srv/docs
 	try_files {path} {path}.html {path}/index.html
 	file_server

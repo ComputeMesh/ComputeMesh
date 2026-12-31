@@ -2,13 +2,18 @@ package test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
 	embedded "github.com/fergusstrange/embedded-postgres"
 
+	"computemesh/internal/api"
 	"computemesh/internal/scheduler"
 	"computemesh/internal/store"
 )
@@ -168,6 +173,24 @@ func TestAudience(t *testing.T) {
 
 	// Opening it to all shows it, and its machine takes public jobs again.
 	must(t, st.SetListing(ctx, *owner.ID, "servers", true, &store.Audience{}))
+
+	// Its machines are sent only to who opens the company's page.
+	idp := newIssuer(t)
+	web := httptest.NewServer((&api.Server{Sched: scheduler.Scheduler{Store: st, Share: true}, AdminKey: "op", Secret: make([]byte, 32), SSO: api.NewSSO(idp.web.URL, "web")}).Handler())
+	defer web.Close()
+	token := signed(idp.key, idp.claims("sam", "sales", "consumer"))
+	for query, want := range map[string]int{"": 0, "?company=x": 0, "?company=0": 0, fmt.Sprint("?company=", *other.ID): 0, fmt.Sprint("?company=", *owner.ID): 1} {
+		req, _ := http.NewRequest("GET", web.URL+"/v1/capacity"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		must(t, err)
+		var got []store.Offer
+		must(t, json.NewDecoder(res.Body).Decode(&got))
+		res.Body.Close()
+		if len(got) != want {
+			t.Fatalf("%q: %d machines, not %d", query, len(got), want)
+		}
+	}
 	if !sees(other) {
 		t.Fatal("not visible to all")
 	}

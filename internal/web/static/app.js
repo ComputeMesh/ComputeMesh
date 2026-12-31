@@ -2584,8 +2584,9 @@ function seeMachines(c) {
 function companyCard(c, preview = false) {
   const card = el("article", "", "card company"), head = el("header", ""), name = el("div", "", "grow");
   const places = (c.countries ?? []).map(countryName).join(", ");
-  const title = el(c.mine || preview ? "strong" : "a", org(c.name), "companyName");
-  if (!c.mine && !preview) { title.href = "#/market/company/" + c.id; title.title = "See all their machines"; }
+  const opens = me.consumer && !c.mine && !preview;
+  const title = el(opens ? "a" : "strong", org(c.name), "companyName");
+  if (opens) { title.href = "#/market/company/" + c.id; title.title = "See all their machines"; }
   name.append(title, el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
   if (c.mine) head.append(chip("That's you", "blue"));
@@ -2600,7 +2601,7 @@ function companyCard(c, preview = false) {
 
   const facts = el("div", "", "chips");
   if (c.mine) facts.append(market.mine.approved ? chip("In the marketplace", "green") : chip("In review, only you see it", "amber"));
-  if (c.online) facts.append(c.mine || preview ? chip(`${plural(c.online, "machine")} online`, "green") : seeMachines(c));
+  if (c.online) facts.append(!opens ? chip(`${plural(c.online, "machine")} online`, "green") : seeMachines(c));
   if (c.online > c.standard) facts.append(chip("Isolated (VM)", "blue"));
   if (c.standard) facts.append(chip("Standard (gVisor)"));
   if (c.certificate) facts.append(chip("Checked data centre", "blue"));
@@ -2665,18 +2666,21 @@ for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAva
 
 // One company with all its machines that are on. Before a partnership they have
 // no numbers, and nothing can be started on them.
+const lookedAt = () => location.hash.startsWith("#/market/company/") ? +location.hash.split("/")[3] || 0 : 0;
+let offersOf = 0; // the company whose machines were loaded with the partners'
 const companyOf = id => (market.companies ?? []).find(c => c.id === id);
 function drawCompany() {
-  const c = companyOf(+location.hash.split("/")[3]);
+  const c = companyOf(lookedAt());
   if (!c) return;
-  if (me.consumer && !latencyLoaded) loadLatency().then(drawCompany, () => {});
+  if (!latencyLoaded) loadLatency().then(drawCompany, () => {});
   const partner = c.status === "partner" && !c.paused;
-  const list = offers.filter(o => o.owner === c.id).map((o, i) => o.partner && me.consumer ? offerRow(o) : { ...offerRow(o), name: o.id ? `Machine #${o.id}` : `Machine ${i + 1}`, from: c.name, look: true, rentable: false, bookable: false });
+  const list = offers.filter(o => o.owner === c.id).map((o, i) => o.partner ? offerRow(o) : { ...offerRow(o), name: `Machine ${i + 1}`, from: c.name, look: true, rentable: false, bookable: false });
   $("companyTop").replaceChildren(companyCard(c));
-  $("companyCount").textContent = plural(list.length, "machine") + " online";
-  $("companyHint").textContent = c.paused ? "They paused your company, so new jobs do not start here for now." : partner ? me.consumer ? "You can run jobs on these machines." : "Your company can run jobs on these machines." : "You can compare these machines now. To use them, request access first.";
+  const loading = !list.length && offersOf !== c.id;
+  $("companyCount").textContent = loading ? "Loading machines…" : plural(list.length, "machine") + " online";
+  $("companyHint").textContent = c.paused ? "They paused your company, so new jobs do not start here for now." : partner ? "You can run jobs on these machines." : "You can compare these machines now. To use them, request access first.";
   const best = fastest(list), page = paged("companyMachinePager", "companyMachines", besideGroup(list, m => m.offer), 10, drawCompany);
-  $("companyMachines").replaceChildren(...page.map(m => machineRow(m, m.id && m.id === best)), ...list.length ? [] : [el("p", "None of their machines is available right now.", "card muted")]);
+  $("companyMachines").replaceChildren(...page.map(m => machineRow(m, m.id && m.id === best)), ...list.length || loading ? [] : [el("p", "None of their machines is available right now.", "card muted")]);
 }
 
 function described(c) {
@@ -2715,7 +2719,7 @@ function drawMarket() {
   const selling = me.provider;
   const mayOffer = selling || me.company_admin;
   const wanted = location.hash.split("/")[2] || "companies";
-  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings", "company"].includes(wanted) || (wanted === "company" && !companyOf(+location.hash.split("/")[3])) ? "companies" : wanted;
+  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings", "company"].includes(wanted) || (wanted === "company" && !(me.consumer && companyOf(lookedAt()))) ? "companies" : wanted;
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
   const finding = view === "companies" || view === "machines" || view === "company";
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
@@ -4185,6 +4189,7 @@ function draw() {
 addEventListener("hashchange", () => {
   closeMenu(); $("banner").textContent = ""; $("pNote").hidden = true; draw();
   if (me.consumer && route().page === "jobs") run(loadJobs);
+  if (me.consumer && lookedAt() && lookedAt() !== offersOf) run(refresh);
 });
 
 // The marketplace changes seldom: unless it is on the screen, the regular
@@ -4192,8 +4197,9 @@ addEventListener("hashchange", () => {
 let marketAt = 0;
 async function refresh(regular = false) {
   if (!key) return;
+  const looked = lookedAt();
   me = await (await api("/v1/me")).json();
-  const [newest, list, shared] = await Promise.all([me.consumer ? "/v1/jobs" : null, "/v1/nodes", me.consumer ? "/v1/capacity" : null]
+  const [newest, list, shared] = await Promise.all([me.consumer ? "/v1/jobs" : null, "/v1/nodes", me.consumer ? "/v1/capacity" + (looked ? "?company=" + looked : "") : null]
     .map(async p => {
       if (!p) return [];
       const r = await api(p);
@@ -4217,6 +4223,7 @@ async function refresh(regular = false) {
   allJobs = newest ?? [];
   if (me.consumer && route().page === "jobs") await loadJobs();
   offers = (shared ?? []).map(onePrice);
+  offersOf = looked;
   if ($("booking").open) drawDeal();
   inbox = await (await api("/v1/notices")).json();
   drawNotices();

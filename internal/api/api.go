@@ -1605,8 +1605,10 @@ func (s *Server) capacity(w http.ResponseWriter, r *http.Request, u store.User) 
 			return
 		}
 		if !s.Sched.Community {
-			// Those of a listed company can be looked at before asking for access.
-			offers = slices.DeleteFunc(offers, func(o store.Offer) bool { return !o.Partner && o.Owner == 0 })
+			// Those of one listed company can be looked at before asking for access.
+			// Only when asked for: open browsers load this list every few seconds.
+			look, _ := strconv.ParseInt(r.URL.Query().Get("company"), 10, 64)
+			offers = slices.DeleteFunc(offers, func(o store.Offer) bool { return !o.Partner && (o.Owner == 0 || o.Owner != look) })
 		}
 	}
 	reply(w, offers)
