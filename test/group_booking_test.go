@@ -110,6 +110,27 @@ func TestBookingGroup(t *testing.T) {
 	if n := number(`SELECT count(*) FROM bookings`); n != 0 {
 		t.Fatal("half a group stayed: ", n)
 	}
+	// Together: only those of the connected group whose agents can connect jobs.
+	link := func(ids ...int64) {
+		for _, x := range ids {
+			exec(`UPDATE nodes SET pool='rack', link_group=12345, link_asked=now(), wires=true, links=(SELECT jsonb_agg(jsonb_build_object('id', i, 'ok', true, 'ms', 1, 'mbps', 900)) FROM unnest($2::bigint[]) i WHERE i<>$1) WHERE id=$1`, x, ids)
+		}
+	}
+	together := func(node int64, count int) error {
+		_, err := st.AskBooking(ctx, acme, "x", node, store.BookingAsk{Count: count, Days: 1, Price: euro, Together: true})
+		return err
+	}
+	want(together(a, 2), store.ErrNotTogether, "together without a group")
+	link(a, b, c)
+	want(together(a, 4), store.ErrNotTogether, "four of a group of three, with a free twin outside")
+	want(together(d, 2), store.ErrNotTogether, "one outside the group")
+	exec(`UPDATE nodes SET wires=false WHERE id=$1`, c)
+	want(together(a, 3), store.ErrNotTogether, "one that cannot connect jobs")
+	if n := number(`SELECT count(*) FROM bookings`); n != 0 {
+		t.Fatal("a refused group stayed: ", n)
+	}
+	exec(`UPDATE nodes SET pool='', links=NULL, link_asked=NULL, link_group=0, wires=false`)
+
 	// Ten percent less for three: from 27 euros, not 30. One try for the whole kind.
 	low, err := ask(acme, a, 3, 10, 27*euro-euro/100)
 	must(t, err)

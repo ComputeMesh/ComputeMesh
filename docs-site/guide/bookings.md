@@ -49,7 +49,9 @@ If a provider has several machines of the same type, you can book up to 50 of th
 - After that, each machine stands alone. If one fails, you are paid back for that one, and the others stay booked. You can end all of them, or only one.
 - When you deploy, choose one of the machines and keep **Run on whichever of my booked machines is free**. Together with a [folder of files](./run-jobs#run-a-whole-folder-on-many-machines), all of them work through the files. If one machine is lost, its job starts again on another. A job with a volume, SSH or a web app stays on the machine you chose.
 
-If the provider has [checked a private network](./provider-machines#group-machines-in-one-private-network) between the machines, you see its speed when you book, and these machines are chosen together first.
+If the provider has [checked a private network](./provider-machines#group-machines-in-one-private-network) between the machines, each of them shows its group, how many are connected and the measured speed, under **Marketplace** and when you deploy. A button such as **Book 4 together** picks all machines of the group that are the same type and free for the next 30 days. It books machines of this group only, or nothing. You can still change the number and the days. That suits [one big job on several machines](./teams), such as training a model.
+
+The provider's machines measured the speed themselves, once, each to one other machine. It is not a promise, and an encrypted job [gets less](./teams). For a long booking, try one day first.
 
 Jobs on different machines cannot reach each other, with one exception: [one job on several machines](./teams), which you start as a team.
 
@@ -106,7 +108,7 @@ If you have several machines with the same processor, memory and graphics card, 
 If you want to sell several at once, set **Cheaper as a group**, for example 10% less for 4 or more machines. Your lowest price falls by the same share. To keep a machine out of groups, switch off **Partners can book this machine** for it.
 
 ::: warning Automatic bookings bind you too
-With **Accept automatically**, your company is bound without a person looking at the offer. Set a lowest price you are happy with.
+With **Accept automatically**, your company is bound without a person looking at the offer. Set a lowest price you are happy with. A partner can book a whole connected group at once. To keep a machine for yourself, switch off **Partners can book this machine** for it.
 :::
 
 During a booking nobody else can use the machine, your own company included. Machines that run only at certain hours cannot be booked. Taking back or removing a booked machine breaks the booking, and ComputeMesh asks you first.

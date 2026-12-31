@@ -686,7 +686,7 @@
       </table></div>
       <div class="pager" id="nodePager" hidden></div></div>
       <div class="card" id="groupsCard" hidden>
-        <div class="head"><div><h2>Groups</h2><p class="muted">Machines that stand together in one private network. Check that they reach each other, and partners see it when they book.</p></div><button class="ghost" id="addGroup">New group</button></div>
+        <div class="head"><div><h2>Groups</h2><p class="muted">Machines that stand together in one private network. Check that they reach each other, and partners see which ones are connected, but not the group's name.</p></div><button class="ghost" id="addGroup">New group</button></div>
         <div id="groupList" class="stack"></div>
       </div>
       <div class="card" id="partnerCard" hidden><h2>Shared with you</h2><p class="muted">Partner machines you can run jobs on.</p><div class="scroll"><table>
@@ -918,7 +918,7 @@
         <p class="muted" id="needs"></p>
         <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
         <div class="pair">
-          <label><span>Group name (optional) <em class="seen">Only your company sees it</em></span><input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group.</small></label>
+          <label><span>Group name (optional) <em class="seen">Only your company sees the name</em></span><input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group. Once you check the network, consumers see which servers are connected, and how fast.</small></label>
           <label><span>Server type (optional) <em class="seen all">Consumers see it</em></span><input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"><small class="muted">Your own name for this size, or the one your cloud uses.</small></label>
         </div>
         <datalist id="groupNames"></datalist>
@@ -944,7 +944,7 @@
         <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy <em class="seen all">Consumers see it</em></strong><small>They see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
         <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Prepare the ready-made AI jobs</strong><small>Such as speech to text and reading documents. Each server downloads their programs and models once, a few GB. Without them it still runs jobs that bring their own container.</small></span></label>
         <div class="seenBox"><h3>What consumers see of each server</h3>
-          <p><strong>They see</strong> its CPUs, memory, disk and graphics card, server type, country, price, protection, speed test, renewable energy, and whether it is connected to others.</p>
+          <p><strong>They see</strong> its CPUs, memory, disk and graphics card, server type, country, price, protection, speed test, renewable energy, and which of your servers are connected, and how fast.</p>
           <p><strong>They do not see</strong> its name, its group name or its hours. They get its address only for SSH and web apps, if you offer those.</p>
           <p class="muted">Only after you share it, and in detail only companies you accepted as partners.</p>
         </div>
@@ -982,7 +982,7 @@
     <label class="toggle" id="setupShare"><input type="checkbox" name="share"><span><strong>Share with partners</strong><small>Companies you accept can run jobs on them, and you earn.</small></span></label>
     <label>Country<select name="country"></select></label>
     <label>Server type<input name="nodetype" maxlength="40" placeholder="As it is" autocomplete="off"></label>
-    <label>Private network group<input name="group" maxlength="40" placeholder="None, or a name such as rack-1" autocomplete="off"><small class="muted">Only for servers that stand together in one private network. It is checked right after.</small></label>
+    <label>Private network group<input name="group" maxlength="40" placeholder="None, or a name such as rack-1" autocomplete="off"><small class="muted">Only for servers that stand together in one private network. It is checked right after. Partners then see which of these servers are connected, and how fast, but not this name.</small></label>
     <p class="muted" id="setupNote" hidden></p>
     <p id="setupError" class="error" role="alert"></p>
     <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button id="setupSave">Save for all</button></div>

@@ -65,7 +65,7 @@ What consumers see of a server, once you share it:
 | CPUs, memory, disk and graphics card | The server's name |
 | Server type, country and renewable energy | The group name |
 | Price, protection and speed test | The hours you set |
-| Whether it is connected to other servers | Its address, unless they use SSH or a web app on it |
+| Which of your servers are connected, and how fast | Its address, unless they use SSH or a web app on it |
 
 Only companies you accepted as partners see the details of each server.
 

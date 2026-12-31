@@ -17,6 +17,8 @@ type bookingAsk struct {
 	Price   int64  `json:"price"` // for the whole time and all machines, millionths of a euro
 	Count   int    `json:"count"` // so many of the machine's kind, all or none; 0 is one
 	Message string `json:"message"`
+	// Together: only machines that one job can run on together.
+	Together bool `json:"together"`
 }
 
 func (a bookingAsk) read(w http.ResponseWriter) (ask store.BookingAsk, ok bool) {
@@ -25,7 +27,7 @@ func (a bookingAsk) read(w http.ResponseWriter) (ask store.BookingAsk, ok bool) 
 		http.Error(w, "the start is a day, such as 2030-01-31, or a time, such as 2030-01-31T08:00:00Z", http.StatusBadRequest)
 		return ask, false
 	}
-	ask = store.BookingAsk{Starts: start, Days: a.Days, Price: a.Price, Message: strings.TrimSpace(a.Message), Count: a.Count}
+	ask = store.BookingAsk{Starts: start, Days: a.Days, Price: a.Price, Message: strings.TrimSpace(a.Message), Count: a.Count, Together: a.Together}
 	if wrong := store.CheckAsk(ask); wrong != "" {
 		http.Error(w, wrong, http.StatusBadRequest)
 		return ask, false

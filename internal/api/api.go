@@ -191,7 +191,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish),
 		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrGroupSmall), errors.Is(err, store.ErrGroupBusy), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
+	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrNotTogether), errors.Is(err, store.ErrGroupSmall), errors.Is(err, store.ErrGroupBusy), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
 		errors.Is(err, store.ErrOneTry), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),
 		errors.Is(err, store.ErrPaidInFull), errors.Is(err, store.ErrEndsSooner), errors.Is(err, store.ErrNoticeGiven), errors.Is(err, store.ErrHasBooking), errors.Is(err, store.ErrBreaks):
 		http.Error(w, err.Error(), http.StatusConflict)

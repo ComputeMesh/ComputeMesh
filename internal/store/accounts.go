@@ -84,7 +84,7 @@ func (s *Store) ApproveNode(ctx context.Context, u User, node int64) error {
 			return err
 		}
 		// A full group stays as it is. Otherwise its earlier check no longer holds.
-		_, err = tx.Exec(ctx, `UPDATE nodes SET pool=$3, join_pool='', links=NULL, link_asked=NULL, link_word='', link_addresses=NULL
+		_, err = tx.Exec(ctx, `UPDATE nodes SET pool=$3, join_pool='', links=NULL, link_asked=NULL, link_word='', link_addresses=NULL, link_group=0
 			WHERE account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND (id=$1 OR pool=$3)
 			AND (SELECT count(*) FROM nodes WHERE account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND pool=$3) < $4`, node, u.ID, group, MaxGroup)
 		return err

@@ -271,7 +271,13 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Offer])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Offer])
+	for _, o := range list {
+		if o.Connected != nil {
+			o.Connected.Size = 0 // would count machines that are not shared
+		}
+	}
+	return list, err
 }
 
 // SetConfidentialHardware records what a machine's agent found. It names the

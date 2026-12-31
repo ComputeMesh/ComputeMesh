@@ -1011,3 +1011,6 @@ td .diff{min-width:230px}
 #hardware .pair label{align-content:start}
 #hardware .cards.three .badge{margin-left:0}
 #hoursBox .pair{margin-bottom:10px}
+.sub.linked{color:var(--accent);font-weight:600}
+#nodes .badge.shared{white-space:normal;max-width:108px}
+#nodes td:not(:first-child){padding-left:6px;padding-right:6px}

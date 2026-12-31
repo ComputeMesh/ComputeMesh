@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ var (
 	ErrBookingShort = errors.New("the booking ends in a few minutes")
 	ErrOfferOld     = errors.New("there is a newer offer, or this one has ended: look at it again")
 	ErrOneTry       = errors.New("you may name your own price for this type of machine once in 24 hours: book at the start price, or try again tomorrow")
+	ErrNotTogether  = errors.New("not so many machines of this group are free for these days and can run one job together: choose fewer, or other days")
 	ErrFewFree      = errors.New("the provider does not have so many machines of this type free for these days: choose fewer, or other days")
 	ErrRequests     = errors.New("you have asked for this machine often today: try again tomorrow")
 	ErrOneRequest   = errors.New("you already have an open request for this machine: change that one")
@@ -182,6 +184,8 @@ type BookingAsk struct {
 	Price   int64 // for all of them
 	Message string
 	Count   int // machines; 0 is one
+	// Together takes only machines that one job can run on together.
+	Together bool
 }
 
 // Period is a time a machine is booked.
@@ -393,14 +397,14 @@ const aKind = `(n.cpu, n.arch, n.gpus, n.gpu_model, round(n.mem_mb/1024.0)) = (m
 func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) (nodes []int64, provider int64, t BookTerms, err error) {
 	// In the order of their numbers, so that two requests cannot block each other.
 	// Those the consumer has until then come first: more days are for the same
-	// machines. Then those in the same private network.
+	// machines. Then those in the same private network, or no others.
 	rows, err := tx.Query(ctx, `SELECT n.id, EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='booked' AND b.ends_at=$4), n.pool<>'' AND n.pool=m.pool
-		FROM nodes n, nodes m WHERE m.id=$1 AND (n.id=m.id OR ($2 AND n.account_id=m.account_id AND NOT n.removed AND `+aKind+`
+		FROM nodes n, nodes m WHERE m.id=$1 AND (NOT $5 OR (n.pool<>'' AND n.pool=m.pool AND n.wires AND `+connected+` IS NOT NULL)) AND (n.id=m.id OR ($2 AND n.account_id=m.account_id AND NOT n.removed AND `+aKind+`
 		AND (n.isolated, n.sandboxed, n.confidential, n.country, n.green, round(n.gpu_mem_mb/1024.0)) = (m.isolated, m.sandboxed, m.confidential, m.country, m.green, round(m.gpu_mem_mb/1024.0))
 		AND (n.book_auto, n.book_prices, n.book_many, n.book_off) = (m.book_auto, m.book_prices, m.book_many, m.book_off)
 		AND NOT n.paused AND NOT `+InMaintenance+` AND n.last_heartbeat > now() - interval '30 seconds'
 		AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$3 AND b.state='open')))
-		ORDER BY n.id FOR UPDATE OF n`, node, a.Count > 1, consumer, a.Starts)
+		ORDER BY n.id FOR UPDATE OF n`, node, a.Count > 1, consumer, a.Starts, a.Together)
 	if err != nil {
 		return nil, 0, t, err
 	}
@@ -421,6 +425,9 @@ func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) 
 		return nil, 0, t, err
 	}
 	list = append(append(list, near...), others...)
+	if a.Together && !slices.Contains(list, node) {
+		return nil, 0, t, ErrNotTogether
+	}
 	if provider, t, err = lockBookable(ctx, tx, node, consumer); err != nil {
 		return nil, 0, t, err
 	}
@@ -450,6 +457,9 @@ func choose(ctx context.Context, tx pgx.Tx, node, consumer int64, a BookingAsk) 
 		nodes = append(nodes, n)
 	}
 	if len(nodes) < a.Count {
+		if a.Together {
+			return nil, 0, t, ErrNotTogether
+		}
 		return nil, 0, t, ErrFewFree
 	}
 	return nodes, provider, t, nil

@@ -7,7 +7,7 @@ Some work is too big for one machine, or faster on several: distributed training
 ## What you need
 
 - Machines you have [booked](./bookings#book-several-machines-together), or your own.
-- They stand in one private network, and their owner has [checked it](./provider-machines#group-machines-in-one-private-network). You see that when you book.
+- They stand in one private network, and their owner has [checked it](./provider-machines#group-machines-in-one-private-network). Such machines show a group, such as "Group 48213 · 4 servers connected", and a button to book them together. If it also says "cannot run one job together", choose others.
 - They run Linux with Docker and gVisor. Isolated machines (VM) cannot do this yet.
 
 ## Start it

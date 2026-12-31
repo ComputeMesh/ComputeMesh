@@ -118,13 +118,13 @@ func TestPrivateNetwork(t *testing.T) {
 	}
 	start(2)
 	found = wait("all three", func(l []store.NodeSummary) bool { return l[0].Connected != nil })
-	if c := found[2].Connected; c == nil || c.Size != 3 || c.Group != ids[0] || c.Mbps <= 0 || c.MS <= 0 {
+	if c := found[2].Connected; c == nil || c.Size != 3 || c.Group < 10000 || c.Mbps <= 0 || c.MS <= 0 {
 		t.Fatalf("connected: %+v", c)
 	}
 	seen, err := st.Offers(ctx, acme)
 	must(t, err)
 	text, _ := json.Marshal(seen)
-	if len(seen) != 3 || seen[0].Connected == nil || strings.Contains(string(text), "Rack A") || strings.Contains(string(text), private) {
+	if len(seen) != 3 || seen[0].Connected == nil || seen[0].Connected.Size != 0 || strings.Contains(string(text), `"size"`) || strings.Contains(string(text), "Rack A") || strings.Contains(string(text), private) {
 		t.Fatalf("partners see: %s", text)
 	}
 
@@ -143,6 +143,18 @@ func TestPrivateNetwork(t *testing.T) {
 	if left != 0 {
 		t.Fatal("private addresses stay")
 	}
+	// One that is removed does not part the others, and the number stays.
+	before := found[0].Connected.Group
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET removed=true WHERE id=$1`, ids[1])
+	must(t, err)
+	rest, err := st.Nodes(ctx, peter)
+	must(t, err)
+	if len(rest) != 2 || rest[0].Connected == nil || rest[0].Connected.Size != 2 || rest[0].Connected.Group != before {
+		t.Fatalf("after one was removed: %+v", rest)
+	}
+	_, err = st.DB.Exec(ctx, `UPDATE nodes SET removed=false WHERE id=$1`, ids[1])
+	must(t, err)
+
 	// Another group is another network: what was found no longer holds.
 	must(t, st.SetGroup(ctx, peter, "Rack B", ids[2:]))
 	list2, err := st.Nodes(ctx, peter)

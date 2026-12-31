@@ -164,6 +164,7 @@ function blank(heading, text, action) {
 const amount = mb => mb >= 1024 ? `${(+(mb / 1024).toFixed(mb < 102400 ? 1 : 0)).toLocaleString("en")} GB` : `${mb} MB`;
 const cell = (child, className = "") => { const td = el("td", "", className); td.append(child); return td; };
 const duration = s => s < 60 ? +s.toFixed(1) + " s" : s < 3600 ? +(s / 60).toFixed(1) + " min" : +(s / 3600).toFixed(1) + " h";
+const onDay = t => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
 const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 // "5 min ago"; the exact time shows on hover.
 function since(t) {
@@ -760,7 +761,7 @@ function drawAvailable(body) {
     && (!f.gpu.checked || m.gpus > 0));
   const order = { latency: byDelay, price: (a, b) => a.amount - b.amount, size: (a, b) => b.mem - a.mem }[f.sort.value];
   shown.sort(order);
-  body.replaceChildren(...paged("machinePager", "machines", shown, 10, () => drawAvailable(body)).map(m => machineRow(m, m.id === quickest)));
+  body.replaceChildren(...paged("machinePager", "machines", besideGroup(shown, m => m.offer), 10, () => drawAvailable(body)).map(m => machineRow(m, m.id === quickest)));
   if (!shown.length) body.append(el("p", list.length ? "No machine matches these filters." : "No machine is available. Request access to a company, or add your own hardware.", "card muted"));
 }
 
@@ -791,7 +792,7 @@ function machineRow(m, best) {
   chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []));
   name.append(el("strong", m.name), el("span", [org(m.from), whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
   if (reliability(m)) name.append(el("span", reliability(m), "sub"));
-  name.append(checkLine(m));
+  name.append(...groupLine(m.offer), checkLine(m));
   if (planText(m)) name.append(el("span", planText(m), "sub ending-text"));
   const twins = m.bookable && !m.booking ? alike(m.offer).filter(o => !(o.booked ?? []).length).length : 0;
   if (twins > 1) name.append(el("span", `${twins} of this type are free to book${m.offer.group_from ? `, ${m.offer.group_off}% less from ${m.offer.group_from}` : ""}`, "sub"));
@@ -809,7 +810,7 @@ function machineRow(m, best) {
   if (m.ends_at) act.append(leavesIn(m));
   if (m.rentable && !m.ends_at && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
   if (m.booking) act.append(button("Open booking", () => openBooking(m.booking)));
-  else if (m.bookable) act.append(button("Book", () => askToBook(m.offer)));
+  else if (m.bookable) act.append(button("Book", () => askToBook(m.offer)), ...bookGroup(m.offer));
   if (m.offer?.trials && !m.ends_at && m.state === "online" && !m.booking && !lastTrial(m.id)) act.append(button("Test for free", () => tryMachine(m.offer)));
   if (!m.ends_at) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
@@ -1050,13 +1051,13 @@ function sharingState(n) {
   if (n.operator) return is("Shared", "shared", "Platform machine: it takes everyone's jobs.");
   if (me.community && n.shared) return is("Public", "shared", "Anyone with public data can use it.");
   if (!me.company && !me.admin) return is("Private", "", "Only companies can offer machines in the marketplace.");
-  if (n.partners.length) return is("Shared", "shared", "Shared with " + n.partners.map(org).join(", ") + (n.online ? "." : " when it is online."));
+  if (n.partners.length) return is(market.mine?.listed && market.mine.approved ? "Shared in marketplace" : "Shared with partners", "shared", "Used by " + n.partners.map(org).join(", ") + (n.online ? "." : ", when it is online."));
   if (me.admin) return is("No partners", "waiting", "The owner has no partner company yet.");
   if (!market.mine.listed) return is("Not published", "waiting", "Publish your company so others can find it.");
   if (!market.mine.approved) return is("In review", "waiting", "Waiting for the operator to approve your profile.");
   const asked = (market.incoming ?? []).filter(r => !r.accepted).length;
   if (asked) return is("Action needed", "waiting", `${asked} request${asked > 1 ? "s" : ""} to answer.`);
-  return is("In marketplace", "requested", "Listed. No company has asked to use it yet.");
+  return is("No partners yet", "requested", "In the marketplace. No company has asked to use it yet.");
 }
 
 function access(n) {
@@ -1232,7 +1233,7 @@ const netTrouble = n => netLines(n).all.filter(l => l.next && l.tone);
 const isChecking = n => n.reach_asked && n.online;
 
 function netRow(l) {
-  const li = el("li"), text = el("div"), state = { ok: "OK", bad: "Does not work", risk: "Risk" }[l.tone];
+  const li = el("li"), text = el("div"), state = { ok: "OK", bad: "Does not work", risk: "To check" }[l.tone];
   text.append(el("strong", l.what), el("span", l.text));
   if (l.fix) {
     const d = el("details");
@@ -1268,7 +1269,7 @@ function drawNetwork(n) {
   $("reachCheck").textContent = isChecking(n) ? "Checking…" : n.reach ? "Check again" : "Check now";
   const said = !n.online ? ["", "The server is offline, so it cannot be checked now."] : isChecking(n) ? ["", "Checking incoming and outgoing connections. This takes up to 20 seconds."]
     : reachFor === n.id && !n.reach ? ["bad", "The server did not answer. Its agent may not have updated itself yet."] : !n.reach ? ["", "Not checked yet."]
-    : bad ? ["bad", `${plural(bad, "thing")} ${bad === 1 ? "does" : "do"} not work${risk ? `, and ${plural(risk, "risk")}` : ""}. See below how to fix it.`] : risk ? ["bad", `Everything needed works. ${plural(risk, "risk")} to look at.`] : ["ok", "Everything needed works, and nothing risky was found open."];
+    : bad ? ["bad", `${plural(bad, "thing")} ${bad === 1 ? "does" : "do"} not work${risk ? `, and ${risk} to check` : ""}. See below how to fix it.`] : risk ? ["ok", `Everything needed works. ${plural(risk, "setting")} to check, below.`] : ["ok", "Everything needed works, and nothing else to check was found open."];
   [$("reachNote").className, $("reachNote").textContent] = ["reach " + said[0], said[1]];
 }
 $("useAddress").onclick = () => {
@@ -1502,16 +1503,46 @@ const offerPrice = o => !me.on_demand ? hourly(o.price) : o.spot_only ? `Spot ${
 const leavesIn = o => left(o.ends_at) ? words("sub ending-text", "Leaves in ", countdown(o.ends_at)) : el("span", "Taken back. Your On demand job finishes first.", "sub ending-text");
 
 // Partners' machines are not yours to manage, so they are listed apart.
+// Partner machines that reached each other in their owner's last check. Consumers
+// see a number: the owner's name for the group stays private.
+const linkedTo = o => o?.partner && o.connected ? offers.filter(x => x.partner && x.connected?.group === o.connected.group && x.company === o.company) : [];
+function groupLine(o) {
+  const list = linkedTo(o), net = o?.connected, able = list.filter(x => x.connected.jobs).length;
+  if (list.length < 2) return [];
+  const line = el("span", `Group ${net.group} · ${list.length} servers connected${net.mbps ? ` · ${speedText(net.mbps)} measured` : ""} on ${onDay(net.at)}${able === list.length ? "" : able > 1 ? ` · ${able} can run one job together` : " · cannot run one job together"}`, "sub linked");
+  line.title = "They stand in one private network. Their agents checked it once, on that day.";
+  return [line];
+}
+// Machines of o's group that one job can run on together, of the same type and free then.
+function teamFree(o, from, days) {
+  if (!o?.connected?.jobs || !o.bookable) return [];
+  const kind = kindOf(o);
+  return linkedTo(o).filter(x => x.connected.jobs && x.bookable && !x.booking_id && !x.ends_at && kindOf(x) === kind && (x.id === o.id || !working(x)) && freeThen(x, from, days));
+}
+function bookGroup(o) {
+  const free = canBook() ? teamFree(o, new Date(), 30) : [], count = Math.min(free.length, 50);
+  if (count < 2 || !free.includes(o)) return [];
+  const b = button(`Book ${count} together`, () => showDeal({ machine: o, start: null, days: 30, count, together: true }));
+  b.title = `${count} of this group are the same type and free for the next 30 days. One job can run on all of them.`;
+  return [b];
+}
+// Keeps the machines of a group next to each other, where its first one stands.
+function besideGroup(list, offerOf) {
+  const key = m => linkedTo(offerOf(m)).length > 1 ? offerOf(m).connected.group : m, groups = new Map();
+  for (const m of list) groups.set(key(m), [...groups.get(key(m)) ?? [], m]);
+  return [...groups.values()].flat();
+}
+
 function drawPartnerNodes() {
-  const list = me.consumer ? offers.filter(o => o.partner) : [];
+  const list = besideGroup(me.consumer ? offers.filter(o => o.partner) : [], o => o);
   $("partnerCard").hidden = !list.length;
   rows($("partnerNodes"), list, o => {
     const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
-    size.append(...typeLine(o));
+    size.append(...typeLine(o), ...groupLine(o));
     const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id)));
     if (o.booking_id) actions.append(button("Open booking", () => openBooking(o.booking_id)));
-    else if (o.bookable && canBook()) actions.append(button("Book", () => askToBook(o)));
+    else if (o.bookable && canBook()) actions.append(button("Book", () => askToBook(o)), ...bookGroup(o));
     const state = cell(badge(o.busy ? "busy" : "online"));
     actions.className = "right nowrap";
     if (o.ends_at) state.append(leavesIn(o));
@@ -1535,7 +1566,7 @@ function drawGroups() {
     const state = all ? chip("All connected", "green") : goesOn ? chip("Checking…", "blue") : asked ? chip("Not all connected", "red") : chip("Not checked");
     const title = el("h3", name + " ");
     title.append(state);
-    words.append(title, el("span", [plural(list.length, "machine"), asked && `checked ${when(asked)}`, all && list[0].connected.mbps && `at least ${speedText(list[0].connected.mbps)}`].filter(Boolean).join(" · "), "sub"));
+    words.append(title, el("span", [plural(list.length, "machine"), asked && `checked ${when(asked)}`, all && list[0].connected.mbps && `${speedText(list[0].connected.mbps)} measured`, all && `partners see it as Group ${list[0].connected.group}`].filter(Boolean).join(" · "), "sub"));
     const act = el("div", "", "row-actions");
     if (canManage()) {
       const check = button("Check private network", () => run(async () => {
@@ -1667,7 +1698,7 @@ const picked = new Set(); // servers chosen in the list
 function netChip(n) {
   if (isChecking(n)) return chip("Checking…", "blue");
   const found = netTrouble(n), bad = found.some(l => l.tone === "bad");
-  return !n.reach && !found.length ? chip("Not checked") : !found.length ? chip("OK", "green") : bad ? chip(`${found.filter(l => l.tone === "bad").length} not working`, "red") : chip(plural(found.length, "risk"), "amber");
+  return !n.reach && !found.length ? chip("Not checked") : !found.length ? chip("OK", "green") : bad ? chip(`${found.filter(l => l.tone === "bad").length} not working`, "red") : chip(`${found.length} to check`, "blue");
 }
 
 // The one thing an owner should do next about a machine. What stops it from
@@ -2956,7 +2987,7 @@ function startPrice(offer, days, count = 1) {
 }
 // Machines of the same owner that are the same in what matters, as the server picks them.
 const kindOf = o => JSON.stringify([o.company, o.cpu, o.arch, o.gpus, o.gpu_model, Math.round(o.gpu_mem_mb / 1024), Math.round(o.mem_mb / 1024), o.standard, o.confidential, o.country, o.green, o.book_auto, o.book_prices, o.group_from, o.group_off]);
-const alike = offer => offers.filter(o => o.bookable && kindOf(o) === kindOf(offer));
+const alike = (offer, kind = kindOf(offer)) => offers.filter(o => o.bookable && kindOf(o) === kind);
 const freeThen = (o, from, days) => !bookings.some(b => b.node_id === o.id && b.side === "consumer" && bookingOpen(b))
   && !(o.booked ?? []).some(p => new Date(p.from) < +from + days * DAY && new Date(p.to) > +from);
 const freeOf = (offer, from, days) => alike(offer).filter(o => o.id === offer.id || (freeThen(o, from, days) && !working(o))).length;
@@ -3038,15 +3069,18 @@ function offerTyped() {
   const m = deal.machine, offer = offers.find(o => o.id === m.id) ?? m, f = $("bookingForm").elements, company = org(m.company);
   const days = Math.floor(+f.days.value) || 0, auto = offer.book_auto, tried = triedToday(m);
   // How many there are for these days, before the price for so many.
-  const from = new Date(readOffer().start || Date.now()), most = Math.min(50, freeOf(offer, from, days));
+  const from = new Date(readOffer().start || Date.now()), team = teamFree(offer, from, days).length, most = Math.min(50, deal.together ? team : freeOf(offer, from, days));
   $("countBox").hidden = most < 2 && (+f.count.value || 1) < 2;
   f.count.max = most;
   $("countFree").textContent = `of ${most} free`;
   const net = offer.connected, linked = net ? alike(offer).filter(o => o.connected?.group === net.group && (o.id === offer.id || freeThen(o, from, days))).length : 0;
-  $("netNote").hidden = linked < 2;
-  if (linked > 1) $("netNote").textContent = `${linked} of them stand in one private network and are chosen first. Their agents checked it on ${when(net.at)}: ${[net.mbps && `at least ${speedText(net.mbps)}`, `answers within ${answerText(net.ms)}`].filter(Boolean).join(", ")}. ${net.jobs ? "One job can run on several of them together." : "Your jobs cannot use this network yet."}`;
-  $("countNote").textContent = `You get all of them or none.${offer.group_from ? ` From ${offer.group_from} machines you pay ${offer.group_off}% less.` : ""}`;
-  const count = $("countBox").hidden ? 1 : Math.floor(+f.count.value) || 0, start = startPrice(offer, days, count), each = count > 1 ? `${count} machines, ` : "";
+  $("netNote").hidden = linked < 2 && !deal.together;
+  if (linked > 1) $("netNote").textContent = `${deal.together ? "Only machines of this group are booked" : `${linked} of them stand in one private network and are chosen first`}. Their agents measured it once, on ${when(net.at)}: ${[net.mbps && speedText(net.mbps), `answers within ${answerText(net.ms)}`].filter(Boolean).join(", ")}. ${team < 2 ? "One job cannot run on several of them together." : `One job can run on ${team === 2 ? "2" : "up to " + team} of them together, but slower than that, because its traffic is encrypted. Try a short booking first.`}`;
+  else if (deal.together) $("netNote").textContent = "The other machines of this group are not free for these days. Choose fewer days or another start.";
+  $("countNote").textContent = `You get all of them or none. If one fails later, the others stay booked and paid, and a job that runs on all of them stops.${offer.group_from ? ` From ${offer.group_from} machines you pay ${offer.group_off}% less.` : ""}`;
+  const count = $("countBox").hidden ? 1 : Math.floor(+f.count.value) || 0, start = startPrice(offer, days, count);
+  $("bookingTitle").textContent = count > 1 ? `Book ${count} machines` : `Book machine #${m.id}`;
+  const each = count > 1 ? `${count} machines, ` : "";
   $("startDayBox").hidden = f.when.value !== "date";
   if (tried && f.how.value === "own" && start && auto) f.how.value = "start";
   if (!f.how.value || (!start && f.how.value === "start")) f.how.value = start ? "start" : "own";
@@ -3103,9 +3137,9 @@ async function sendOffer(m, offer, company) {
   const start = startPrice(offer, a.days, a.count), what = a.count > 1 ? `${a.count} machines` : `machine #${m.id}`;
   if (own && start) a.price = Math.min(a.price, start);
   if (offer?.book_auto && !await ask({ title: a.price === start ? `Book ${what} for ${eur(start)}?` : `Offer ${eur(a.price)} for ${what}?`,
-    text: `${plural(a.days, "day")}, ${a.start ? "from " + when(a.start) : "starting now"}.${a.price < start ? " If it is accepted, it is booked at once. You have one try in 24 hours." : ""}`,
+    text: `${deal.together && a.count > 1 ? "All in one connected group. " : ""}${plural(a.days, "day")}, ${a.start ? "from " + when(a.start) : "starting now"}.${a.price < start ? " If it is accepted, it is booked at once. You have one try in 24 hours." : ""}`,
     ok: a.price === start ? "Book now" : "Send offer", points: bindingPoints(true, a.price, a.days, company) })) return;
-  const done = await bookingCall("", { ...a, node_id: m.id });
+  const done = await bookingCall("", { ...a, node_id: m.id, together: !!deal.together && a.count > 1 });
   if (!done) return;
   showDeal({ id: done.id });
   if (location.hash.startsWith("#/market")) location.hash = "#/market/bookings";
@@ -4158,6 +4192,7 @@ function checkFit() {
   $("bookedBox").hidden = !booked;
   $("giveWay").hidden = me.on_demand || !!booked;
   if (booked) $("bookedText").textContent = `You have booked this machine until ${when(booked.ends_at)}. This job costs nothing more.`;
+  if (booked && teamOf(+f.node.value) > 1 && !f.team.checked) $("bookedText").textContent += ` ${teamOf(+f.node.value)} of your machines can work on one job together: choose it below.`;
   const group = booked?.group_id ? bookings.filter(b => b.group_id === booked.group_id && b.active).length : 0;
   $("bookedAny").hidden = group < 2 || !!f.volume.value.trim() || !!f.sshkey.value.trim() || !!+f.webport.value;
   const most = teamOf(+f.node.value);
@@ -4324,6 +4359,7 @@ $("submitForm").addEventListener("change", e => {
   if (e.target.name === "node" && chosenOffer()?.spot_only) pick("plan", "spot");
   if (e.target.name === "plan" && chosenOffer()?.spot_only && e.target.value !== "spot") pick("node", "0");
   if (e.target.name === "plan") drawCardsAgain();
+  if (e.target.name === "team" && f.team.checked) f.nodes.value = Math.max(2, teamOf(+f.node.value));
   if (e.target.name === "isolation" && chosenOffer()?.standard && e.target.value !== "standard") pick("node", "0");
   if (["node", "size", "type", "goal"].includes(e.target.name) && !RECIPES[f.type.value]) fitSize();
   checkFit();
@@ -4354,7 +4390,7 @@ function pickRow(m, title, from, best) {
     return label;
   }
   label.dataset.id = m.id;
-  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", offered(m.ssh, m.web)].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), el("span", "", "why"));
+  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", offered(m.ssh, m.web)].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), ...groupLine(m), el("span", "", "why"));
   const size = el("span", "", "size");
   size.append(el("strong", `${m.cpu} CPU · ${amount(m.mem_mb)}`), el("span", m.gpus ? `${m.gpus} GPU · ${m.arch}` : m.arch, "sub"));
   const distance = el("span", "", "distance");
@@ -4375,7 +4411,7 @@ function drawMachineCards() {
   const list = candidates().sort((a, b) => !!a.offline - !!b.offline || byDelay(a, b)), quickest = fastest(list.filter(m => !m.offline));
   whereOptions($("submitForm").elements.country, list);
   $("machineCards").replaceChildren(pickRow(null, "Automatic", "The first free machine that fits"),
-    ...list.map(m => pickRow(m, m.title, m.from, m.id === quickest)));
+    ...besideGroup(list, m => m).map(m => pickRow(m, m.title, m.from, m.id === quickest)));
 }
 
 // Says on each row what stands between the machine and this job, and which one suits it best.

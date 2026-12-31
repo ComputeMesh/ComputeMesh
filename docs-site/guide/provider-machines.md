@@ -77,7 +77,7 @@ Each machine's agent then connects to all the others at their private addresses.
 - the slowest answer time
 - the speed to one other machine, measured for one second
 
-If all of them reach each other, partners see that when they [book several machines](./bookings#book-several-machines-together), and machines of one group are chosen together first. Partners never see the group's name or your private addresses.
+If all of them reach each other, partners see it on each of these machines, such as "Group 48213 · 4 servers connected · 9.4 Gbit/s measured on 3 May", and can [book several of them together](./bookings#book-several-machines-together). The number is random. You find it next to your own name for the group, so you know which one a partner means. Partners never see the group's name or your private addresses.
 
 **What happens on your network.** For up to 2 minutes, each machine opens TCP port 26170 on its private addresses only. Whoever connects must prove that they belong to this check, with a secret that is new each time. Only test data is sent, directly between your machines. Nothing has to be open to the internet. The server passes the private addresses on and deletes them within minutes after the check.
 

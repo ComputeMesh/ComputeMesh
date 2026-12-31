@@ -654,6 +654,11 @@ ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_asked     timestamptz;
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_word      text NOT NULL DEFAULT '';
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_addresses text[];
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS links          jsonb; -- id, ok, ms and mbps for each other machine
+-- What partners see instead of the group's name. It says nothing about the machines.
+ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS link_group     int NOT NULL DEFAULT 0;
+UPDATE nodes n SET link_group=g.number FROM (SELECT account_id, pool, 10000 + floor(random()*90000)::int AS number FROM nodes
+	WHERE pool<>'' AND link_asked IS NOT NULL GROUP BY account_id, pool HAVING max(link_group)=0) g
+	WHERE n.pool=g.pool AND n.account_id IS NOT DISTINCT FROM g.account_id;
 -- One job on several machines together: one row of jobs for each, in one batch.
 ALTER TABLE nodes  ADD COLUMN IF NOT EXISTS wires          boolean NOT NULL DEFAULT false; -- its agent can connect them
 ALTER TABLE jobs   ADD COLUMN IF NOT EXISTS team_size      int NOT NULL DEFAULT 0;

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	mathrand "math/rand/v2"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -57,7 +58,7 @@ func (s *Store) SetGroup(ctx context.Context, u User, name string, nodes []int64
 		// What was found out holds for the machines as they were together.
 		_, err := tx.Exec(ctx, `WITH old AS (SELECT DISTINCT pool FROM nodes WHERE pool<>'' AND account_id IS NOT DISTINCT FROM $2::bigint AND (pool=$3 OR id=ANY($1)))
 			UPDATE nodes SET pool = CASE WHEN id=ANY($1) THEN $3 WHEN pool=$3 THEN '' ELSE pool END,
-				links=NULL, link_asked=NULL, link_word='', link_addresses=NULL
+				links=NULL, link_asked=NULL, link_word='', link_addresses=NULL, link_group=0
 			WHERE account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND (id=ANY($1) OR pool IN (SELECT pool FROM old))`, nodes, u.ID, name)
 		return err
 	})
@@ -85,8 +86,10 @@ func (s *Store) CheckGroup(ctx context.Context, u User, name string) error {
 		case busy[0]:
 			return ErrGroupBusy
 		}
-		_, err = tx.Exec(ctx, `UPDATE nodes SET link_asked=now(), link_word=$3, link_addresses=NULL, links='[]'
-			WHERE pool=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed`, name, u.ID, rand.Text())
+		// The number stays the same when a group is checked again.
+		_, err = tx.Exec(ctx, `UPDATE nodes SET link_asked=now(), link_word=$3, link_addresses=NULL, links='[]',
+				link_group=COALESCE((SELECT max(link_group) FROM nodes WHERE pool=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND link_group>0), $4)
+			WHERE pool=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed`, name, u.ID, rand.Text(), 10000+mathrand.IntN(90000))
 		return err
 	})
 }
@@ -147,18 +150,18 @@ func (s *Store) ForgetLinks(ctx context.Context) error {
 
 // Connected is what consumers learn about a machine's private network.
 type Connected struct {
-	Group int64     `json:"group"` // the same number for machines that all reach each other
-	Size  int       `json:"size"`
-	MS    float64   `json:"ms"`   // the slowest
-	Mbps  float64   `json:"mbps"` // the slowest
+	Group int64     `json:"group"`          // the same number for machines that all reach each other; no machine's own
+	Size  int       `json:"size,omitempty"` // for the owner only: it counts machines that are not shared
+	MS    float64   `json:"ms"`             // the slowest
+	Mbps  float64   `json:"mbps"`           // the slowest measured, each to one other; 0 if one was not measured
 	At    time.Time `json:"at"`
 	Jobs  bool      `json:"jobs"` // this machine can connect jobs with others over it
 }
 
 // connected is that for a machine n: every machine of its group reached every
 // other one in the last check. NULL otherwise. No name and no address is told.
-const connected = `(SELECT jsonb_build_object('group', min(m.id), 'size', count(*), 'ms', max(x.ms), 'mbps', min(x.mbps), 'at', max(m.link_asked), 'jobs', n.wires)
-	FROM nodes m, LATERAL (SELECT count(*) FILTER (WHERE (l->>'ok')::boolean) AS good, max((l->>'ms')::float8) AS ms, min(NULLIF((l->>'mbps')::float8, 0)) AS mbps
+const connected = `(SELECT jsonb_build_object('group', max(m.link_group), 'size', count(*), 'ms', max(x.ms), 'mbps', min(COALESCE(x.mbps, 0)), 'at', max(m.link_asked), 'jobs', n.wires)
+	FROM nodes m, LATERAL (SELECT count(*) FILTER (WHERE (l->>'ok')::boolean AND EXISTS (SELECT 1 FROM nodes o WHERE o.id=(l->>'id')::bigint AND o.pool=n.pool AND NOT o.removed)) AS good, max((l->>'ms')::float8) AS ms, min(NULLIF((l->>'mbps')::float8, 0)) AS mbps
 		FROM jsonb_array_elements(COALESCE(m.links, '[]')) l) x
 	WHERE n.pool<>'' AND m.pool=n.pool AND m.account_id IS NOT DISTINCT FROM n.account_id AND NOT m.removed
 	HAVING count(*) > 1 AND bool_and(x.good = (SELECT count(*) - 1 FROM nodes o WHERE o.pool=n.pool AND o.account_id IS NOT DISTINCT FROM n.account_id AND NOT o.removed)))`
