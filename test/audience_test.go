@@ -51,6 +51,14 @@ func TestAudience(t *testing.T) {
 		if len(m.Companies) != len(offers) {
 			t.Fatalf("%s sees %d companies but %d machines", u.Account, len(m.Companies), len(offers))
 		}
+		for _, o := range offers {
+			if o.Owner != *owner.ID {
+				t.Fatalf("%s sees a machine without its listed company: %+v", u.Account, o)
+			}
+			if !o.Partner && (o.ID != 0 || o.Company != "" || o.NodeType != "" || o.Connected != nil) {
+				t.Fatalf("%s is no partner but sees private details: %+v", u.Account, o)
+			}
+		}
 		return len(offers) > 0
 	}
 	who := func(names ...string) *store.Audience { return &store.Audience{Restricted: true, Companies: names} }

@@ -14,7 +14,7 @@ const selected = new Set();
 let statusTab = "all", detailTab = "summary";
 // The Jobs page holds one page from the server; the rest are paged here.
 let pageJobs = [], jobCounts = {}, matchCounts = {};
-const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, offered: 1, files: 1, accounts: 1, profiles: 1 };
+const at = { jobs: 1, bills: 1, nodes: 1, machines: 1, companies: 1, companyMachines: 1, offered: 1, files: 1, accounts: 1, profiles: 1 };
 
 async function api(path, options = {}) {
   await renew().catch(e => { signOut(e.message); throw e; });
@@ -645,6 +645,7 @@ function setSource(id) {
   for (const select of document.querySelectorAll("select.latFrom")) select.value = source();
   if ($("submit").open) { drawCardsAgain(); checkFit(); }
   drawAvailable($("mAvailable"));
+  if (!$("companyBox").hidden) drawCompany();
 }
 function drawCardsAgain() {
   const node = $("submitForm").elements.node.value;
@@ -736,12 +737,14 @@ async function drawJobLatency(job) {
 // "2 × Tesla T4 16 GB"; empty where the machine has not said what it has.
 const cardText = n => n.gpus && n.gpu_model ? `${n.gpus > 1 ? n.gpus + " × " : ""}${n.gpu_model} ${Math.round(n.gpu_mem_mb / 1024)} GB` : "";
 
+// A partner's or listed company's machine, as the rows show it.
+const offerRow = o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh, node_type: o.node_type });
 function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
     ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance, node_type: n.node_type })),
-    ...offers.filter(o => o.partner).map(o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh, node_type: o.node_type }))].sort(byDelay);
+    ...offers.filter(o => o.partner).map(offerRow)].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
   const f = $("machineFilters").elements, q = f.q.value.trim().toLowerCase();
@@ -814,8 +817,8 @@ function machineRow(m, best) {
   if (m.rentable && !m.ends_at && !me.signal_only) act.append(button("Rent cluster", () => openRent(m)));
   if (m.booking) act.append(button("Open booking", () => openBooking(m.booking)));
   else if (m.bookable) act.append(button("Book", () => askToBook(m.offer)), ...bookGroup(m.offer));
-  if (m.offer?.trials && !m.ends_at && m.state === "online" && !m.booking && !lastTrial(m.id)) act.append(button("Test for free", () => tryMachine(m.offer)));
-  if (!m.ends_at) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
+  if (m.offer?.trials && !m.look && !m.ends_at && m.state === "online" && !m.booking && !lastTrial(m.id)) act.append(button("Test for free", () => tryMachine(m.offer)));
+  if (!m.ends_at && !m.look) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
   row.append(who, specs, distance, buy);
   return row;
@@ -2568,10 +2571,17 @@ function certificateText(c) {
 
 // The page redraws every few seconds; what was unfolded stays so.
 const unfolded = new Set();
+function seeMachines(c) {
+  const a = el("a", `${plural(c.online, "machine")} online ›`, "chip green");
+  a.href = "#/market/company/" + c.id;
+  return a;
+}
 function companyCard(c, preview = false) {
   const card = el("article", "", "card company"), head = el("header", ""), name = el("div", "", "grow");
   const places = (c.countries ?? []).map(countryName).join(", ");
-  name.append(el("strong", org(c.name)), el("small", places || townText(c.profile) || "Location not stated", "muted"));
+  const title = el(c.mine || preview ? "strong" : "a", org(c.name), "companyName");
+  if (!c.mine && !preview) { title.href = "#/market/company/" + c.id; title.title = "See all their machines"; }
+  name.append(title, el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
   if (c.mine) head.append(chip("That's you", "blue"));
   else if (c.invited) head.append(chip("Invites you", "blue"));
@@ -2585,7 +2595,7 @@ function companyCard(c, preview = false) {
 
   const facts = el("div", "", "chips");
   if (c.mine) facts.append(market.mine.approved ? chip("In the marketplace", "green") : chip("In review, only you see it", "amber"));
-  if (c.online) facts.append(chip(`${plural(c.online, "machine")} online`, "green"));
+  if (c.online) facts.append(c.mine || preview ? chip(`${plural(c.online, "machine")} online`, "green") : seeMachines(c));
   if (c.online > c.standard) facts.append(chip("Isolated (VM)", "blue"));
   if (c.standard) facts.append(chip("Standard (gVisor)"));
   if (c.certificate) facts.append(chip("Checked data centre", "blue"));
@@ -2648,6 +2658,22 @@ for (const [form, name, redraw] of [["machineFilters", "machines", () => drawAva
   $(form).onsubmit = e => e.preventDefault();
 }
 
+// One company with all its machines that are on. Before a partnership they have
+// no numbers, and nothing can be started on them.
+const companyOf = id => (market.companies ?? []).find(c => c.id === id);
+function drawCompany() {
+  const c = companyOf(+location.hash.split("/")[3]);
+  if (!c) return;
+  if (me.consumer && !latencyLoaded) loadLatency().then(drawCompany, () => {});
+  const partner = c.status === "partner" && !c.paused;
+  const list = offers.filter(o => o.owner === c.id).map((o, i) => o.partner && me.consumer ? offerRow(o) : { ...offerRow(o), name: o.id ? `Machine #${o.id}` : `Machine ${i + 1}`, from: c.name, look: true, rentable: false, bookable: false });
+  $("companyTop").replaceChildren(companyCard(c));
+  $("companyCount").textContent = plural(list.length, "machine") + " online";
+  $("companyHint").textContent = c.paused ? "They paused your company, so new jobs do not start here for now." : partner ? me.consumer ? "You can run jobs on these machines." : "Your company can run jobs on these machines." : "You can compare these machines now. To use them, request access first.";
+  const best = fastest(list), page = paged("companyMachinePager", "companyMachines", besideGroup(list, m => m.offer), 10, drawCompany);
+  $("companyMachines").replaceChildren(...page.map(m => machineRow(m, m.id && m.id === best)), ...list.length ? [] : [el("p", "None of their machines is available right now.", "card muted")]);
+}
+
 function described(c) {
   const td = el("td", [c.about, c.notes && `Note: ${c.notes}`].filter(Boolean).join(" · "));
   td.append(profileFacts(c.profile));
@@ -2677,25 +2703,27 @@ function drawMarket() {
         : actions(button("Remove badge", () => answer({ id: c.id, revoke: true }), "ghost danger"))], "");
   }
   if (me.admin) {
-    for (const id of ["tryCard", "watchCard", "mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "bookingsBox"]) $(id).hidden = true;
+    for (const id of ["tryCard", "watchCard", "mTabs", "mView", "mPath", "directoryCard", "companyBox", "mAvailableCard", "offerBox", "bookingsBox"]) $(id).hidden = true;
     return;
   }
   // Each view has its own address, so links and the Back button work.
   const selling = me.provider;
   const mayOffer = selling || me.company_admin;
   const wanted = location.hash.split("/")[2] || "companies";
-  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings"].includes(wanted) ? "companies" : wanted;
+  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings", "company"].includes(wanted) || (wanted === "company" && !companyOf(+location.hash.split("/")[3])) ? "companies" : wanted;
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
-  const finding = view === "companies" || view === "machines";
+  const finding = view === "companies" || view === "machines" || view === "company";
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
     ...me.pricing ? [["bookings", toAnswer() ? `Bookings · ${toAnswer()} to answer` : "Bookings"]] : []], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
   $("mView").hidden = !finding || !me.consumer;
-  tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`]], view, go);
+  tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`]], view === "company" ? "companies" : view, go);
   // How it works, until there is a first partner.
   $("mPath").hidden = view !== "companies" || !me.consumer || (m.companies ?? []).some(c => c.status === "partner");
-  $("watchCard").hidden = !finding || !me.consumer || !me.company;
-  $("tryCard").hidden = !finding || !me.consumer || !trials.length;
+  $("companyBox").hidden = view !== "company";
+  if (view === "company") drawCompany();
+  $("watchCard").hidden = !finding || view === "company" || !me.consumer || !me.company;
+  $("tryCard").hidden = !finding || view === "company" || !me.consumer || !trials.length;
   if (finding) { drawWatches(); drawTrials(); }
   $("directoryCard").hidden = view !== "companies";
   $("mAvailableCard").hidden = view !== "machines";

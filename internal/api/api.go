@@ -1605,7 +1605,8 @@ func (s *Server) capacity(w http.ResponseWriter, r *http.Request, u store.User) 
 			return
 		}
 		if !s.Sched.Community {
-			offers = slices.DeleteFunc(offers, func(o store.Offer) bool { return !o.Partner })
+			// Those of a listed company can be looked at before asking for access.
+			offers = slices.DeleteFunc(offers, func(o store.Offer) bool { return !o.Partner && o.Owner == 0 })
 		}
 	}
 	reply(w, offers)

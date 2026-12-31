@@ -237,6 +237,8 @@ type Offer struct {
 	Trials      bool         `json:"trials"`      // partners only: the caller may test it for free
 	Connected   *Connected   `json:"connected"`   // partners only: to others over a private network
 	NodeType    string       `json:"node_type"`   // partners only
+	// Owner is the company, as the marketplace shows it; 0 if it is not listed there.
+	Owner int64 `json:"owner"`
 }
 
 // partnered says whether a machine's owner (n) shares with the company $1.
@@ -262,7 +264,8 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		COALESCE((SELECT b.id FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now() LIMIT 1), 0),
 		checked - 'error', checked_at, CASE WHEN w.partner THEN `+planned+` ELSE `+planned+` - 'note' END,
 		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR w.partner), CASE WHEN w.partner THEN `+connected+` END,
-		CASE WHEN n.account_id IS NULL OR w.partner THEN node_type ELSE '' END
+		CASE WHEN n.account_id IS NULL OR w.partner THEN node_type ELSE '' END,
+		CASE WHEN w.partner OR n.account_id = ANY(ARRAY(SELECT v.account_id FROM listings v WHERE v.listed AND v.approved)) THEN n.account_id ELSE 0 END
 		FROM nodes n CROSS JOIN LATERAL (SELECT `+partnered+` AS partner OFFSET 0) w -- once for each machine
 		WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
