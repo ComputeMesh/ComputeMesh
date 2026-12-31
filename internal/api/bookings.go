@@ -136,6 +136,8 @@ var noticePage = map[string][2]string{
 	"free":        {"Open marketplace", "market"},
 	"credit":      {"Open billing", "billing"},
 	"certificate": {"Open marketplace", "market/offer"},
+	"invite":      {"See the invitation", "market/partners"},
+	"partner":     {"Open partners", "market/partners"},
 	"profile":     {"Open company profile", "market/offer"},
 	"check":       {"Open hardware", "hardware"},
 }

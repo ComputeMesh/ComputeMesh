@@ -99,23 +99,64 @@ func TestAudience(t *testing.T) {
 		t.Fatal("an older program opened the offer to everyone")
 	}
 
-	// A partner stays one, and still sees the provider, when it leaves the list.
-	must(t, st.RequestPartner(ctx, *owner.ID, "research", "x", 0))
-	must(t, st.SetListing(ctx, *owner.ID, "servers", true, who()))
-	if !sees(friend) {
-		t.Fatal("a company that asked lost sight of the provider")
+	// Each of them hears of an invitation once, and only from an approved offer.
+	invited := func() (n int) {
+		must(t, st.Tick(ctx))
+		must(t, st.DB.QueryRow(ctx, `SELECT count(*) FROM notices WHERE kind='invite' AND account_id=$1`, friend.ID).Scan(&n))
+		return n
 	}
-	must(t, st.AcceptPartner(ctx, *owner.ID, "research", "x"))
+	if n := invited(); n != 1 {
+		t.Fatal("invitations: ", n)
+	}
+
+	// Declining takes it off the list. A second invitation is not announced.
+	must(t, st.DeclineInvite(ctx, *owner.ID, "research"))
+	if err := st.DeclineInvite(ctx, *owner.ID, "research"); !errors.Is(err, store.ErrNotFound) || sees(friend) {
+		t.Fatal("declined, but still invited: ", err)
+	}
+	must(t, st.SetListing(ctx, *owner.ID, "servers", true, who("research")))
+	if n := invited(); n != 1 {
+		t.Fatal("told again: ", n)
+	}
+
+	// Accepting the terms is enough, but it must be the terms of today.
+	if err := st.RequestPartner(ctx, *owner.ID, "research", "x", 7); !errors.Is(err, store.ErrTermsChanged) {
+		t.Fatal("joined with other terms: ", err)
+	}
+	must(t, st.RequestPartner(ctx, *owner.ID, "research", "x", 0))
+	m, err = st.Market(ctx, friend)
+	must(t, err)
+	if c := m.Companies[0]; c.Status != "partner" || c.Invited || c.AcceptedAt == nil || c.Agreement == nil {
+		t.Fatalf("not a partner after accepting the invitation: %+v", c)
+	}
 	job.Public, job.AccountID = false, friend.ID
 	_, err = st.CreateJob(ctx, job)
 	must(t, err)
 	lease, err := sched.Claim(ctx, node)
 	must(t, err)
 	must(t, sched.Complete(ctx, lease.ID, node, scheduler.Result{Success: true}, "out"))
-	must(t, st.EndPartner(ctx, *owner.ID, "research"))
-	if sees(friend) {
-		t.Fatal("still visible after the partnership ended")
+
+	// A partner stays one when it leaves the list.
+	must(t, st.SetListing(ctx, *owner.ID, "servers", true, who()))
+	if !sees(friend) {
+		t.Fatal("a partner lost sight of the provider")
 	}
+	// Ending it ends the invitation too, or the company could come back by itself.
+	must(t, st.SetListing(ctx, *owner.ID, "servers", true, who("research")))
+	must(t, st.EndPartner(ctx, *owner.ID, "research"))
+	if err := st.RequestPartner(ctx, *owner.ID, "research", "x", 0); !errors.Is(err, store.ErrNotFound) || sees(friend) {
+		t.Fatal("came back after the partnership ended: ", err)
+	}
+
+	// Inviting works for an offer that everyone sees, too. Others still have to ask.
+	must(t, st.SetListing(ctx, *owner.ID, "servers", true, &store.Audience{Companies: []string{"research"}}))
+	for company, want := range map[string]bool{"research": true, "sales": false} {
+		must(t, st.RequestPartner(ctx, *owner.ID, company, "x", 0))
+		if joined, err := st.Partnered(ctx, *owner.ID, company); err != nil || joined != want {
+			t.Fatal(company, joined, err)
+		}
+	}
+	must(t, st.EndPartner(ctx, *owner.ID, "sales"))
 
 	// Opening it to all shows it, and its machine takes public jobs again.
 	must(t, st.SetListing(ctx, *owner.ID, "servers", true, &store.Audience{}))

@@ -32,7 +32,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
 
 **New**
-- [Choose who can find you](./providers#choose-who-can-find-you): show your offer only to companies you choose. The list stays private.
+- [Invite companies](./providers#invite-companies): they accept your conditions and can start at once. You can show your offer [only to them](./providers#choose-who-can-find-you), and the list stays private.
+- A guide to [running Qwen](./guide-qwen), an open language model.
 - [Use it inside your company](./internal-use): how to run ComputeMesh for your own departments. `MESH_BILLING=0` in `deploy/hosted` switches prices off.
 - [One job on several machines](./teams): machines you booked in one private network work together as `node-1`, `node-2` and so on, over a closed and encrypted network of their own.
 - [Group machines](./providers#group-machines-in-one-private-network) that stand in one private network, and check that they reach each other and how fast. Partners see the result when they book several.

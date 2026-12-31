@@ -367,6 +367,14 @@ ALTER TABLE partners ADD COLUMN IF NOT EXISTS requested_at timestamptz;
 -- A provider can show itself to chosen companies only: their short names, in small letters.
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS restricted boolean NOT NULL DEFAULT false;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS allowed text[] NOT NULL DEFAULT '{}';
+-- The names in allowed are invitations. A company is told of one only once by the
+-- same provider, also if it is invited again, so nobody can send it spam.
+CREATE TABLE IF NOT EXISTS invites (
+  owner   bigint NOT NULL REFERENCES accounts,
+  invited bigint NOT NULL REFERENCES accounts,
+  told_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner, invited)
+);
 -- Whether a provider hides from an account. Companies it already deals with still see it.
 CREATE OR REPLACE FUNCTION hidden_from(owner bigint, viewer bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM listings v WHERE v.account_id = $1 AND v.restricted AND NOT EXISTS (

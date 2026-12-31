@@ -27,8 +27,8 @@ A scheduler for one large cluster, such as Slurm or Kubernetes, may suit you bet
 A department with an account of its own works like a company. Its files, jobs and keys are separate from the others.
 
 1. The department that owns machines publishes its offer, and you approve it under **Administration**.
-2. If not everyone should see the offer, it chooses [Only companies I choose](./providers#choose-who-can-find-you).
-3. The other department requests access and accepts the conditions, and the owner accepts the request.
+2. It [invites the departments](./providers#invite-companies) that may use its machines. If the others should not see the offer, it chooses **Only companies I invite**.
+3. An invited department accepts the conditions. Others can request access if they see the offer, and the owner decides.
 4. From then on its jobs run on those machines. The owner can take a machine back at any time, with 2 minutes' notice.
 
 ## Where data goes

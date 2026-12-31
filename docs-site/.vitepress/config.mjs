@@ -50,6 +50,7 @@ export default defineConfig({
         { text: "Job, pod or booking", link: "/guide/compare" },
         { text: "Text from a PDF", link: "/guide/example" },
         { text: "Speech to text on a GPU", link: "/guide/guide-speech" },
+        { text: "Run Qwen, an open model", link: "/guide/guide-qwen" },
         { text: "Your Python script", link: "/guide/guide-script" },
         { text: "Long work that survives a stop", link: "/guide/guide-resume" },
       ] },

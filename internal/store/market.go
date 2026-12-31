@@ -33,6 +33,7 @@ type Company struct {
 	Broken      int          `json:"bookings_broken"` // that it ended without the notice
 	Logo        string       `json:"logo"`            // its hash; "" is none
 	Certificate *Certificate `json:"certificate"`     // of its data centre, checked by the operator; nil: none
+	Invited     bool         `json:"invited"`         // it invited the caller, who has not answered
 }
 
 // Card counts one kind of graphics card. The model is empty when unknown.
@@ -52,8 +53,9 @@ type Listing struct {
 	Audience *Audience `json:"audience,omitempty"`
 }
 
-// Audience says which companies see a provider that hides from the others:
-// hidden_from in the schema decides it. The names are never checked, or a
+// Audience names the companies a provider invites. They become its partners when
+// they accept its terms. If it is restricted, no others see the provider:
+// hidden_from in the schema decides that. The names are never checked, or a
 // provider could find out which companies are here.
 type Audience struct {
 	Restricted bool     `json:"restricted"`
@@ -133,7 +135,8 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 			FROM (SELECT gpu_model, gpu_mem_mb, sum(gpus) AS cards FROM nodes n WHERE `+usable+` AND gpus > 0 GROUP BY 1, 2) c), '[]'),
 		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1),
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.state='ended' AND NOT b.broken)::int,
-		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`
+		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`,
+		lower($2) = ANY(v.allowed) AND p.accepted IS NOT TRUE
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved AND NOT hidden_from(a.id, $1)) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -227,17 +230,29 @@ func (s *Store) SetTerms(ctx context.Context, account int64, t Terms) error {
 const open = `account_id=$1 AND listed AND approved AND NOT hidden_from(account_id, (SELECT id FROM accounts WHERE external_id='company:' || $2::text))`
 
 // RequestPartner asks a listed company to take the caller's jobs, accepting the
-// given version of its terms.
+// given version of its terms. If that company invited the caller, they are
+// partners at once.
 func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by string, version int) error {
-	tag, err := s.DB.Exec(ctx, `INSERT INTO partners (owner, company, accepted, agreement, requested_by, requested_at)
-		SELECT account_id, $2, false, terms, $3, now() FROM listings
+	var asked int
+	err := s.DB.QueryRow(ctx, `WITH old AS (SELECT accepted FROM partners WHERE owner=$1 AND company=$2),
+		put AS (INSERT INTO partners (owner, company, accepted, agreement, requested_by, requested_at, accepted_by, accepted_at)
+		SELECT account_id, $2, invited, terms, $3, now(), CASE WHEN invited THEN 'invitation' END, CASE WHEN invited THEN now() END
+		FROM listings CROSS JOIN LATERAL (SELECT lower($2) = ANY(allowed) AS invited) i
 		WHERE `+open+` AND terms_version=$4
 		ON CONFLICT (owner, company) DO UPDATE SET
 			agreement    = CASE WHEN partners.accepted THEN partners.agreement ELSE excluded.agreement END,
 			requested_by = CASE WHEN partners.accepted THEN partners.requested_by ELSE excluded.requested_by END,
-			requested_at = CASE WHEN partners.accepted THEN partners.requested_at ELSE excluded.requested_at END`,
-		owner, company, by, version)
-	if err != nil || tag.RowsAffected() > 0 {
+			requested_at = CASE WHEN partners.accepted THEN partners.requested_at ELSE excluded.requested_at END,
+			accepted     = partners.accepted OR excluded.accepted,
+			accepted_by  = COALESCE(partners.accepted_by, excluded.accepted_by),
+			accepted_at  = COALESCE(partners.accepted_at, excluded.accepted_at)
+		RETURNING accepted),
+		told AS (INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
+			SELECT $1, 0, 'partner', $5 || ' accepted your invitation', $5 || ' can now run jobs on the machines you offer.', false
+			FROM put WHERE accepted AND NOT EXISTS (SELECT 1 FROM old WHERE accepted))
+		SELECT count(*) FROM put`,
+		owner, company, by, version, CompanyLabel(company)).Scan(&asked)
+	if err != nil || asked > 0 {
 		return err
 	}
 	var listed bool
@@ -250,6 +265,53 @@ func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by str
 	return ErrNotFound
 }
 
+// Partnered says whether a company may use another one's machines.
+func (s *Store) Partnered(ctx context.Context, owner int64, company string) (yes bool, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM partners WHERE owner=$1 AND company=$2 AND accepted)`, owner, company).Scan(&yes)
+	return yes, err
+}
+
+// uninvite takes a company off a provider's list.
+const uninvite = `UPDATE listings SET allowed = array_remove(allowed, lower($2)) WHERE account_id=$1 AND lower($2) = ANY(allowed)`
+
+// DeclineInvite is an invited company's no. The provider is told.
+func (s *Store) DeclineInvite(ctx context.Context, owner int64, company string) error {
+	return s.changed(ctx, `WITH gone AS (`+uninvite+` RETURNING account_id)
+		INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
+		SELECT account_id, 0, 'partner', $3 || ' declined your invitation', $3 || ' is no longer on your list.', false FROM gone`, owner, company, CompanyLabel(company))
+}
+
+// tellInvited tells companies that a provider invited them, once it is approved.
+func (s *Store) tellInvited(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH told AS (INSERT INTO invites (owner, invited)
+			SELECT a.id, c.id FROM listings v JOIN accounts a ON a.id=v.account_id AND NOT a.suspended
+			JOIN accounts c ON c.external_id LIKE 'company:%' AND lower(substr(c.external_id, 9)) = ANY(v.allowed) AND NOT c.suspended AND c.id <> a.id
+			WHERE v.listed AND v.approved AND NOT EXISTS (SELECT 1 FROM partners p WHERE p.owner=a.id AND 'company:' || p.company = c.external_id)
+			ON CONFLICT DO NOTHING RETURNING owner, invited)
+			SELECT a.name AS provider, t.invited FROM told t JOIN accounts a ON a.id=t.owner`)
+		if err != nil {
+			return err
+		}
+		type invite struct {
+			Provider string
+			Invited  int64
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[invite])
+		if err != nil {
+			return err
+		}
+		for _, i := range list {
+			if _, err := tx.Exec(ctx, `INSERT INTO notices (account_id, node_id, kind, title, text, mailed) VALUES ($1, 0, 'invite', $2,
+				'Read their conditions in the marketplace, then accept or decline. Nothing starts and nothing is paid until you run a job.', false)`,
+				i.Invited, CompanyLabel(i.Provider)+" invites you to use their machines"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // AcceptPartner is the owner's yes to a request.
 func (s *Store) AcceptPartner(ctx context.Context, owner int64, company, by string) error {
 	return s.changed(ctx, `UPDATE partners SET accepted=true,
@@ -257,7 +319,8 @@ func (s *Store) AcceptPartner(ctx context.Context, owner int64, company, by stri
 		WHERE owner=$1 AND company=$2`, owner, company, by)
 }
 
-// EndPartner declines, withdraws or ends a partnership.
+// EndPartner declines, withdraws or ends a partnership. An invitation ends with
+// it, or the company could come back by itself.
 func (s *Store) EndPartner(ctx context.Context, owner int64, company string) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if err := leavePartner(ctx, tx, owner, company); err != nil {
@@ -266,6 +329,9 @@ func (s *Store) EndPartner(ctx context.Context, owner int64, company string) err
 		tag, err := tx.Exec(ctx, `DELETE FROM partners WHERE owner=$1 AND company=$2`, owner, company)
 		if err == nil && tag.RowsAffected() == 0 {
 			return ErrNotFound
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, uninvite, owner, company)
 		}
 		return err
 	})

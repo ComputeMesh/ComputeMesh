@@ -849,6 +849,8 @@ function toDo() {
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
   if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/market/partners"]);
+  const invited = me.company_admin ? invitations() : [];
+  if (invited.length) list.push([`${invited.map(c => org(c.name)).join(", ")} ${invited.length === 1 ? "invites" : "invite"} you to use their machines`, "Read the conditions, then accept or decline.", "Answer", "#/market/partners"]);
   if (toAnswer()) { const b = together(bookings).find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of ${b.all ? `${b.all.length} machines` : `machine #${b.node_id}`}` : `${toAnswer()} booking offers to answer`, "Accept or decline.", "Answer", "#/market/bookings"]); }
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
   if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
@@ -1435,8 +1437,8 @@ async function askReclaim(n) {
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
-const NOTICE_PAGES = { booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
+const NOTICE_KINDS = { invite: ["Invitation", "+"], partner: ["Partner", "+"], check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_PAGES = { invite: ["Open partners", "#/market/partners"], partner: ["Open partners", "#/market/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -2349,12 +2351,18 @@ const terms = who => [`${who} can read the data of jobs that run on its machines
 const requestAccess = async c => await ask({ title: `Request access to ${org(c.name)}`,
   text: "They must accept before any of your jobs run on their machines.", points: [...termLines(c.terms), ...terms(org(c.name))],
   consent: "I accept these terms for my company", ok: "Send request" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`Request sent to ${org(c.name)}. Waiting for them to accept. You can follow it under Partners.`));
+const joinInvited = async c => await ask({ title: `Accept the invitation of ${org(c.name)}?`,
+  text: "Your jobs can then run on their machines. You need no further answer from them.", points: [...termLines(c.terms), ...terms(org(c.name))],
+  consent: "I accept these terms for my company", ok: "Accept invitation" }) && send("requests", { owner: c.id, terms: true, terms_version: c.terms_version }).then(() => marketNote(`${org(c.name)} is now your partner.`));
+const declineInvite = async c => await ask({ title: `Decline the invitation of ${org(c.name)}?`, text: "They are told. If they show their offer only to invited companies, you no longer see it.",
+  ok: "Decline", danger: true }) && send("requests", { owner: c.id, end: true });
+const invitations = () => (market.companies ?? []).filter(c => c.invited);
 const acceptPartner = async company => await ask({ title: `Accept ${org(company)}?`,
   text: "Their jobs can then run on all the machines you offer.", points: [...termLines(market.incoming?.find(r => r.company === company)?.agreement), `Your company can read the data of ${org(company)}'s jobs that run on your machines, and must handle it responsibly.`,
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
     "Your machine is released when each job ends.", "Either side can end the partnership at any time."],
   consent: "I accept these terms for my company", ok: "Accept partner" }) && send("incoming", { company, accept: true, terms: true });
-const endUse = async company => await ask({ title: `Stop sharing with ${org(company)}?`, text: "Their new jobs will no longer run on your machines.",
+const endUse = async company => await ask({ title: `Stop sharing with ${org(company)}?`, text: "Their new jobs will no longer run on your machines, and an invitation you sent them ends.",
   ok: "End partnership", danger: true }) && send("incoming", { company });
 const actions = (...buttons) => { const td = el("td", "", "right"); td.append(...buttons); return td; };
 // What a company states about itself, or nothing.
@@ -2412,7 +2420,8 @@ function companyCard(c, preview = false) {
   const places = (c.countries ?? []).map(countryName).join(", ");
   name.append(el("strong", org(c.name)), el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
-  if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
+  if (c.invited) head.append(chip("Invites you", "blue"));
+  else if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
 
   // Only machines that are on now count, so say that instead of "no GPU".
   const has = c.online ? el("dl", "", "offers") : el("p", "No machines available right now.", "offers none"), cards = cardsText(c.cards);
@@ -2442,7 +2451,8 @@ function companyCard(c, preview = false) {
   else if (c.status === "partner") {
     if (me.consumer) foot.append(runWith(c));
     if (me.company_admin) foot.append(...dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]]).childNodes);
-  } else if (!me.company_admin) foot.append(el("span", c.status ? "Waiting for their answer" : "Your company admin can request access", "muted"));
+  } else if (c.invited && me.company_admin) foot.append(button("Decline", () => declineInvite(c)), button("Accept", () => joinInvited(c), ""));
+  else if (!me.company_admin) foot.append(el("span", c.invited ? "Your company admin can accept the invitation" : c.status ? "Waiting for their answer" : "Your company admin can request access", "muted"));
   else foot.append(c.status ? button("Withdraw request", () => endAccess(c)) : button("Request access", () => requestAccess(c), ""));
   card.append(head, el("p", c.about || c.profile.about || "No description yet.", "about"), has, facts, profileFacts({ ...c.profile, location: places ? c.profile.location : "", country: places ? c.profile.country : "" }), ...c.certificate ? [certificateText(c.certificate)] : [], ...lines.length ? [deal] : [], foot);
   return card;
@@ -2458,8 +2468,8 @@ function drawCompanies() {
     && (!f.online.checked || c.online > 0));
   form.hidden = !companies.length;
   $("clearCompanies").hidden = !(q || f.where.value || f.level.value || f.gpu.checked || f.online.checked);
-  // Partners first, then whoever is online, then whoever has a GPU.
-  const rank = c => (c.status === "partner") * 4 + !!c.online * 2 + !!c.cards?.length;
+  // Invitations first, then partners, then whoever is online, then whoever has a GPU.
+  const rank = c => !!c.invited * 8 + (c.status === "partner") * 4 + !!c.online * 2 + !!c.cards?.length;
   shown.sort((a, b) => rank(b) - rank(a));
   const list = paged("companyPager", "companies", shown, 12, drawCompanies);
   $("mCompanies").replaceChildren(...list.length ? list.map(c => companyCard(c))
@@ -2513,7 +2523,7 @@ function drawMarket() {
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
   const finding = view === "companies" || view === "machines";
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
-    ["partners", asked.length && me.company_admin ? `Partners · ${asked.length} to answer` : "Partners"],
+    ["partners", asked.length + invitations().length && me.company_admin ? `Partners · ${asked.length + invitations().length} to answer` : "Partners"],
     ...me.pricing ? [["bookings", toAnswer() ? `Bookings · ${toAnswer()} to answer` : "Bookings"]] : []], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
   $("mView").hidden = !finding || !me.consumer;
@@ -2675,22 +2685,22 @@ function drawProfiles() {
 }
 
 // ---- your offer ----
-let audience = []; // short names of the companies that may find this one
+let audience = []; // short names of the companies this one invites
 function drawAudience() {
-  const partners = new Map((market.incoming ?? []).map(r => [r.company.toLowerCase(), r.accepted])), some = $("offerForm").elements.audience.value === "some";
-  $("audienceList").hidden = !some;
+  const partners = new Map((market.incoming ?? []).map(r => [r.company.toLowerCase(), r.accepted])), m = market.mine, saved = m?.audience?.companies ?? [];
+  const state = name => partners.get(name) ? "Partner" : partners.has(name) ? "Has asked for access. Answer under Partners" : !saved.includes(name) ? "Save to invite" : m.listed && m.approved ? "Invited, no answer yet" : "Invited once your offer is approved";
   $("audienceKnown").replaceChildren(...[...new Set([...partners.keys(), ...(market.companies ?? []).map(c => c.name)])].filter(c => !audience.includes(c)).map(c => new Option(org(c), c)));
-  const now = JSON.stringify([audience, [...partners]]), list = $("audienceChosen");
+  const now = JSON.stringify(audience.map(name => [name, state(name)])), list = $("audienceChosen");
   if (list.dataset.shown === now) return; // keeps the focus on a button
   list.dataset.shown = now;
   list.replaceChildren(...audience.map(name => {
     const li = el("li"), words = el("div"), remove = button("Remove", () => { audience = audience.filter(c => c !== name); audienceTyped(); });
     remove.type = "button";
     remove.ariaLabel = `Remove ${name}`;
-    words.append(el("strong", org(name)), el("span", name, "sub"));
-    li.append(words, el("span", partners.get(name) ? "Partner" : partners.has(name) ? "Has asked for access" : "Has not asked yet", "muted"), remove);
+    words.append(el("strong", org(name)), el("span", name, "sub"), el("span", state(name), "muted"));
+    li.append(words, remove);
     return li;
-  }), ...audience.length ? [] : [el("li", "Nobody yet, so no new company can find you.", "muted")]);
+  }), ...audience.length ? [] : [el("li", "Nobody invited yet.", "muted")]);
 }
 const audienceTyped = () => { $("offerForm").oninput(); drawAudience(); };
 function addAudience() {
@@ -2702,7 +2712,6 @@ function addAudience() {
 }
 $("audienceAdd").onclick = addAudience;
 $("audienceName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addAudience(); } };
-for (const i of document.querySelectorAll('#audienceBox input[type="radio"]')) i.onchange = () => drawAudience();
 const canOffer = n => (n.isolated || n.sandboxed) && !n.private && !n.blocked;
 function drawOffer() {
   const f = $("offerForm"), m = market;
@@ -2732,7 +2741,7 @@ function drawOffer() {
     ["Approval by the operator", !!(m.mine.listed && m.mine.approved), m.mine.listed ? "Waiting for the operator. Nothing for you to do." : "Starts when you show your company."],
   ];
   const left = steps.filter(s => !s[1]).length;
-  $("offerTitle").textContent = left ? `${plural(left, "step")} left` : m.mine.audience?.restricted ? `Only ${plural(m.mine.audience.companies.length, "chosen company").replace("companys", "companies")} and your partners can find you` : "You are in the marketplace";
+  $("offerTitle").textContent = left ? `${plural(left, "step")} left` : m.mine.audience?.restricted ? "Only companies you invite and your partners can find you" : "You are in the marketplace";
   $("offerChecks").replaceChildren(...steps.map(checkRow));
   rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawOffer), n => {
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}`);
@@ -3114,7 +3123,7 @@ const breaks = (n, later) => (later ? (n.booked ?? []).length : n.booked_by) ? [
 // ---- partners ----
 function drawPartners() {
   const m = market, admin = me.company_admin, asked = (m.incoming ?? []).filter(r => !r.accepted), using = (m.incoming ?? []).filter(r => r.accepted);
-  const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested");
+  const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested" && !c.invited);
   const block = tableCard;
   const does = (...buttons) => { const box = el("div", "", "row-actions"); box.append(...buttons); return cell(box, "right"); };
   const shown = [
@@ -3122,6 +3131,9 @@ function drawPartners() {
       r => [partnerCell(r.company, r, `Asked to use your machines on ${onDate(r.requested_at)}`),
         does(...admin ? [button("Decline", async () => await ask({ title: `Decline ${org(r.company)}?`, text: "They are told by email. They can ask again.", ok: "Decline", danger: true }) && send("incoming", { company: r.company })),
           button("Accept", () => acceptPartner(r.company), "")] : [el("span", "Your company admin answers", "muted")])], "urgent"),
+    ...block("Invitations for you", "Accept their conditions and you can run jobs at once.", invitations(),
+      c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${me.pricing && c.price_from ? ` · from ${price2(c.price_from)} per hour` : ""}`),
+        does(...admin ? [button("Decline", () => declineInvite(c)), button("Accept", () => joinInvited(c), "")] : [el("span", "Your company admin answers", "muted")])], "urgent"),
     ...block("Companies whose machines you use", "", theirs, c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${c.accepted_at ? ` · partner since ${onDate(c.accepted_at)}` : ""}`),
       ...me.consumer ? [does(runWith(c))] : [],
       ...admin ? [dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]])] : []]),
@@ -3850,7 +3862,7 @@ async function refresh() {
     $(id).title = plural(n, what) + " waiting for your answer";
     return n;
   };
-  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length + !!market.profile_new?.operator : 0, "partnership request")
+  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length + invitations().length + !!market.profile_new?.operator : 0, "partnership request")
     + toAnswer()
     + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length + (market.profiles ?? []).filter(c => c.change && !c.change.operator).length + (market.logos ?? []).length + (market.certificates ?? []).length : 0, "profile, logo or certificate");
   // Requests of ours that were accepted since this browser last showed them.
@@ -4129,7 +4141,7 @@ const TEMPLATES = { // id: [title, what you get]
   "notebook": ["Notebook", "JupyterLab in your browser"],
   "python": ["Run Python script", ".py or .zip"],
   "gpu-speech-to-text": ["Speech to text", "Audio in, transcript out"],
-  "gpu-generate": ["Answer prompts", "Small language model"],
+  "gpu-generate": ["Answer prompts", "Qwen 2.5 (0.5B), a small open model"],
   "gpu-video-720p": ["Convert video on GPU", "720p MP4"],
 };
 

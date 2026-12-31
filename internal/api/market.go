@@ -77,7 +77,7 @@ func (s *Server) listing(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 }
 
-// checkAudience tidies the names of the companies that may see a provider. It
+// checkAudience tidies the names of the companies a provider invites. It
 // does not say whether they are here: that would tell who else is.
 func checkAudience(a *store.Audience) string {
 	for i, name := range a.Companies {
@@ -120,7 +120,8 @@ func checkTerms(t *store.Terms) string {
 
 const terms = "accept the terms: the company that owns a machine can read the data of jobs that run on it"
 
-// request asks another company to share, or withdraws with "end".
+// request asks another company to share or accepts its invitation. With "end" it
+// withdraws or declines.
 func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
 		Owner   int64 `json:"owner"`
@@ -135,6 +136,9 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 	switch {
 	case req.End:
 		err = s.Sched.EndPartner(r.Context(), req.Owner, u.Account)
+		if errors.Is(err, store.ErrNotFound) {
+			err = s.Sched.DeclineInvite(r.Context(), req.Owner, u.Account)
+		}
 	case !req.Terms:
 		http.Error(w, terms, http.StatusBadRequest)
 		return
@@ -153,7 +157,12 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		return
 	}
 	if !req.End {
-		if owner, err := s.Sched.AccountName(r.Context(), req.Owner); err != nil {
+		// Someone invited has nothing to wait for: a notice tells the provider.
+		if joined, err := s.Sched.Partnered(r.Context(), req.Owner, u.Account); err != nil {
+			log.Print("email: ", err)
+		} else if joined {
+			return
+		} else if owner, err := s.Sched.AccountName(r.Context(), req.Owner); err != nil {
 			log.Print("email: ", err)
 		} else {
 			s.tellAdmins(r.Context(), owner, message{subject: store.CompanyLabel(u.Account) + " asks to use your machines",

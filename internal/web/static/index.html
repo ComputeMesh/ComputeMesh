@@ -339,7 +339,7 @@
           <form class="card" id="offerForm" hidden>
             <h2>About your company</h2>
             <p class="muted">Companies you work with, or ask for access, see this. The operator looks at each change before it is published.</p>
-            <p class="muted">Your short name is <code id="shortName"></code>. A provider that shows its offer only to chosen companies needs it.</p>
+            <p class="muted">Your short name is <code id="shortName"></code>. Give it to a provider that wants to invite you.</p>
             <div id="profileState" class="info" role="status" hidden></div>
             <div class="logoRow"><span id="logoNow"></span><div><p class="fieldName">Logo</p><p class="muted" id="logoState" role="status"></p>
               <div class="toolbar-actions"><button type="button" class="ghost" id="logoPick">Upload logo</button><button type="button" class="ghost danger" id="logoRemove" hidden>Remove</button></div>
@@ -373,13 +373,13 @@
               <fieldset class="audience" id="audienceBox"><legend>Who can find you?</legend>
                 <div class="cards two">
                   <label class="choice"><input type="radio" name="audience" value="all" checked><strong>All companies</strong><span>Every company on this server sees your offer</span></label>
-                  <label class="choice"><input type="radio" name="audience" value="some"><strong>Only companies I choose</strong><span>For all others you and your machines do not appear</span></label>
+                  <label class="choice"><input type="radio" name="audience" value="some"><strong>Only companies I invite</strong><span>For all others you and your machines do not appear</span></label>
                 </div>
-                <div id="audienceList" hidden>
-                  <label>Add a company by its short name<span class="addRow"><input id="audienceName" maxlength="100" list="audienceKnown" placeholder="example-labs" autocomplete="off"><button type="button" class="ghost" id="audienceAdd">Add</button></span></label>
+                <div id="audienceList">
+                  <label>Invite a company by its short name<span class="addRow"><input id="audienceName" maxlength="100" list="audienceKnown" placeholder="example-labs" autocomplete="off"><button type="button" class="ghost" id="audienceAdd">Add</button></span></label>
                   <datalist id="audienceKnown"></datalist>
                   <ul class="allowList" id="audienceChosen"></ul>
-                  <p class="muted">Only your company's admins see this list. Ask the company for its short name: it stands under <b>About your company</b>. We cannot tell you whether a name exists, because that would show who else is here. Partners you already have keep their access.</p>
+                  <p class="muted">An invited company gets access as soon as it accepts your conditions, so check the name. Ask the company for its short name: it stands under <b>Your offer</b>, <b>About your company</b>. We cannot tell you whether a name exists, because that would show who else is here. Only your company's admins see this list.</p>
                 </div>
               </fieldset>
             </div>

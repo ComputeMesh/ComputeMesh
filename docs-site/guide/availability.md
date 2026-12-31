@@ -32,6 +32,6 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Running a whole folder on many machines](./run-jobs#run-a-whole-folder-on-many-machines) | Yes | Yes |
 | [Splitting](./run-jobs#split-a-big-job) and [checking](./run-jobs#check-a-result) a job | No | Yes |
 | Partnerships, agreements and billing | Yes | Yes |
-| [Showing an offer only to chosen companies](./providers#choose-who-can-find-you) | Yes | Yes |
+| [Inviting companies](./providers#invite-companies), and showing an offer only to them | Yes | Yes |
 
 GPU jobs, SSH and volumes also depend on what a machine's owner offers. See [Supported platforms](./platforms) and [Product status](./status).

@@ -51,6 +51,7 @@ features:
 |---|---|
 | Get the text out of PDFs | [A complete example](/guide/example) |
 | Turn recordings into text on a GPU | [Speech to text](/guide/guide-speech) |
+| Run Qwen, an open language model | [Run Qwen](/guide/guide-qwen) |
 | Run my own Python script | [Run your script on a file](/guide/guide-script) |
 | Query a large CSV or Parquet file | [Run SQL on files](/guide/data-tools#run-sql-on-files) |
 | Run something for hours without losing work | [Long work that survives a stop](/guide/guide-resume) |
