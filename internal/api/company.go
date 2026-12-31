@@ -69,18 +69,32 @@ type limiter struct {
 
 // allow records an attempt and reports whether the address is within the limit.
 func (l *limiter) allow(address string, now time.Time) bool {
+	return l.within(address, now, signupsPerAddress, signupWindow)
+}
+
+// within allows most attempts in the given time.
+func (l *limiter) within(address string, now time.Time, most int, window time.Duration) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.seen == nil || len(l.seen) > 10_000 { // bounded, even under a flood
 		l.seen = map[string][]time.Time{}
 	}
-	recent := slices.DeleteFunc(l.seen[address], func(t time.Time) bool { return now.Sub(t) >= signupWindow })
-	ok := len(recent) < signupsPerAddress
+	recent := slices.DeleteFunc(l.seen[address], func(t time.Time) bool { return now.Sub(t) >= window })
+	ok := len(recent) < most
 	if ok {
 		recent = append(recent, now)
 	}
 	l.seen[address] = recent
 	return ok
+}
+
+// giveBack takes back the last attempt, for one that led to nothing.
+func (l *limiter) giveBack(address string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n := len(l.seen[address]); n > 0 {
+		l.seen[address] = l.seen[address][:n-1]
+	}
 }
 
 // caller is the address a request came from. Behind a proxy, name the header the
@@ -99,23 +113,40 @@ func (s *Server) caller(r *http.Request) string {
 	return host
 }
 
-// signup is open to anyone. It only records a request: the operator decides.
+// signup is open to anyone, or only with a provider's invitation if NoSignup is
+// set. It only records a request: the operator decides.
 func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	var form struct {
 		store.Signup
 		Website string `json:"website"` // hidden on the page: only a bot fills it in
+		Token   string `json:"invitation"`
 	}
-	if s.NoSignup {
+	if !decode(w, r, &form) {
+		return
+	}
+	if s.NoSignup && form.Token == "" {
 		http.Error(w, "registration is by invitation: contact the ComputeMesh operator", http.StatusForbidden)
 		return
 	}
-	if !s.directory(w) || !decode(w, r, &form) {
+	if !s.directory(w) {
 		return
 	}
 	if form.Website != "" {
 		return // answer as usual, so the bot learns nothing
 	}
 	req := form.Signup
+	if form.Token != "" {
+		i, _, err := s.Sched.InviteByToken(r.Context(), Hash(form.Token))
+		if errors.Is(err, store.ErrNotFound) {
+			http.Error(w, inviteOver, http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		req.Invite, req.Email = &i.ID, i.Email // only the invited address
+	}
 	req.Company = strings.ToLower(strings.TrimSpace(req.Company))
 	req.First, req.Last, req.Email = strings.TrimSpace(req.First), strings.TrimSpace(req.Last), strings.ToLower(strings.TrimSpace(req.Email))
 	if !groupName.MatchString(req.Company) || !person(req.First, req.Last, req.Email) || (!req.Consumer && !req.Provider) {
@@ -172,7 +203,7 @@ func (s *Server) decideSignup(w http.ResponseWriter, r *http.Request, _ store.Us
 			return
 		}
 	}
-	if err := s.Sched.DeleteSignup(r.Context(), ask.ID); err != nil {
+	if err := s.Sched.FinishSignup(r.Context(), ask, req.Approve); err != nil {
 		fail(w, err)
 		return
 	}

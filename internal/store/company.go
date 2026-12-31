@@ -19,6 +19,8 @@ type Signup struct {
 	Consumer bool      `json:"consumer"`
 	Provider bool      `json:"provider"`
 	Created  time.Time `json:"created_at"`
+	Invite   *int64    `json:"-"` // the provider's invitation it came from
+	From     string    `json:"invited_by"`
 }
 
 var (
@@ -30,9 +32,9 @@ var (
 const maxSignups = 200
 
 func (s *Store) AddSignup(ctx context.Context, r Signup) error {
-	tag, err := s.DB.Exec(ctx, `INSERT INTO signups (company, first_name, last_name, email, consumer, provider)
-		SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM signups) < $7`,
-		r.Company, r.First, r.Last, r.Email, r.Consumer, r.Provider, maxSignups)
+	tag, err := s.DB.Exec(ctx, `INSERT INTO signups (company, first_name, last_name, email, consumer, provider, invite)
+		SELECT $1,$2,$3,$4,$5,$6,(SELECT id FROM company_invites WHERE id=$8) WHERE (SELECT count(*) FROM signups) < $7`,
+		r.Company, r.First, r.Last, r.Email, r.Consumer, r.Provider, maxSignups, r.Invite)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		return ErrTaken
@@ -43,7 +45,8 @@ func (s *Store) AddSignup(ctx context.Context, r Signup) error {
 	return err
 }
 
-const signupCols = `id, company, first_name, last_name, email, consumer, provider, created_at`
+const signupCols = `id, company, first_name, last_name, email, consumer, provider, created_at, invite,
+	COALESCE((SELECT a.name FROM company_invites i JOIN accounts a ON a.id=i.owner WHERE i.id=signups.invite), '')`
 
 func (s *Store) Signups(ctx context.Context) ([]Signup, error) {
 	rows, err := s.DB.Query(ctx, `SELECT `+signupCols+` FROM signups ORDER BY id`)
@@ -63,11 +66,6 @@ func (s *Store) Signup(ctx context.Context, id int64) (Signup, error) {
 		err = ErrNotFound
 	}
 	return r, err
-}
-
-func (s *Store) DeleteSignup(ctx context.Context, id int64) error {
-	_, err := s.DB.Exec(ctx, `DELETE FROM signups WHERE id=$1`, id)
-	return err
 }
 
 // CompanyUse is what a company has in ComputeMesh.

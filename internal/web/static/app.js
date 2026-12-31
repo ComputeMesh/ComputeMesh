@@ -1958,6 +1958,7 @@ let settingsShown = false, settingsTab = "profile";
 // The audit log stores requests; say what they mean.
 const ACTIONS = [
   [/^POST \/v1\/admin\/signups\//, "Decided a company request"], [/^POST \/v1\/admin\/companies\/(.+)/, "Changed company "],
+  [/^POST \/v1\/market\/invitations/, "Invited a company, or took it back"], [/^DELETE \/v1\/market\/invitations/, "Took back an invitation"],
   [/^POST \/v1\/team$/, "Added a person"], [/^POST \/v1\/team\//, "Changed a person’s access"],
   [/^POST \/v1\/ssh-keys/, "Added an SSH key"], [/^DELETE \/v1\/ssh-keys/, "Deleted an SSH key"],
   [/^POST \/v1\/jobs\/(\d+)\/finish/, "Finished job #"], [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
@@ -3217,6 +3218,7 @@ const breaks = (n, later) => (later ? (n.booked ?? []).length : n.booked_by) ? [
 // ---- partners ----
 function drawPartners() {
   const m = market, admin = me.company_admin, asked = (m.incoming ?? []).filter(r => !r.accepted), using = (m.incoming ?? []).filter(r => r.accepted);
+  const waiting = admin && me.provider ? (m.mine?.audience?.companies ?? []).filter(name => !(m.incoming ?? []).some(r => r.company.toLowerCase() === name)) : [];
   const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested" && !c.invited);
   const block = tableCard;
   $("partnersSub").textContent = me.provider ? "Who may use your machines, and whose machines you may use." : "The companies whose machines you may use.";
@@ -3230,6 +3232,11 @@ function drawPartners() {
     ...block("Invitations for you", "Accept their conditions and you can run jobs at once.", invitations(),
       c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${me.pricing && c.price_from ? ` · from ${price2(c.price_from)} per hour` : ""}`),
         does(...admin ? [button("Decline", () => declineInvite(c)), button("Accept", () => joinInvited(c), "")] : [el("span", "Your company admin answers", "muted")])], "urgent"),
+    ...block("Companies you invited", m.mine?.listed && m.mine?.approved ? "They get access when they accept your conditions." : "They are told once your offer is in the marketplace.",
+      admin && me.provider ? [...companyInvites, ...waiting.map(name => ({ name }))] : [],
+      i => i.name ? [identityCell(org(i.name), i.name), badges([chip("No answer yet", "amber")]), does(button("Take back", () => takeBack(i)))]
+        : [identityCell(i.company, `${i.first_name} ${i.last_name} · ${i.email}`), badges([i.registered ? chip("Operator is checking", "blue") : chip(`Link works until ${onDate(i.expires_at)}`, "amber")]),
+          does(...i.registered ? [] : [button("New link", () => inviteAgain(i))], button("Take back", () => takeBack(i)))]),
     ...block("Companies that use your machines", "Pause a company for a while, or stop sharing with it.", using, r => [partnerCell(r.company, r, r.accepted_at ? `Partner since ${onDate(r.accepted_at)}` : "Partner"),
       badges([...r.paused ? [chip("Paused", "amber")] : [], chip(r.running ? `${plural(r.running, "job")} running` : "No jobs running", r.running ? "green" : ""), ...r.booked ? [chip(plural(r.booked, "booking"), "blue")] : [],
         ...me.pricing ? [chip(`${eur(r.earned)} earned in 30 days`)] : []]),
@@ -3248,7 +3255,63 @@ function drawPartners() {
   }
   $("partnersBox").replaceChildren(...shown);
 }
-$("invitePartner").onclick = () => { location.hash = "#/market/offer"; requestAnimationFrame(() => { $("audienceName").scrollIntoView({ block: "center" }); $("audienceName").focus(); }); };
+// Invitations to companies that are not here yet. Loaded on arrival and after a change.
+let companyInvites = [], inviteMail = false;
+async function loadInvites() {
+  if (!me.company_admin || !me.provider) return;
+  const got = await (await api("/v1/market/invitations")).json();
+  companyInvites = got.invitations ?? [];
+  inviteMail = got.mail;
+  drawPartners();
+}
+function inviteHow() {
+  const f = $("inviteCompanyForm").elements, fresh = f.how.value === "new";
+  $("inviteNew").hidden = !fresh;
+  $("inviteKnown").hidden = fresh;
+  for (const name of ["company", "first_name", "last_name", "email", "expected"]) f[name].required = fresh;
+  f.short.required = !fresh;
+  $("inviteCompanySend").textContent = !fresh ? "Invite" : inviteMail ? "Send invitation" : "Create link";
+}
+const invitePage = done => { $("inviteCompanyForm").hidden = done; $("inviteCompanyDone").hidden = !done; };
+// The link is shown once: the server keeps only its hash.
+function showInvite(made) {
+  invitePage(true);
+  $("inviteDoneTitle").textContent = made.sent ? `Invitation sent to ${made.email}` : "Send this link to your contact";
+  $("inviteDoneText").textContent = (made.sent ? "Ask them to check spam. You can also send them the link yourself." : `This server sends no email, so send the link to ${made.email} yourself.`) + " It is shown only once. Give it to nobody else.";
+  $("inviteLink").textContent = `${location.origin}/#/join/${made.token}`;
+  $("inviteCopy").textContent = "Copy link";
+  if (!$("inviteCompany").open) $("inviteCompany").showModal();
+}
+$("invitePartner").onclick = () => { $("inviteCompanyForm").reset(); $("inviteCompanyError").textContent = ""; invitePage(false); inviteHow(); $("inviteCompany").showModal(); };
+$("inviteCompany").onclose = () => { $("inviteLink").textContent = ""; };
+$("inviteCompanyForm").onchange = inviteHow;
+$("inviteCopy").onclick = () => run(async () => { await navigator.clipboard.writeText($("inviteLink").textContent); $("inviteCopy").textContent = "Copied"; });
+$("inviteCompanyForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements, fresh = f.how.value === "new";
+  $("inviteCompanyError").textContent = "";
+  $("inviteCompanySend").disabled = true;
+  try {
+    const res = await api("/v1/market/invitations", { method: "POST", body: JSON.stringify(fresh
+      ? { company: f.company.value, first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, expected: f.expected.checked }
+      : { company: slugOf(f.short.value) }) });
+    if (fresh) showInvite(await res.json()); else $("inviteCompany").close();
+    await refresh();
+    await loadInvites();
+  } catch (err) { $("inviteCompanyError").textContent = err.message; }
+  $("inviteCompanySend").disabled = false;
+};
+const inviteAgain = i => run(async () => {
+  if (!await ask({ title: `New link for ${i.company}?`, text: `The old link stops working. The new one works for 14 days${inviteMail ? ` and is emailed to ${i.email}` : ""}.`, ok: inviteMail ? "Send again" : "Create link" })) return;
+  showInvite(await (await api("/v1/market/invitations/" + i.id, { method: "POST" })).json());
+  await loadInvites();
+});
+const takeBack = i => run(async () => {
+  if (!await ask({ title: `Take back the invitation of ${i.name ? org(i.name) : i.company}?`, text: i.name ? "They can no longer accept it." : i.registered ? "Their registration stays with the operator, but they do not get on your list." : "The link stops working and the contact's details are deleted.", ok: "Take back", danger: true })) return;
+  await (i.name ? api("/v1/market/invitations", { method: "POST", body: JSON.stringify({ company: i.name, end: true }) }) : api("/v1/market/invitations/" + i.id, { method: "DELETE" }));
+  await refresh();
+  await loadInvites();
+});
 
 for (const name of ["from", "to"]) $("offerForm").elements[name].replaceChildren(...Array.from({ length: name === "to" ? 25 : 24 }, (_, h) =>
   new Option(`${String(h).padStart(2, "0")}:00`, h)));
@@ -3798,7 +3861,7 @@ async function drawAdmin() {
     kpi("Companies", String(companies.length), `${companies.length - off} active · ${off} suspended`),
     kpi("Machines", String(sum(companies, "machines")), "Connected by companies"),
     kpi("Jobs", String(sum(companies, "jobs")), "Run by companies, all time"));
-  rows($("signups"), waiting, s => [identityCell(org(s.company), s.company), identityCell(`${s.first_name} ${s.last_name}`, s.email),
+  rows($("signups"), waiting, s => [identityCell(org(s.company), s.company + (s.invited_by ? ` · invited by ${org(s.invited_by)}` : "")), identityCell(`${s.first_name} ${s.last_name}`, s.email),
     badges([s.consumer && chip("Run jobs"), s.provider && chip("Share hardware")].filter(Boolean)), el("td", when(s.created_at), "muted"),
     (() => {
       const both = el("div", "", "row-actions");
@@ -3849,14 +3912,52 @@ $("addCompanyForm").onsubmit = async e => {
   } catch (err) { $("addCompanyMessage").textContent = err.message; }
 };
 
-$("register").onclick = () => { $("signupForm").reset(); $("signupMessage").textContent = ""; $("signup").showModal(); };
+// The registration form, also for a company that a provider invited: then the link's
+// secret is sent along, and the email address is the invited one.
+let joinToken = "";
+function openSignup(invited) {
+  const f = $("signupForm").elements;
+  $("signupForm").reset();
+  $("signupForm").classList.remove("done");
+  $("signupMessage").textContent = "";
+  $("signupTitle").textContent = invited ? `${invited.from} invites your company` : "Register your company";
+  $("signupText").textContent = invited ? `They want to share their machines with you. Register your company here. The operator approves it and then you can sign in. ${invited.from} is told your company's name. Already on ComputeMesh? Then do not register again: sign in, and give ${invited.from} your short name.`
+    : "We review each request. You then get a password to sign in with.";
+  f.email.readOnly = !!invited;
+  $("joinDecline").hidden = !invited;
+  $("signupSend").hidden = false;
+  if (invited) for (const name of ["company", "first_name", "last_name", "email"]) f[name].value = invited[name];
+  $("signup").showModal();
+}
+const joinDone = text => { $("signupForm").classList.add("done"); $("signupMessage").textContent = text[0].toUpperCase() + text.slice(1); $("signupSend").hidden = $("joinDecline").hidden = true; };
+async function openInvitation() {
+  const [, page, token] = location.hash.split("/");
+  if (page !== "join" || !token || $("signup").open) return;
+  joinToken = token;
+  const res = await fetch("/v1/invitation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+  const got = res.ok ? await res.json() : null;
+  openSignup(got ?? { from: "A company", company: "", first_name: "", last_name: "", email: "" });
+  if (!got) {
+    $("signupTitle").textContent = "This invitation does not work";
+    $("signupText").textContent = "";
+    joinDone(await res.text());
+  } else if (got.registered) joinDone("Your company is registered. We contact you when it is approved.");
+}
+addEventListener("hashchange", () => openInvitation().catch(report));
+$("signup").onclose = () => { if (joinToken) { joinToken = ""; location.hash = ""; } };
+$("joinDecline").onclick = async () => {
+  const res = await fetch("/v1/invitation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: joinToken, decline: true }) });
+  joinDone(res.ok ? "You declined. Your name and address are deleted, and the company is told." : await res.text());
+};
+$("register").onclick = () => openSignup();
 $("signupForm").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements;
-  const body = { company: slugOf(f.company.value), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value };
+  const body = { company: slugOf(f.company.value), first_name: f.first_name.value, last_name: f.last_name.value, email: f.email.value, consumer: f.consumer.checked, provider: f.provider.checked, website: f.website.value, invitation: joinToken };
   const res = await fetch("/v1/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (res.ok) e.target.reset();
-  $("signupMessage").textContent = res.ok ? "Thank you. We will contact you when your company is approved." : await res.text();
+  if (!res.ok) $("signupMessage").textContent = await res.text();
+  else if (joinToken) joinDone("Thank you. We contact you when your company is approved.");
+  else { e.target.reset(); $("signupMessage").textContent = "Thank you. We will contact you when your company is approved."; }
 };
 
 function route() {
@@ -3892,6 +3993,7 @@ function draw() {
   if (page !== "admin") $("adminNote").hidden = true;
   // Loaded on arrival, not on every refresh, so nothing typed is lost.
   if (page === "team" && shownPage !== location.hash) run(drawTeam);
+  if (page === "partners" && shownPage !== location.hash) run(loadInvites);
   if (page === "admin" && shownPage !== location.hash) run(drawAdmin);
   if (page === "storage" && shownPage !== location.hash) run(loadStorage);
   shownPage = location.hash;
@@ -4779,6 +4881,7 @@ async function start() {
     await finishSignIn();
   } else $("keyBox").hidden = !($("keyBox").open = true); // no Keycloak: the key is the only way in
   if (key) await refresh(); else $("login").hidden = false;
+  await openInvitation();
 }
 const leftWith = sessionStorage.getItem("signedOut");
 sessionStorage.removeItem("signedOut");

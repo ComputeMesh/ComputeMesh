@@ -92,6 +92,7 @@ type Server struct {
 	// ReachAny lets the port check connect to private addresses; tests only.
 	ReachAny bool
 	signups  limiter
+	invites  limiter
 	CA       *pki.CA
 	AgentURL string
 	Blobs    *blob.Store
@@ -363,6 +364,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/leases/{id}/reply", s.node(s.takeReply))
 	m.HandleFunc("POST /v1/leases/{id}/stream/{ask}", s.node(s.takeStream))
 	m.HandleFunc("POST /v1/signup", s.signup)
+	m.HandleFunc("POST /v1/invitation", s.invitation)
 	m.HandleFunc("GET /v1/admin/signups", s.operator(s.listSignups))
 	m.HandleFunc("POST /v1/admin/signups/{id}", s.operator(s.decideSignup))
 	m.HandleFunc("GET /v1/admin/companies", s.operator(s.listCompanies))
@@ -429,6 +431,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/market/certificate/approve", s.user(s.approveCertificate))
 	m.HandleFunc("GET /v1/logos/{hash}", s.user(s.logo))
 	m.HandleFunc("POST /v1/market/requests", s.companyAdmin(s.request))
+	m.HandleFunc("GET /v1/market/invitations", s.companyAdmin(s.companyInvites))
+	m.HandleFunc("POST /v1/market/invitations", s.companyAdmin(s.inviteCompany))
+	m.HandleFunc("POST /v1/market/invitations/{id}", s.companyAdmin(s.resendCompanyInvite))
+	m.HandleFunc("DELETE /v1/market/invitations/{id}", s.companyAdmin(s.withdrawInvite))
 	m.HandleFunc("POST /v1/market/incoming", s.companyAdmin(s.answer))
 	m.HandleFunc("POST /v1/market/approve", s.user(s.approve))
 	m.HandleFunc("POST /v1/nodes/{id}/remove", s.provider(s.removeNode))

@@ -375,6 +375,21 @@ CREATE TABLE IF NOT EXISTS invites (
   told_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (owner, invited)
 );
+-- Invitations to companies that are not here yet. Only the hash of the secret in
+-- the link is kept. A row is deleted once it is used, declined or over.
+CREATE TABLE IF NOT EXISTS company_invites (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner      bigint NOT NULL REFERENCES accounts,
+  company    text NOT NULL,
+  first_name text NOT NULL,
+  last_name  text NOT NULL,
+  email      text NOT NULL,
+  invited_by text NOT NULL,
+  token      text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS company_invites_email ON company_invites (owner, lower(email));
+ALTER TABLE signups ADD COLUMN IF NOT EXISTS invite bigint REFERENCES company_invites ON DELETE SET NULL;
 -- Whether a provider hides from an account. Companies it already deals with still see it.
 CREATE OR REPLACE FUNCTION hidden_from(owner bigint, viewer bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM listings v WHERE v.account_id = $1 AND v.restricted AND NOT EXISTS (

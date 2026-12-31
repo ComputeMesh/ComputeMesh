@@ -48,6 +48,7 @@ All connections from browsers and machines to a hosted server use HTTPS. See [Wh
 
 - **On the machine:** a job's files are deleted when it ends, its [model file](./storage#bring-your-own-model) too unless you chose to keep it. If the machine stopped in the middle of a job, its agent deletes what is left when it starts again, before it takes another job. If files cannot be deleted, the machine takes no more jobs until they are. When a machine is removed, its agent also deletes the models kept on it. Container images can stay cached.
 - **On the server:** the operator can set a number of days after which job details, logs and activity are [deleted automatically](./hosting#deleting-old-data). Billing records stay. Without that setting, they are kept.
+- **Invitations:** the name and address of a [contact you invite](./provider-offer#invite-companies) are deleted when the invitation is used, declined, taken back or over, at the latest after 14 days. A registration keeps them until the operator decides.
 - **In your storage:** you decide.
 - **In backups:** as long as the operator keeps them.
 

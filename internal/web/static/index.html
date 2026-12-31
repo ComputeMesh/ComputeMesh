@@ -1269,10 +1269,43 @@
   </form>
 </dialog>
 
+<dialog id="inviteCompany" class="modal" aria-labelledby="inviteCompanyTitle">
+  <form id="inviteCompanyForm">
+    <h2 id="inviteCompanyTitle">Invite a company</h2>
+    <div class="cards two">
+      <label class="choice"><input type="radio" name="how" value="new" checked><strong>New to ComputeMesh</strong><span>We invite your contact, who registers the company</span></label>
+      <label class="choice"><input type="radio" name="how" value="known"><strong>Already on ComputeMesh</strong><span>You know the company's short name</span></label>
+    </div>
+    <div id="inviteNew">
+      <label>Company name<input name="company" maxlength="60" autocomplete="off" placeholder="Example Labs GmbH"></label>
+      <div class="two">
+        <label>Contact's first name<input name="first_name" maxlength="60" autocomplete="off"></label>
+        <label>Contact's last name<input name="last_name" maxlength="60" autocomplete="off"></label>
+      </div>
+      <label>Contact's work email<input name="email" type="email" maxlength="120" autocomplete="off"></label>
+      <label class="check consent"><input type="checkbox" name="expected"> <span>This person knows about it and expects my invitation</span></label>
+      <p class="muted">They register the company with the link, and the operator approves it. The company is then on your list by itself. The link works for 14 days.</p>
+    </div>
+    <div id="inviteKnown" hidden>
+      <label>Short name<input name="short" maxlength="100" autocomplete="off" placeholder="example-labs"></label>
+      <p class="muted">Ask the company for it: it stands under <b>Marketplace</b>, <b>Your offer</b>. We cannot tell you whether a name exists, because that would show who else is here.</p>
+    </div>
+    <p class="muted">An invited company gets access as soon as it accepts your conditions.</p>
+    <p class="error" id="inviteCompanyError" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-close>Cancel</button><button id="inviteCompanySend">Send invitation</button></div>
+  </form>
+  <div id="inviteCompanyDone" hidden>
+    <h2 id="inviteDoneTitle"></h2>
+    <p class="muted" id="inviteDoneText"></p>
+    <code id="inviteLink"></code>
+    <div class="actions"><button type="button" class="ghost" id="inviteCopy">Copy link</button><button type="button" data-close>Done</button></div>
+  </div>
+</dialog>
+
 <dialog id="signup" aria-labelledby="signupTitle">
   <form id="signupForm">
     <h2 id="signupTitle">Register your company</h2>
-    <p class="muted">We review each request. You then get a password to sign in with.</p>
+    <p class="muted" id="signupText">We review each request. You then get a password to sign in with.</p>
     <label>Company name<input name="company" required maxlength="41" placeholder="your-company"></label>
     <label>First name<input name="first_name" required maxlength="60" autocomplete="off"></label>
     <label>Last name<input name="last_name" required maxlength="60" autocomplete="off"></label>
@@ -1282,7 +1315,7 @@
     <label class="check"><input type="checkbox" name="consumer" checked> We want to run jobs</label>
     <label class="check"><input type="checkbox" name="provider"> We want to share our hardware</label>
     <p id="signupMessage" class="muted" role="status"></p>
-    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button>Send request</button></div>
+    <div class="actions"><button type="button" class="ghost" data-close>Close</button><button type="button" class="ghost" id="joinDecline" hidden>Decline</button><button id="signupSend">Send request</button></div>
   </form>
 </dialog>
 

@@ -99,5 +99,5 @@ func (s *Store) SetLowCredit(ctx context.Context, account, amount int64) error {
 // minutes, reads the companies' names and writes notices about low credit,
 // machines that are free and invitations.
 func (s *Store) Tick(ctx context.Context) error {
-	return errors.Join(s.beat(ctx), s.loadNames(ctx), s.lowCredit(ctx), s.watched(ctx), s.tellInvited(ctx), s.ForgetLinks(ctx))
+	return errors.Join(s.beat(ctx), s.loadNames(ctx), s.lowCredit(ctx), s.watched(ctx), s.tellInvited(ctx), s.ForgetLinks(ctx), s.forgetInvites(ctx))
 }

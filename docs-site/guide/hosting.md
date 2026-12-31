@@ -115,6 +115,7 @@ MESH_PUBLIC_URL=https://mesh.example.com                  # link put in emails
 
 - People turn on job and machine emails under **Settings**, Notifications. They go only to the address the person signs in with.
 - Approval or refusal of a registration, being added to or removed from a company, and suspension are emailed automatically.
+- A provider can have an [invitation](./provider-offer#invite-companies) emailed to a company that is not here yet.
 - Company admins are emailed when another company asks to use their machines, and when a request is answered.
 - Each email says why it was sent and has a button to the page it is about. The logo is inside the email, so nothing is loaded from the internet.
 - Passwords are never emailed. New people get a link to choose their own.

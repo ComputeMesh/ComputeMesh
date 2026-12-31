@@ -5,6 +5,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- Providers can [invite a company that is not on ComputeMesh yet](./provider-offer#invite-companies), by email or with a link. **Invite a company** now opens on the **Partners** page.
 - **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.
 - **Add servers** goes step by step, with **Next** and **Back**. The first step asks what the servers are, and takes a group name, a server type and [how much each may share](./providers#add-servers).
 - **Add servers** now recommends sharing everything, asks for a start and an end time, and says [what consumers see](./providers#add-servers). At least 1 GB of memory stays for the server's own system.

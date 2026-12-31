@@ -101,6 +101,9 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
 | `DELETE /v1/watches/{id}` | Stops waiting | Jobs |
 | `POST /v1/billing/warning` | Sets the balance below which you get a message, as `amount`. 0 is never | Admin |
+| `GET /v1/market/invitations` | Your open [invitations](./provider-offer#invite-companies) to companies that are not here yet | Admin |
+| `POST /v1/market/invitations` | Invites a company that is here by its short name, as `company`; `"end": true` takes that back. New companies can only be invited in the app | Admin |
+| `DELETE /v1/market/invitations/{id}` | Takes back an invitation to a new company | Admin |
 | `POST /v1/market/profile` | Asks for a change of the [company profile](./provider-offer#your-company-profile): `name`, `legal_name`, `country`, `location` (the city), `website`, `contact` and `about`. Send every field. The operator accepts it first | Admin |
 | `POST /v1/market/profile/answer` | Answers a change the operator suggested: `hash` from `profile_new` in `GET /v1/market`, and `accept` | Admin |
 | `POST /v1/market/certificate` | Sends a [data centre certificate](./provider-offer#show-a-data-centre-certificate): `kind`, `issuer`, `number`, `site`, `until` such as `2028-06-30`, and `link`. `{"remove": true}` removes it | Admin |

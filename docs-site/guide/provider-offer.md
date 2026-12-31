@@ -15,7 +15,26 @@ In **Marketplace**, **Your offer**, state your company's name, country, city, we
 
 ## Invite companies
 
-You can invite the companies you want to work with, instead of waiting for requests. In **Marketplace**, **Your offer**, enter a company's short name under **Invite a company** and save.
+You can invite the companies you want to work with, instead of waiting for requests. Open **Partners** and choose **Invite a company**.
+
+### A company that is new to ComputeMesh
+
+Enter the company's name and your contact's name and work email. Your offer must be in the marketplace first.
+
+1. Your contact gets an email with a link. You also see the link once, to send it yourself. On a server without email, that is the only way.
+2. Your contact opens the link and registers the company, also where public registration is closed.
+3. The operator approves the company. It is then on your list by itself, and you are told.
+4. The company reads your conditions and accepts or declines, as below.
+
+- **Invite only people who expect it.** An email to somebody who does not know about it can be unwanted advertising, which many countries forbid. The email names your company.
+- The link works for 14 days and for the invited address only. **New link** replaces it, and **Take back** ends it.
+- A company can have 20 invitations sent in a day, and one address gets at most 3.
+- Your contact's name and address are deleted when the invitation is used, declined, taken back or over. A registration keeps them until the operator decides.
+- Only your company's admins see these invitations, and an access key cannot send them.
+
+### A company that is already here
+
+Choose **Already on ComputeMesh** and enter its short name.
 
 1. The invited company is told once, in ComputeMesh and by email if the server sends email.
 2. It reads your conditions and accepts or declines.
@@ -23,6 +42,7 @@ You can invite the companies you want to work with, instead of waiting for reque
 
 **Check the name first**, because access starts as soon as the company accepts. Ask the company for its short name: it finds it in **Marketplace**, **Your offer**, under **About your company**.
 
+- You can also edit the list in **Marketplace**, **Your offer**.
 - Invitations go out once the operator has approved your offer.
 - Remove a name before it is accepted, and the invitation is gone. A company that has accepted is a partner: end the partnership to stop it. That ends the invitation too.
 - **We cannot tell you whether a name exists**, because that would show who else is here.
