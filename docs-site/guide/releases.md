@@ -33,25 +33,25 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
 
 **New**
-- [Invite companies](./providers#invite-companies): they accept your conditions and can start at once. You can show your offer [only to them](./providers#choose-who-can-find-you), and the list stays private.
+- [Invite companies](./provider-offer#invite-companies): they accept your conditions and can start at once. You can show your offer [only to them](./provider-offer#choose-who-can-find-you), and the list stays private.
 - What you can [train](./ai#training), and what was tested.
 - A guide to [running Qwen](./guide-qwen), an open language model.
 - [Use it inside your company](./internal-use): how to run ComputeMesh for your own departments. `MESH_BILLING=0` in `deploy/hosted` switches prices off.
 - [One job on several machines](./teams): machines you booked in one private network work together as `node-1`, `node-2` and so on, over a closed and encrypted network of their own.
-- [Group machines](./providers#group-machines-in-one-private-network) that stand in one private network, and check that they reach each other and how fast. Partners see the result when they book several.
+- [Group machines](./provider-machines#group-machines-in-one-private-network) that stand in one private network, and check that they reach each other and how fast. Partners see the result when they book several.
 - [Book several machines together](./bookings#book-several-machines-together), all or none, at one price. Providers can give a discount for groups, and jobs run on whichever booked machine is free.
 - [Run a whole folder](./run-jobs#run-a-whole-folder-on-many-machines) of your storage as one job group, on every machine that is free.
 - **Deploy** starts with what you want to do, then fills in the size and marks the machine that suits the job.
 - **Add servers** is one command: the machine finds out what it can do, and the panel follows it until it is shared.
 - [Book a machine](./bookings) for days or months, at the provider's price or with one offer of your own. Also through the API and AI assistants
-- [Company profiles](./providers#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
+- [Company profiles](./provider-offer#your-company-profile) with a name of your choice. A change is published once the company and the operator both accept it
 - Lists of usual values in forms, with **Other** for your own
 - [Machine check](./providers#the-machine-check): each machine shows when it was last tested, and the results
 - [Test a partner's machine for free](./run-jobs#test-a-machine-for-free) before you use or book it, where its provider allows it. Also for AI assistants
-- [Planned maintenance](./providers#plan-maintenance), announced to partners at least 24 hours before
+- [Planned maintenance](./provider-machines#plan-maintenance), announced to partners at least 24 hours before
 - [Tell me when it's free](./run-jobs#wait-for-a-machine): one message when a machine you need is available
 - [Low credit message](./pricing#what-happens-when-my-credit-reaches-zero), by email and chat
-- [Data centre certificates](./providers#show-a-data-centre-certificate) that the operator has looked up
+- [Data centre certificates](./provider-offer#show-a-data-centre-certificate) that the operator has looked up
 - A public [status page](./operations#status-page) with past problems
 - [Templates](./run-jobs#templates-for-ai-frameworks) for PyTorch, vLLM and fine-tuning
 - Guides for [speech to text](./guide-speech), [your own script](./guide-script) and [long work](./guide-resume), and [job, pod or booking](./compare)
@@ -59,16 +59,16 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Connect [Google Cloud Storage and Azure Blob Storage](./storage#connect-your-storage), as well as S3
 - [Test a storage connection](./storage#test-the-connection): list, write, read and delete
 - [Run SQL on files](./data-tools), and how to work with Snowflake, Databricks, BigQuery and Airflow
-- [Company logos](./providers#show-your-logo) in the marketplace and on machines, once the operator has approved them
+- [Company logos](./provider-offer#show-your-logo) in the marketplace and on machines, once the operator has approved them
 - [Download your company's data](./data-protection#download-your-data) as one file
 - [A local server with one Docker command](./try-it#a-real-server-with-docker)
 - [Pods with SSH](./pods), straight to the machine
 - [Web apps in pods](./web-apps), opened from the browser, for operators to switch on
-- A [check from the internet](./providers#offer-ssh) that shows whether a machine can offer SSH
+- A [check from the internet](./provider-machines#offer-ssh) that shows whether a machine can offer SSH
 - [Choose which addresses can connect](./pods#who-can-connect) to a job. Providers can require it
 - [Saved SSH keys](./pods#your-keys): add your public key once and choose it when you deploy
 - [Finish a pod early](./pods#finish-early) and keep its files
-- Providers see [which machines are in use](./providers#see-what-is-running), by whom, and until when
+- Providers see [which machines are in use](./provider-machines#see-what-is-running), by whom, and until when
 - [Volumes](./storage#volumes-keep-files-between-runs) that keep files between runs
 - [Signal-only mode](./hosting#signal-only)
 - Agreements that ComputeMesh enforces, and partner approval of price increases

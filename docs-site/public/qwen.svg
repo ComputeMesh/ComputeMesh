@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 396" width="760" height="396" role="img" aria-label="Two ways to run Qwen" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Two ways to run Qwen</title><rect width="760" height="396" fill="#fff"/>
+<rect x="14.0" y="48" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="48" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="48" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="48" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M240.66666666666663 111.5L258.66666666666663 111.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="519.3333333333333" y="48" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="519.3333333333333" y="48" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M493.33333333333326 111.5L511.33333333333326 111.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="14.0" y="227" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="227" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="227" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="227" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M240.66666666666663 290.5L258.66666666666663 290.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="519.3333333333333" y="227" width="226.66666666666666" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="519.3333333333333" y="227" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M493.33333333333326 290.5L511.33333333333326 290.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<text x="14" y="32" font-size="14.5" fill="#0b7a75" font-weight="700" text-anchor="start">Quick: the model is inside</text>
+<rect x="28.0" y="66" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(35.6 73.6) scale(0.870)" d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="218.66666666666666" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="218.66666666666666" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Your prompts</text>
+<text x="28.0" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">one per line in a .txt file</text>
+<rect x="280.66666666666663" y="66" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(288.2 73.6) scale(0.870)" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471.33333333333326" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="471.33333333333326" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="280.66666666666663" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Answer prompts</text>
+<text x="280.66666666666663" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">Qwen 2.5 with 0.5 billion</text>
+<text x="280.66666666666663" y="159" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">parameters</text>
+<path d="M266.66666666666663 111.5L256.66666666666663 106.5L256.66666666666663 116.5z" fill="#0b7a75"/>
+<rect x="533.3333333333333" y="66" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(540.9 73.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="723.9999999999999" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="723.9999999999999" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="533.3333333333333" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Answers</text>
+<text x="533.3333333333333" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">one JSON line for each</text>
+<path d="M519.3333333333333 111.5L509.33333333333326 106.5L509.33333333333326 116.5z" fill="#0b7a75"/>
+<text x="14" y="211" font-size="14.5" fill="#1257d6" font-weight="700" text-anchor="start">Larger: you bring the model</text>
+<rect x="28.0" y="245" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(35.6 252.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="218.66666666666666" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="218.66666666666666" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Model and prompts</text>
+<text x="28.0" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">my-model.tar and prompts.jsonl</text>
+<rect x="280.66666666666663" y="245" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(288.2 252.6) scale(0.870)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471.33333333333326" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="471.33333333333326" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="280.66666666666663" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Prompts with vLLM</text>
+<text x="280.66666666666663" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">a machine with an NVIDIA card</text>
+<path d="M266.66666666666663 290.5L256.66666666666663 285.5L256.66666666666663 295.5z" fill="#1257d6"/>
+<rect x="533.3333333333333" y="245" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(540.9 252.6) scale(0.870)" d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="723.9999999999999" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="723.9999999999999" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="533.3333333333333" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Answers</text>
+<text x="533.3333333333333" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">one line per request</text>
+<path d="M519.3333333333333 290.5L509.33333333333326 285.5L509.33333333333326 295.5z" fill="#1257d6"/>
+<text x="380.0" y="382" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Everything runs without a network, so no outside model service sees your prompts.</text>
+</svg>

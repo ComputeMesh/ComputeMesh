@@ -4,8 +4,10 @@ Run a dashboard, demo or internal tool on a machine and open it in your browser.
 
 The browser connects straight to the machine over HTTPS. The app's traffic does not pass through ComputeMesh.
 
+![You choose Open app, ComputeMesh gives your browser a link that works once, and the browser then talks straight to the machine.](/web-app.svg)
+
 ::: info Where it works
-The operator must switch web apps on, and the machine must [offer SSH and web apps](./providers#offer-ssh). See [Feature availability](./availability).
+The operator must switch web apps on, and the machine must [offer SSH and web apps](./provider-machines#offer-ssh). See [Feature availability](./availability).
 :::
 
 ## Start an app

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 366" width="760" height="366" role="img" aria-label="One job on three machines: they reach each other over an encrypted network of their own, and nobody else reaches them" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>One job on three machines: they reach each other over an encrypted network of their own, and nobody else reaches them</title><rect width="760" height="366" fill="#fff"/>
+<rect x="14" y="14" width="732" height="270" rx="4" fill="#fafbfc" stroke="#475569" stroke-width="1.6"/>
+<rect x="34" y="58" width="530" height="208" rx="4" fill="#f6f9ff" stroke="#1257d6" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M159 149L260 149" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M338 149L439 149" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M120 110L120 100L478 100L478 110" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M624 149L566 149" fill="none" stroke="#b42318" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<rect x="14" y="14" width="30" height="30" rx="4.8" fill="#475569"/><path transform="translate(20.3 20.3) scale(0.725)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="34" font-size="14" fill="#475569" font-weight="650" text-anchor="start">The provider&#x27;s private network</text>
+<rect x="34" y="58" width="30" height="30" rx="4.8" fill="#1257d6"/><path transform="translate(40.3 64.3) scale(0.725)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="74" y="78" font-size="14" fill="#1257d6" font-weight="650" text-anchor="start">Your job</text>
+<rect x="93" y="122" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(104.3 133.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="120" y="196" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">node-1</text>
+<text x="120" y="213" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">NODE_RANK 0</text>
+<rect x="272" y="122" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(283.3 133.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="299" y="196" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">node-2</text>
+<text x="299" y="213" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">NODE_RANK 1</text>
+<rect x="451" y="122" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(462.3 133.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="478" y="196" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">node-3</text>
+<text x="478" y="213" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">NODE_RANK 2</text>
+<path d="M268 149L258 144L258 154z" fill="#0b7a75"/>
+<path d="M151 149L161 154L161 144z" fill="#0b7a75"/>
+<path d="M447 149L437 144L437 154z" fill="#0b7a75"/>
+<path d="M330 149L340 154L340 144z" fill="#0b7a75"/>
+<path d="M478 118L473 108L483 108z" fill="#0b7a75"/>
+<path d="M120 118L115 108L125 108z" fill="#0b7a75"/>
+<text x="299" y="246" font-size="13" fill="#0b7a75" font-weight="650" text-anchor="middle">encrypted, directly from machine to machine</text>
+<rect x="628" y="122" width="54" height="54" rx="8.6" fill="#475569"/><path transform="translate(639.3 133.3) scale(1.305)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="655" y="196" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Another job</text>
+<text x="655" y="213" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">of another company</text>
+<path d="M586 139l20 20M606 139l-20 20" stroke="#b42318" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="28" cy="314" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="28" y="318.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="48" y="318.5" font-size="13.5" fill="#0f172a" font-weight="400" text-anchor="start">The same program starts on every machine, once all are connected.</text>
+<circle cx="28" cy="344" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="28" y="348.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="48" y="348.5" font-size="13.5" fill="#0f172a" font-weight="400" text-anchor="start">If one part fails, all of them stop. Save checkpoints.</text>
+</svg>

@@ -46,6 +46,8 @@ Company registration accepts 5 requests an hour from one network address, and at
 
 ## Agent updates
 
+![Build and sign away from the server, publish, agents check every hour, and install only what carries your signature.](/agent-update.svg)
+
 `tools/build-agents.sh` builds the agents and signs them. Installed agents check hourly, between jobs, and install only a newer build signed with the same key.
 
 - Keep the signing key away from the server, on an encrypted disk. Whoever holds it can run code on every machine.

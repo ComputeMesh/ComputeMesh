@@ -2,6 +2,8 @@
 
 Job files can stay in your own cloud storage. They then move directly between your storage and the machine, with links that expire.
 
+![ComputeMesh holds your key encrypted and hands the machine links that expire. Files move directly between your storage and the machine.](/storage-links.svg)
+
 ## Connect your storage
 
 For files up to 5 GB.
@@ -49,6 +51,8 @@ SFTP servers cannot be connected directly. They have no links that expire, so th
 - Run a gateway that offers the SFTP server's files as S3, such as [`rclone serve s3`](https://rclone.org/commands/rclone_serve_s3/), and connect it as **Other S3 storage**. rclone calls this command experimental. The gateway needs HTTPS, its own keys, and an address the machines can reach.
 
 ## Volumes: keep files between runs
+
+![A job saves /data to your storage at its end, and the next job with the same volume name gets it back.](/volume.svg)
 
 Give a job a **Volume** name. Its files are at `/data`, saved to your connected storage when the job ends or loses its machine, and restored for the next job with the same name, on any machine.
 

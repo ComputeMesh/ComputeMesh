@@ -24,7 +24,7 @@ ComputeMesh has one **control plane** that consumers and machines both connect t
 
 | Principle | How |
 |---|---|
-| Nothing connects into a provider | The agent opens every connection. Only [SSH](./providers#offer-ssh), if the owner offers it, comes in |
+| Nothing connects into a provider | The agent opens every connection. Only [SSH](./provider-machines#offer-ssh), if the owner offers it, comes in |
 | Nothing is shared between jobs | A fresh environment, deleted afterwards |
 | No access unless needed | Normal jobs have no network |
 | Failure is expected | A lost machine's job returns to the queue; a job whose own program fails does not |
@@ -33,7 +33,7 @@ ComputeMesh has one **control plane** that consumers and machines both connect t
 
 The agent always starts the connection. The server never connects to a machine, so **no inbound port, public address or VPN to the machine is needed**. The machine only has to reach the server.
 
-The one exception is optional. An owner who [offers SSH](./providers#offer-ssh) opens one port, and consumers connect to their own pods through it.
+The one exception is optional. An owner who [offers SSH](./provider-machines#offer-ssh) opens one port, and consumers connect to their own pods through it.
 
 - A one-time token enrolls the machine, which then gets its own credential, and a certificate when the encrypted port is on.
 - The agent checks in every 10 seconds and asks for work. After a job it asks again at once.

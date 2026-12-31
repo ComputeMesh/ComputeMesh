@@ -2,6 +2,8 @@
 
 ComputeMesh suits companies that need computing power from time to time, and companies that own more than they use.
 
+![Work with a beginning and an end fits. Websites that must stay up, databases and highly sensitive data do not.](/fits.svg)
+
 ## Good fits
 
 Work that takes an input, runs, and produces an output:

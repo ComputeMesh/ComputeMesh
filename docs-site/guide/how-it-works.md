@@ -9,6 +9,8 @@ ComputeMesh is a marketplace for computing power between companies. **Providers*
 
 ## From first contact to first job
 
+![The six steps below, with what the provider, the operator and the consumer do in each.](/first-job.svg)
+
 1. **The provider adds a machine** and sets its hourly price. One command installs a small program, the agent, which connects to ComputeMesh and waits for work.
 2. **The provider publishes a company profile.** The operator reviews it before it appears in the marketplace.
 3. **The consumer requests access.** It accepts the provider's terms. When the provider accepts too, the two companies are partners.

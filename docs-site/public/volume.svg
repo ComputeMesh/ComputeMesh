@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 262" width="760" height="262" role="img" aria-label="A volume: the first job saves /data to your storage, and the next job with the same volume name gets it back, on any machine" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>A volume: the first job saves /data to your storage, and the next job with the same volume name gets it back, on any machine</title><rect width="760" height="262" fill="#fff"/>
+<rect x="14" y="14" width="200" height="150" rx="4" fill="#f5f7fa" stroke="#0f2a4a" stroke-width="1.6"/>
+<rect x="546" y="14" width="200" height="150" rx="4" fill="#f5f7fa" stroke="#0f2a4a" stroke-width="1.6"/>
+<path d="M214 83L341 83" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M411 83L538 83" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<rect x="14" y="14" width="30" height="30" rx="4.8" fill="#0f2a4a"/><path transform="translate(20.3 20.3) scale(0.725)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="34" font-size="14" fill="#0f2a4a" font-weight="650" text-anchor="start">Monday</text>
+<rect x="87" y="56" width="54" height="54" rx="8.6" fill="#0f2a4a"/><path transform="translate(98.3 67.3) scale(1.305)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="114" y="130" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Job 1</text>
+<text x="114" y="147" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">writes to /data</text>
+<rect x="546" y="14" width="30" height="30" rx="4.8" fill="#0f2a4a"/><path transform="translate(552.3 20.3) scale(0.725)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="586" y="34" font-size="14" fill="#0f2a4a" font-weight="650" text-anchor="start">Tuesday</text>
+<rect x="619" y="56" width="54" height="54" rx="8.6" fill="#0f2a4a"/><path transform="translate(630.3 67.3) scale(1.305)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="646" y="130" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Job 2</text>
+<text x="646" y="147" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">finds /data again</text>
+<rect x="353" y="56" width="54" height="54" rx="8.6" fill="#0b7a75"/><path transform="translate(364.3 67.3) scale(1.305)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="380" y="130" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Your storage</text>
+<text x="380" y="147" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">volume &quot;training&quot;</text>
+<path d="M349 83L339 78L339 88z" fill="#0b7a75"/>
+<path d="M546 83L536 78L536 88z" fill="#0b7a75"/>
+<text x="281" y="72" font-size="12.5" fill="#0b7a75" font-weight="650" text-anchor="middle">saved at the end</text>
+<text x="478" y="72" font-size="12.5" fill="#0b7a75" font-weight="650" text-anchor="middle">restored first</text>
+<circle cx="26" cy="195.5" r="3" fill="#0b7a75"/>
+<text x="41" y="200" font-size="13.5" fill="#0f172a" font-weight="400" text-anchor="start">The machines can be different ones, also from different providers.</text>
+<circle cx="26" cy="223.5" r="3" fill="#0b7a75"/>
+<text x="41" y="228" font-size="13.5" fill="#0f172a" font-weight="400" text-anchor="start">Not saved when you cancel the job, or when the machine fails: the last copy stays.</text>
+</svg>

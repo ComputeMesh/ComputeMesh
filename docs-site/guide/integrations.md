@@ -1,5 +1,7 @@
 # CI/CD and AI assistants
 
+![CI/CD starts a runner for each build, the command line runs jobs, and AI assistants connect over MCP.](/connect.svg)
+
 ## CI/CD
 
 Connect a GitHub repository or a GitLab project (including a self-hosted GitLab) on the **CI/CD** page. ComputeMesh then starts a one-time runner on your machines for each waiting build. Public repositories are refused.

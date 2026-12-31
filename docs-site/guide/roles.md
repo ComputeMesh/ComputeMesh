@@ -6,6 +6,8 @@ A **company admin** accepts partners, manages machines and publishes the company
 
 ## Access keys for programs
 
+![Four roles: Viewer, Jobs, Manager and Admin. Each can do everything the one before can, and more.](/key-roles.svg)
+
 | Role | Can |
 |---|---|
 | Viewer | See jobs, results, machines, spending and partners, but not a job's variables |

@@ -1,5 +1,7 @@
 # Try it on your computer
 
+![A demo with simulated jobs, a real server on your computer, or your own server for several companies.](/try-ways.svg)
+
 ## Demo: no setup
 
 You need [Go](https://go.dev/dl/) 1.26.5 or later. Jobs are **simulated**: no container runs, and nothing is kept.

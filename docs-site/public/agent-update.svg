@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 155" width="760" height="155" role="img" aria-label="How agents are updated" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>How agents are updated</title><rect width="760" height="155" fill="#fff"/>
+<rect x="14.0" y="14" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="163.5" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<rect x="203.5" y="14" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="203.5" y="14" width="163.5" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M177.5 77.5L195.5 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="393.0" y="14" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="393.0" y="14" width="163.5" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M367.0 77.5L385.0 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="582.5" y="14" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="582.5" y="14" width="163.5" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M556.5 77.5L574.5 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="28.0" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(35.6 39.6) scale(0.870)" d="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="155.5" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="155.5" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Build and sign</text>
+<text x="28.0" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">away from the server</text>
+<rect x="217.5" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(225.1 39.6) scale(0.870)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="345.0" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="345.0" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="217.5" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Publish</text>
+<text x="217.5" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">the server offers it</text>
+<path d="M203.5 77.5L193.5 72.5L193.5 82.5z" fill="#0f2a4a"/>
+<rect x="407.0" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(414.6 39.6) scale(0.870)" d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="534.5" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="534.5" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="407.0" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Check</text>
+<text x="407.0" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">agents look every</text>
+<text x="407.0" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">hour, between jobs</text>
+<path d="M393.0 77.5L383.0 72.5L383.0 82.5z" fill="#0f2a4a"/>
+<rect x="596.5" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(604.1 39.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="596.5" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Install</text>
+<text x="596.5" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">only newer, and with</text>
+<text x="596.5" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your signature</text>
+<path d="M582.5 77.5L572.5 72.5L572.5 82.5z" fill="#0f2a4a"/>
+</svg>

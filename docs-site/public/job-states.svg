@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 262" width="760" height="262" role="img" aria-label="The states of a job: pending, assigned, running, and then succeeded, failed or cancelled" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>The states of a job: pending, assigned, running, and then succeeded, failed or cancelled</title><rect width="760" height="262" fill="#fff"/>
+<rect x="14" y="92" width="150" height="58" rx="8" fill="#fff" stroke="#475569" stroke-width="1.6"/>
+<rect x="206" y="92" width="150" height="58" rx="8" fill="#fff" stroke="#1257d6" stroke-width="1.6"/>
+<rect x="398" y="92" width="150" height="58" rx="8" fill="#f6f9ff" stroke="#1257d6" stroke-width="1.6"/>
+<rect x="596" y="14" width="150" height="58" rx="8" fill="#fff" stroke="#0b7a75" stroke-width="1.6"/>
+<rect x="596" y="92" width="150" height="58" rx="8" fill="#fff" stroke="#b42318" stroke-width="1.6"/>
+<rect x="596" y="170" width="150" height="58" rx="8" fill="#fff" stroke="#475569" stroke-width="1.6"/>
+<path d="M164 121L198 121" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M356 121L390 121" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M548 121L588 121" fill="none" stroke="#b42318" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M548 106L572 106L572 43L588 43" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M548 136L572 136L572 199L588 199" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M473 150L473 204L89 204L89 158" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<text x="89.0" y="117" font-size="14" fill="#475569" font-weight="700" text-anchor="middle">Pending</text>
+<text x="89.0" y="136" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">waits for a machine</text>
+<text x="281.0" y="117" font-size="14" fill="#1257d6" font-weight="700" text-anchor="middle">Assigned</text>
+<text x="281.0" y="136" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">a machine took it</text>
+<text x="473.0" y="117" font-size="14" fill="#1257d6" font-weight="700" text-anchor="middle">Running</text>
+<text x="473.0" y="136" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">the time counts</text>
+<text x="671.0" y="39" font-size="14" fill="#0b7a75" font-weight="700" text-anchor="middle">Succeeded</text>
+<text x="671.0" y="58" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">the result is ready</text>
+<text x="671.0" y="117" font-size="14" fill="#b42318" font-weight="700" text-anchor="middle">Failed</text>
+<text x="671.0" y="136" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">it ended with an error</text>
+<text x="671.0" y="195" font-size="14" fill="#475569" font-weight="700" text-anchor="middle">Cancelled</text>
+<text x="671.0" y="214" font-size="12" fill="#526077" font-weight="400" text-anchor="middle">you stopped it</text>
+<path d="M206 121L196 116L196 126z" fill="#1257d6"/>
+<path d="M398 121L388 116L388 126z" fill="#1257d6"/>
+<path d="M596 121L586 116L586 126z" fill="#b42318"/>
+<path d="M596 43L586 38L586 48z" fill="#0b7a75"/>
+<path d="M596 199L586 194L586 204z" fill="#475569"/>
+<path d="M89 150L94 160L84 160z" fill="#475569"/>
+<text x="281" y="196" font-size="13" fill="#475569" font-weight="650" text-anchor="middle">machine lost or taken back</text>
+<text x="281" y="224" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">The run is free, and the job tries again.</text>
+</svg>

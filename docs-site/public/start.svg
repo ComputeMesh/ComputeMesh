@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 396" width="760" height="396" role="img" aria-label="Getting started: the steps of a consumer and of a provider" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Getting started: the steps of a consumer and of a provider</title><rect width="760" height="396" fill="#fff"/>
+<rect x="14.0" y="48" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="48" width="163.5" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="203.5" y="48" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="203.5" y="48" width="163.5" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M177.5 111.5L195.5 111.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="393.0" y="48" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="393.0" y="48" width="163.5" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M367.0 111.5L385.0 111.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="582.5" y="48" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="582.5" y="48" width="163.5" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M556.5 111.5L574.5 111.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="14.0" y="227" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="227" width="163.5" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="203.5" y="227" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="203.5" y="227" width="163.5" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M177.5 290.5L195.5 290.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="393.0" y="227" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="393.0" y="227" width="163.5" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M367.0 290.5L385.0 290.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="582.5" y="227" width="163.5" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="582.5" y="227" width="163.5" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M556.5 290.5L574.5 290.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<text x="14" y="32" font-size="14.5" fill="#1257d6" font-weight="700" text-anchor="start">You need computing power</text>
+<rect x="28.0" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(35.6 73.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="155.5" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="155.5" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Connect storage</text>
+<text x="28.0" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your own bucket for</text>
+<text x="28.0" y="159" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">files</text>
+<rect x="217.5" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(225.1 73.6) scale(0.870)" d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c.5-4 3.500-6 8-6s7.500 2 8 6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="345.0" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="345.0" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="217.5" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Find a partner</text>
+<text x="217.5" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">request access, they</text>
+<text x="217.5" y="159" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">accept</text>
+<path d="M203.5 111.5L193.5 106.5L193.5 116.5z" fill="#1257d6"/>
+<rect x="407.0" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(414.6 73.6) scale(0.870)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="534.5" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="534.5" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="407.0" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Deploy a job</text>
+<text x="407.0" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">task, file and size</text>
+<path d="M393.0 111.5L383.0 106.5L383.0 116.5z" fill="#1257d6"/>
+<rect x="596.5" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(604.1 73.6) scale(0.870)" d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="596.5" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Get the result</text>
+<text x="596.5" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">written to your</text>
+<text x="596.5" y="159" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">bucket</text>
+<path d="M582.5 111.5L572.5 106.5L572.5 116.5z" fill="#1257d6"/>
+<text x="14" y="211" font-size="14.5" fill="#0b7a75" font-weight="700" text-anchor="start">You have idle machines</text>
+<rect x="28.0" y="245" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(35.6 252.6) scale(0.870)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="155.5" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="155.5" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Add servers</text>
+<text x="28.0" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">one command on each</text>
+<rect x="217.5" y="245" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(225.1 252.6) scale(0.870)" d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="345.0" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="345.0" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="217.5" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Set a price</text>
+<text x="217.5" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">per hour, you choose</text>
+<path d="M203.5 290.5L193.5 285.5L193.5 295.5z" fill="#0b7a75"/>
+<rect x="407.0" y="245" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(414.6 252.6) scale(0.870)" d="M3 5h18v14H3zM3 9h18M6 7h.01M8.500 7h.01" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="534.5" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="534.5" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="407.0" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Publish your offer</text>
+<text x="407.0" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">the operator approves</text>
+<text x="407.0" y="338" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">it</text>
+<path d="M393.0 290.5L383.0 285.5L383.0 295.5z" fill="#0b7a75"/>
+<rect x="596.5" y="245" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(604.1 252.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="257" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="261.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="596.5" y="303" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Accept companies</text>
+<text x="596.5" y="322" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">nothing runs before</text>
+<path d="M582.5 290.5L572.5 285.5L572.5 295.5z" fill="#0b7a75"/>
+<text x="380.0" y="382" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">A company can do both.</text>
+</svg>

@@ -12,6 +12,8 @@ A job uses a partner's machine for minutes or hours, and the provider can take t
 
 ## Book in one round
 
+![Choose the days, pay the start price or offer your own, the provider answers, the machine is yours alone, and it is paid by week.](/booking.svg)
+
 1. Open **Marketplace**, **Find capacity**, **Machines you can use**, and choose **Book**.
 2. Choose the start and the number of days. Longer bookings can cost less per day, and you see the price of each length.
 3. Choose how to pay:
@@ -47,7 +49,7 @@ If a provider has several machines of the same type, you can book up to 50 of th
 - After that, each machine stands alone. If one fails, you are paid back for that one, and the others stay booked. You can end all of them, or only one.
 - When you deploy, choose one of the machines and keep **Run on whichever of my booked machines is free**. Together with a [folder of files](./run-jobs#run-a-whole-folder-on-many-machines), all of them work through the files. If one machine is lost, its job starts again on another. A job with a volume, SSH or a web app stays on the machine you chose.
 
-If the provider has [checked a private network](./providers#group-machines-in-one-private-network) between the machines, you see its speed when you book, and these machines are chosen together first.
+If the provider has [checked a private network](./provider-machines#group-machines-in-one-private-network) between the machines, you see its speed when you book, and these machines are chosen together first.
 
 Jobs on different machines cannot reach each other, with one exception: [one job on several machines](./teams), which you start as a team.
 

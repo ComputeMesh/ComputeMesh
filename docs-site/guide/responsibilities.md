@@ -2,6 +2,8 @@
 
 Security is shared between the [operator, the provider and the consumer](./participants). This table shows who takes care of what.
 
+![From the data down to the server: the consumer looks after data and storage, the provider after the machine, the operator after the server. Isolation is shared.](/layers.svg)
+
 | Area | Operator | Provider | Consumer |
 |---|:---:|:---:|:---:|
 | The server, its updates and backups | ● | | |

@@ -20,7 +20,7 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Spot jobs](./run-jobs#on-demand-and-spot) | Yes | Yes |
 | [On demand jobs](./run-jobs#on-demand-and-spot) | No | Yes, off by default |
 | [Bookings](./bookings), with automatic acceptance | Yes | Yes, with billing on |
-| [Machine check](./providers#the-machine-check) and [planned maintenance](./providers#plan-maintenance) | Yes | Yes |
+| [Machine check](./providers#the-machine-check) and [planned maintenance](./provider-machines#plan-maintenance) | Yes | Yes |
 | [Free test of a machine](./run-jobs#test-a-machine-for-free), where its provider allows it | Yes | Yes |
 | [Tell me when it's free](./run-jobs#wait-for-a-machine) | Yes | Yes |
 | [Templates for AI frameworks](./run-jobs#templates-for-ai-frameworks) | Yes | Yes |
@@ -32,6 +32,6 @@ Both work with your own machines and with partners' machines. You do not need yo
 | [Running a whole folder on many machines](./run-jobs#run-a-whole-folder-on-many-machines) | Yes | Yes |
 | [Splitting](./run-jobs#split-a-big-job) and [checking](./run-jobs#check-a-result) a job | No | Yes |
 | Partnerships, agreements and billing | Yes | Yes |
-| [Inviting companies](./providers#invite-companies), and showing an offer only to them | Yes | Yes |
+| [Inviting companies](./provider-offer#invite-companies), and showing an offer only to them | Yes | Yes |
 
 GPU jobs, SSH and volumes also depend on what a machine's owner offers. See [Supported platforms](./platforms) and [Product status](./status).

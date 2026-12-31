@@ -12,6 +12,8 @@ The input appears in the job as `/in/input`. Write the output to `/out/result`. 
 
 ## What to expect
 
+![A job is pending, assigned, running, and then succeeded, failed or cancelled. If its machine is lost or taken back, it waits for another one.](/job-states.svg)
+
 - **A failed program is not tried again.** You pay for [the time it used](./pricing). If the machine was at fault, the job is tried again elsewhere, up to three times in all, and those runs are free.
 - **Disk space is limited.** A job that writes more than it asked for, in `/out` and its volume, is stopped and marked failed.
 - Jobs have **no network access** unless you turn it on for [AI agents](./agents).
@@ -34,6 +36,8 @@ An [operator](./hosting#on-demand-jobs) can also switch on **On demand** jobs. Y
 | The provider removes the machine | It stops after 2 minutes | It stops after 2 minutes |
 | The machine fails or loses its connection | No warning is possible | No warning is possible |
 | Good for | Long work that cannot start again | Everything else |
+
+![The program is warned at the start of the countdown, its volume is saved before the end, and the job starts again on another machine.](/take-back.svg)
 
 **You see it coming.** When a provider takes back or removes a machine your job runs on, a 120 second countdown appears on every page, and you get a notification. The machine stays in your list until it is over.
 
@@ -101,7 +105,7 @@ For many documents, recordings, images or prompt files. In **Deploy job**, choos
 
 Each file is one container start and one job on the bill. On another company's machine at least one minute is charged for each, so join very small files first. All files get the size that the largest one needs.
 
-The machines do not work together on one file. Training one model across many machines is not supported.
+The machines do not work together on one file. For that, run [one job on several machines](./teams).
 
 ## Split a big job
 

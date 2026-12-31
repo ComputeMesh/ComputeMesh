@@ -24,10 +24,12 @@ A scheduler for one large cluster, such as Slurm or Kubernetes, may suit you bet
 
 ## Departments
 
+![Department A owns GPU servers and invited department B, which runs jobs there. Department C does not see the offer.](/departments.svg)
+
 A department with an account of its own works like a company. Its files, jobs and keys are separate from the others.
 
 1. The department that owns machines publishes its offer, and you approve it under **Administration**.
-2. It [invites the departments](./providers#invite-companies) that may use its machines. If the others should not see the offer, it chooses **Only companies I invite**.
+2. It [invites the departments](./provider-offer#invite-companies) that may use its machines. If the others should not see the offer, it chooses **Only companies I invite**.
 3. An invited department accepts the conditions. Others can request access if they see the offer, and the owner decides.
 4. From then on its jobs run on those machines. The owner can take a machine back at any time, with 2 minutes' notice.
 
@@ -44,7 +46,7 @@ The servers need outgoing HTTPS to your ComputeMesh server and to the places you
 - **No outside security review** has been done yet.
 - **No monitoring or failover is included.** The server is one machine. While it is down, no new jobs start. Set up [backups](./hosting#backups).
 - **A network without internet is not tested.** The standard setup gets its HTTPS certificates over the internet, and machines load job images from it.
-- **One job on several machines** works only for machines in [one private network](./providers#group-machines-in-one-private-network).
+- **One job on several machines** works only for machines in [one private network](./provider-machines#group-machines-in-one-private-network).
 - **Sign-in** comes with its own user accounts. Connecting it to your company's directory is work you do in Keycloak, and we have not tested it.
 
 ComputeMesh is open source under the Apache 2.0 license, so there is no license fee. You pay for your own servers and the time to look after them.

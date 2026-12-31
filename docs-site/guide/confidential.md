@@ -8,6 +8,8 @@ A confidential job is meant for data that the machine's owner must not see. It r
 
 ## How it works
 
+![Seal, start, prove, check, run: the key is sent only after your computer has checked the virtual machine.](/confidential.svg)
+
 1. **Seal.** The `mesh` command encrypts the command, variables and input on your computer.
 2. **Start.** A provider's machine starts a small virtual machine that ComputeMesh publishes. It has no login, no network and no remote access.
 3. **Prove.** The AMD processor signs a report of exactly what was started. The report also names a key made inside that virtual machine.

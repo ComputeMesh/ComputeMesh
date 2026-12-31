@@ -1,5 +1,7 @@
 # AI workloads and agents
 
+![Use a model, train a model or run an agent. Agents run only on your own machines.](/ai-ways.svg)
+
 ## AI jobs
 
 Run ready-made embeddings, answering prompts and speech to text, or your own container. Prompts and speech to text were tested on two cards, an NVIDIA Tesla T4 and an NVIDIA A10G, under gVisor. Other graphics cards are not yet tested. [Run Qwen](./guide-qwen) shows how to use an open language model. See [Graphics processors](./platforms#graphics-processors).

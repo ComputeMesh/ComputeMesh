@@ -4,6 +4,8 @@ ComputeMesh has no price list of its own. **Each provider sets an hourly price f
 
 ## Who pays whom
 
+![The consumer pays the price for the time used. The operator keeps the platform fee and the provider earns the rest.](/money.svg)
+
 | | Consumer | Provider | Operator |
 |---|---|---|---|
 | **Pays** | The time its jobs use on partners' machines, and its bookings | The platform fee, taken from each paid job | The cost of running the platform |

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 364" width="760" height="364" role="img" aria-label="Two ways to a partner: a company asks and you accept, or you invite and the company accepts" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Two ways to a partner: a company asks and you accept, or you invite and the company accepts</title><rect width="760" height="364" fill="#fff"/>
+<rect x="14.0" y="48" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="48" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="48" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="48" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M240.66666666666663 103.5L258.66666666666663 103.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="519.3333333333333" y="48" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="519.3333333333333" y="48" width="226.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M493.33333333333326 103.5L511.33333333333326 103.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="14.0" y="211" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="211" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="211" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="266.66666666666663" y="211" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M240.66666666666663 266.5L258.66666666666663 266.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="519.3333333333333" y="211" width="226.66666666666666" height="111" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="519.3333333333333" y="211" width="226.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<path d="M493.33333333333326 266.5L511.33333333333326 266.5" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<text x="14" y="32" font-size="14.5" fill="#1257d6" font-weight="700" text-anchor="start">A company asks you</text>
+<rect x="28.0" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(35.6 73.6) scale(0.870)" d="M3 5h18v14H3zM3 9h18M6 7h.01M8.500 7h.01" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="218.66666666666666" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="218.66666666666666" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">It sees your offer</text>
+<text x="28.0" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">and requests access</text>
+<rect x="280.66666666666663" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(288.2 73.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471.33333333333326" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="471.33333333333326" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="280.66666666666663" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">You decide</text>
+<text x="280.66666666666663" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">accept or decline</text>
+<path d="M266.66666666666663 103.5L256.66666666666663 98.5L256.66666666666663 108.5z" fill="#1257d6"/>
+<rect x="533.3333333333333" y="66" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(540.9 73.6) scale(0.870)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="723.9999999999999" cy="78" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="723.9999999999999" y="82.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="533.3333333333333" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Partner</text>
+<text x="533.3333333333333" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">it can run jobs</text>
+<path d="M519.3333333333333 103.5L509.33333333333326 98.5L509.33333333333326 108.5z" fill="#1257d6"/>
+<text x="14" y="195" font-size="14.5" fill="#0b7a75" font-weight="700" text-anchor="start">You invite a company</text>
+<rect x="28.0" y="229" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(35.6 236.6) scale(0.870)" d="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="218.66666666666666" cy="241" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="218.66666666666666" y="245.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="287" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">You enter its short name</text>
+<text x="28.0" y="306" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">it is told once</text>
+<rect x="280.66666666666663" y="229" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(288.2 236.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="471.33333333333326" cy="241" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="471.33333333333326" y="245.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="280.66666666666663" y="287" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">It decides</text>
+<text x="280.66666666666663" y="306" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">accept or decline</text>
+<path d="M266.66666666666663 266.5L256.66666666666663 261.5L256.66666666666663 271.5z" fill="#0b7a75"/>
+<rect x="533.3333333333333" y="229" width="36" height="36" rx="5.8" fill="#0b7a75"/><path transform="translate(540.9 236.6) scale(0.870)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="723.9999999999999" cy="241" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="723.9999999999999" y="245.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="533.3333333333333" y="287" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Partner at once</text>
+<text x="533.3333333333333" y="306" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">you do not answer again</text>
+<path d="M519.3333333333333 266.5L509.33333333333326 261.5L509.33333333333326 271.5z" fill="#0b7a75"/>
+<text x="380.0" y="350" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">With &quot;Only companies I invite&quot;, all others do not see your offer at all.</text>
+</svg>

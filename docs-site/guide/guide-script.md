@@ -2,6 +2,8 @@
 
 You have a Python script and a data file, and want the result back. This takes one job and no container image of your own.
 
+![Write the script, pack it with the data, run it, and get the result.](/script.svg)
+
 **You need:** [connected storage](./storage), and a machine with the ready-made tasks.
 
 ## 1. Write the script

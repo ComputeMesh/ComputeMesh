@@ -2,6 +2,8 @@
 
 Open models can be downloaded and run on a machine you choose. No outside model service sees your prompts. This guide uses Qwen, and the same steps work for other models that vLLM supports.
 
+![The quick way uses a model that is already inside the job. The other way uses a model you bring.](/qwen.svg)
+
 ## The quick way
 
 The ready-made job **Answer prompts** has Qwen 2.5 with 0.5 billion parameters inside. You bring only a text file.

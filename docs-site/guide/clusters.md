@@ -19,6 +19,8 @@ Traffic to the cluster passes through the ComputeMesh server, so this is off in 
 
 ## Use it from your computer
 
+![kubectl on your computer reaches the cluster through the ComputeMesh server, which cannot read the traffic.](/rented-cluster.svg)
+
 Create an access key with the **Jobs** role, then:
 
 ```sh

@@ -4,6 +4,8 @@ You do not have to choose. The command in **Add servers** finds out what the mac
 
 ## What can be shared
 
+![A Mac or Linux with KVM gives each job a virtual machine. Linux with Docker uses a gVisor sandbox. Otherwise only your own jobs run.](/protection.svg)
+
 | You add | Isolation for partners' work | Shared with partners |
 |---|---|---|
 | Mac, or Linux with hardware virtualisation (KVM) | A virtual machine for each job | Yes |

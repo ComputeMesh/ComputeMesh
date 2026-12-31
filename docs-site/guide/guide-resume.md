@@ -53,6 +53,8 @@ Three things matter:
 
 ## What happens at a stop
 
+![The program is warned, its volume is saved, and the job starts again on another machine.](/take-back.svg)
+
 | Moment | What happens |
 |---|---|
 | The provider takes the machine back | A 2 minute countdown starts, and your program gets `SIGTERM` |

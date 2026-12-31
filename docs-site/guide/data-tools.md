@@ -2,6 +2,8 @@
 
 ComputeMesh works with your data tools through files: the tool writes a file to your storage, a job reads it and writes the result back, and the tool loads the result. Any tool that can write to your bucket works this way. There is nothing to install in it.
 
+![Your data platform writes a file to your bucket, a job runs the SQL, and the platform loads the result.](/sql.svg)
+
 ::: warning Mind the data
 The owner of the machine can read the files of a job. For personal or confidential data, use your own machines, or [hide it](./run-jobs) first. See [data protection](./data-protection).
 :::

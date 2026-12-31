@@ -2,10 +2,12 @@
 
 Some work is too big for one machine, or faster on several: distributed training, simulations, or a database with several nodes. You can run one job on up to 50 machines that work together.
 
+![The machines of one job reach each other over an encrypted network. Jobs of other companies cannot reach them.](/team-network.svg)
+
 ## What you need
 
 - Machines you have [booked](./bookings#book-several-machines-together), or your own.
-- They stand in one private network, and their owner has [checked it](./providers#group-machines-in-one-private-network). You see that when you book.
+- They stand in one private network, and their owner has [checked it](./provider-machines#group-machines-in-one-private-network). You see that when you book.
 - They run Linux with Docker and gVisor. Isolated machines (VM) cannot do this yet.
 
 ## Start it

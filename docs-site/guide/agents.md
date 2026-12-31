@@ -2,6 +2,8 @@
 
 An AI agent usually needs to call a model service or another API. In **Deploy job**, choose **Run an AI agent**: it switches on **Network access** and **Always on** for you. You can untick both under **More options**.
 
+![An agent on your own machine calls a model service or other systems. With Always on, it starts again when it ends.](/ai-agent.svg)
+
 - It runs **only on your own machines**, and is free.
 - Only a company admin (or an individual on their own account) can start one.
 - Give API keys as environment variables. They are hidden in the app and erased when the job ends. Until then they are stored encrypted. They appear in logs if your program prints them.

@@ -2,6 +2,8 @@
 
 Three ways to use a partner's machine. They differ in how you work, how long you keep the machine and how you pay.
 
+![For days and for you alone: a booking. To work by hand: a pod. Otherwise: a job.](/choose.svg)
+
 | | Job | Pod | Booking |
 |---|---|---|---|
 | What it is | A program that reads a file and writes a result | A job you open with `ssh` | A machine for your company alone |

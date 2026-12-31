@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 181" width="760" height="181" role="img" aria-label="Three ways to try ComputeMesh" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Three ways to try ComputeMesh</title><rect width="760" height="181" fill="#fff"/>
+<rect x="14.0" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="234.66666666666666" height="4" rx="2" fill="#475569" stroke="#475569" stroke-width="1.2"/>
+<rect x="262.66666666666663" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="262.66666666666663" y="14" width="234.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="511.3333333333333" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="511.3333333333333" y="14" width="234.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="28.0" y="32" width="38" height="38" rx="6.1" fill="#475569"/><path transform="translate(36.0 40.0) scale(0.918)" d="M3 5h18v14H3zM3 9h18M6 7h.01M8.500 7h.01" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="76.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Demo</text>
+<text x="76.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">no setup</text>
+<circle cx="33.0" cy="97.5" r="3" fill="#475569"/>
+<text x="48.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Needs Go</text>
+<circle cx="33.0" cy="122.5" r="3" fill="#475569"/>
+<text x="48.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Jobs are simulated</text>
+<circle cx="33.0" cy="147.5" r="3" fill="#475569"/>
+<text x="48.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Nothing is kept</text>
+<rect x="276.66666666666663" y="32" width="38" height="38" rx="6.1" fill="#1257d6"/><path transform="translate(284.6 40.0) scale(0.918)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="324.66666666666663" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">On your computer</text>
+<text x="324.66666666666663" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">several minutes</text>
+<circle cx="281.66666666666663" cy="97.5" r="3" fill="#1257d6"/>
+<text x="296.66666666666663" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Needs Docker</text>
+<circle cx="281.66666666666663" cy="122.5" r="3" fill="#1257d6"/>
+<text x="296.66666666666663" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Real jobs, one account</text>
+<circle cx="281.66666666666663" cy="147.5" r="3" fill="#1257d6"/>
+<text x="296.66666666666663" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Only you can reach it</text>
+<rect x="525.3333333333333" y="32" width="38" height="38" rx="6.1" fill="#0b7a75"/><path transform="translate(533.3 40.0) scale(0.918)" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3.500 6 3.500 9s-.5 6-3.500 9c-3-3-3.500-6-3.500-9s.5-6 3.500-9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="573.3333333333333" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Your own server</text>
+<text x="573.3333333333333" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">for companies</text>
+<circle cx="530.3333333333333" cy="97.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Needs a domain</text>
+<circle cx="530.3333333333333" cy="122.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">HTTPS and sign-in</text>
+<circle cx="530.3333333333333" cy="147.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Several companies</text>
+</svg>

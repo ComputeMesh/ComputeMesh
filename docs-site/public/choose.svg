@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 308" width="760" height="308" role="img" aria-label="Which one fits: booking, pod or job" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Which one fits: booking, pod or job</title><rect width="760" height="308" fill="#fff"/>
+<rect x="14" y="14" width="316" height="66" rx="33" fill="#f6f9ff" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M330 47L422 47" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="430" y="14" width="316" height="66" rx="8" fill="#fff" stroke="#0b7a75" stroke-width="1.6"/>
+<path d="M172 80L172 102" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="14" y="110" width="316" height="66" rx="33" fill="#f6f9ff" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M330 143L422 143" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="430" y="110" width="316" height="66" rx="8" fill="#fff" stroke="#1257d6" stroke-width="1.6"/>
+<path d="M172 176L172 239L422 239" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="430" y="206" width="316" height="66" rx="8" fill="#fff" stroke="#0f2a4a" stroke-width="1.6"/>
+<text x="172" y="43" font-size="14" fill="#0f172a" font-weight="600" text-anchor="middle">Do you need the machine for days, for</text>
+<text x="172" y="61" font-size="14" fill="#0f172a" font-weight="600" text-anchor="middle">you alone?</text>
+<path d="M430 47L420 42L420 52z" fill="#1257d6"/>
+<text x="374" y="39" font-size="13" fill="#1257d6" font-weight="700" text-anchor="middle">Yes</text>
+<rect x="444" y="28" width="38" height="38" rx="6.1" fill="#0b7a75"/><path transform="translate(452.0 36.0) scale(0.918)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="494" y="42" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Booking</text>
+<text x="494" y="61" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">1 day to 12 months, fixed price</text>
+<path d="M172 110L167 100L177 100z" fill="#475569"/>
+<text x="182" y="100" font-size="13" fill="#475569" font-weight="700" text-anchor="start">No</text>
+<text x="172" y="148" font-size="14" fill="#0f172a" font-weight="600" text-anchor="middle">Do you want to work on it by hand?</text>
+<path d="M430 143L420 138L420 148z" fill="#1257d6"/>
+<text x="374" y="135" font-size="13" fill="#1257d6" font-weight="700" text-anchor="middle">Yes</text>
+<rect x="444" y="124" width="38" height="38" rx="6.1" fill="#1257d6"/><path transform="translate(452.0 132.0) scale(0.918)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="494" y="138" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Pod</text>
+<text x="494" y="157" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">a shell, up to 24 hours</text>
+<path d="M430 239L420 234L420 244z" fill="#475569"/>
+<text x="182" y="196" font-size="13" fill="#475569" font-weight="700" text-anchor="start">No</text>
+<rect x="444" y="220" width="38" height="38" rx="6.1" fill="#0f2a4a"/><path transform="translate(452.0 228.0) scale(0.918)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="494" y="234" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Job</text>
+<text x="494" y="253" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">runs by itself, up to 24 hours</text>
+<text x="380.0" y="296" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Jobs and pods also run on a machine you booked, at no extra cost.</text>
+</svg>

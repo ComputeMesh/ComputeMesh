@@ -71,6 +71,8 @@ export default defineConfig({
       ] },
       { text: "For providers", items: [
         { text: "Share your hardware", link: "/guide/providers" },
+        { text: "Your offer and partners", link: "/guide/provider-offer" },
+        { text: "Manage your machines", link: "/guide/provider-machines" },
         { text: "Supported platforms", link: "/guide/platforms" },
       ] },
       { text: "For operators", items: [

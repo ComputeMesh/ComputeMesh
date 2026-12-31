@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 188" width="760" height="188" role="img" aria-label="A booking from the offer to the end" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>A booking from the offer to the end</title><rect width="760" height="188" fill="#fff"/>
+<rect x="14.0" y="14" width="125.6" height="160" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="160" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M139.6 94.0L157.6 94.0" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="317.2" y="14" width="125.6" height="160" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="317.2" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M291.2 94.0L309.2 94.0" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="160" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M442.79999999999995 94.0L460.79999999999995 94.0" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="620.4" y="14" width="125.6" height="160" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="620.4" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M594.4 94.0L612.4 94.0" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="28.0" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(35.6 39.6) scale(0.870)" d="M3 5h18v14H3zM3 9h18M6 7h.01M8.500 7h.01" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="117.6" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="117.6" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Choose the</text>
+<text x="28.0" y="107" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">days</text>
+<text x="28.0" y="126" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">1 day to 12</text>
+<text x="28.0" y="142" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">months</text>
+<rect x="179.6" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(187.2 39.6) scale(0.870)" d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="269.2" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="269.2" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="179.6" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Pay or offer</text>
+<text x="179.6" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">the start price,</text>
+<text x="179.6" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">or name your own</text>
+<path d="M165.6 94.0L155.6 89.0L155.6 99.0z" fill="#1257d6"/>
+<rect x="331.2" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(338.8 39.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="420.79999999999995" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="420.79999999999995" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="331.2" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">The provider</text>
+<text x="331.2" y="107" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">answers</text>
+<text x="331.2" y="126" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">by itself or in</text>
+<text x="331.2" y="142" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">person, within</text>
+<text x="331.2" y="158" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">48 hours</text>
+<path d="M317.2 94.0L307.2 89.0L307.2 99.0z" fill="#1257d6"/>
+<rect x="482.79999999999995" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(490.4 39.6) scale(0.870)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="572.4" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="572.4" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="482.79999999999995" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Yours alone</text>
+<text x="482.79999999999995" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">as many jobs as</text>
+<text x="482.79999999999995" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">you like</text>
+<path d="M468.79999999999995 94.0L458.79999999999995 89.0L458.79999999999995 99.0z" fill="#1257d6"/>
+<rect x="634.4" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(642.0 39.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">5</text>
+<text x="634.4" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Paid by week</text>
+<text x="634.4" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">offline time is</text>
+<text x="634.4" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">paid back</text>
+<path d="M620.4 94.0L610.4 89.0L610.4 99.0z" fill="#1257d6"/>
+</svg>

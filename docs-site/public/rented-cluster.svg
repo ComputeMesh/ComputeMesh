@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 214" width="760" height="214" role="img" aria-label="kubectl on your computer reaches the rented cluster through the ComputeMesh server, encrypted from end to end" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>kubectl on your computer reaches the rented cluster through the ComputeMesh server, encrypted from end to end</title><rect width="760" height="214" fill="#fff"/>
+<rect x="440" y="14" width="306" height="154" rx="4" fill="#f5f7fa" stroke="#0f2a4a" stroke-width="1.6"/>
+<path d="M121 77L271 77" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<path d="M474 77L349 77" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M536 85L621 85" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<rect x="63" y="50" width="54" height="54" rx="8.6" fill="#475569"/><path transform="translate(74.3 61.3) scale(1.305)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="90" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Your computer</text>
+<text x="90" y="141" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">kubectl, mesh kube</text>
+<rect x="283" y="50" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(294.3 61.3) scale(1.305)" d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="310" y="124" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">ComputeMesh</text>
+<text x="310" y="141" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">passes it on, cannot read it</text>
+<rect x="440" y="14" width="30" height="30" rx="4.8" fill="#0f2a4a"/><path transform="translate(446.3 20.3) scale(0.725)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="480" y="34" font-size="14" fill="#0f2a4a" font-weight="650" text-anchor="start">The provider&#x27;s machine</text>
+<rect x="478" y="58" width="54" height="54" rx="8.6" fill="#0f2a4a"/><path transform="translate(489.3 69.3) scale(1.305)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="505" y="132" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Agent</text>
+<text x="505" y="149" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">outgoing only</text>
+<rect x="633" y="58" width="54" height="54" rx="8.6" fill="#0b7a75"/><path transform="translate(644.3 69.3) scale(1.305)" d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="660" y="132" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Your cluster</text>
+<text x="660" y="149" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">own virtual machine</text>
+<path d="M279 77L269 72L269 82z" fill="#0b7a75"/>
+<path d="M341 77L351 82L351 72z" fill="#1257d6"/>
+<path d="M629 85L619 80L619 90z" fill="#0b7a75"/>
+<text x="380.0" y="198" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Self-hosted servers only, because the traffic passes through the server.</text>
+</svg>

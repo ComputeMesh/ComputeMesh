@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 206" width="760" height="206" role="img" aria-label="What fits ComputeMesh and what does not" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>What fits ComputeMesh and what does not</title><rect width="760" height="206" fill="#fff"/>
+<rect x="14.0" y="14" width="359.0" height="178" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="359.0" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="387.0" y="14" width="359.0" height="178" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="387.0" y="14" width="359.0" height="4" rx="2" fill="#475569" stroke="#475569" stroke-width="1.2"/>
+<rect x="28.0" y="32" width="38" height="38" rx="6.1" fill="#0b7a75"/><path transform="translate(36.0 40.0) scale(0.918)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="76.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">A good fit</text>
+<text x="76.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">work with a beginning and an end</text>
+<circle cx="33.0" cy="97.5" r="3" fill="#0b7a75"/>
+<text x="48.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Documents, data, audio, video</text>
+<circle cx="33.0" cy="122.5" r="3" fill="#0b7a75"/>
+<text x="48.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Prompts and fine-tuning</text>
+<circle cx="33.0" cy="147.5" r="3" fill="#0b7a75"/>
+<text x="48.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Your own scripts and containers</text>
+<circle cx="33.0" cy="172.5" r="3" fill="#0b7a75"/>
+<text x="48.0" y="177" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Work by hand, for hours</text>
+<rect x="401.0" y="32" width="38" height="38" rx="6.1" fill="#475569"/><path transform="translate(409.0 40.0) scale(0.918)" d="M3 5h18l-7 8v6l-4 2v-8z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="449.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Not today</text>
+<text x="449.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">use something else</text>
+<circle cx="406.0" cy="97.5" r="3" fill="#475569"/>
+<text x="421.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Websites that must stay up</text>
+<circle cx="406.0" cy="122.5" r="3" fill="#475569"/>
+<text x="421.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Databases that keep data</text>
+<circle cx="406.0" cy="147.5" r="3" fill="#475569"/>
+<text x="421.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Highly sensitive data</text>
+<circle cx="406.0" cy="172.5" r="3" fill="#475569"/>
+<text x="421.0" y="177" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Training large models from scratch</text>
+</svg>

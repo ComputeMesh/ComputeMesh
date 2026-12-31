@@ -44,7 +44,7 @@ The message says what the test job answered.
 
 ## SSH does not connect
 
-- The pod must be running, and the machine must [offer SSH](./providers#offer-ssh).
+- The pod must be running, and the machine must [offer SSH](./provider-machines#offer-ssh).
 - The owner's firewall must allow the port. Behind a router, it must be forwarded.
 - Use the private key that belongs to the public key in the job.
 - If the fingerprint differs from the one on the job's page, do not continue.

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 372" width="760" height="372" role="img" aria-label="ComputeMesh on your own server: departments with their own accounts share machines, and each owner decides who may use them" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>ComputeMesh on your own server: departments with their own accounts share machines, and each owner decides who may use them</title><rect width="760" height="372" fill="#fff"/>
+<rect x="14" y="14" width="732" height="300" rx="4" fill="#fafcff" stroke="#1257d6" stroke-width="1.6"/>
+<rect x="34" y="206" width="206" height="84" rx="6" fill="#fff" stroke="#0f2a4a" stroke-width="1.5"/>
+<rect x="277" y="206" width="206" height="84" rx="6" fill="#fff" stroke="#0b7a75" stroke-width="1.5"/>
+<rect x="520" y="206" width="206" height="84" rx="6" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<path d="M137 206L137 79L341 79" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M623 206L623 79L419 79" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M380 206L380 172" fill="none" stroke="#0b7a75" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M277 250L248 250" fill="none" stroke="#0b7a75" stroke-width="3" stroke-linejoin="round"/>
+<rect x="14" y="14" width="30" height="30" rx="4.8" fill="#1257d6"/><path transform="translate(20.3 20.3) scale(0.725)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="34" font-size="14" fill="#1257d6" font-weight="650" text-anchor="start">Your company</text>
+<rect x="353" y="52" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(364.3 63.3) scale(1.305)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="380" y="126" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Your ComputeMesh server</text>
+<text x="380" y="143" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">you run it, you decide who joins</text>
+<rect x="48" y="222" width="40" height="40" rx="6.4" fill="#0f2a4a"/><path transform="translate(56.4 230.4) scale(0.967)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="100" y="232" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Department A</text>
+<text x="100" y="252" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">owns GPU servers</text>
+<text x="100" y="269" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">sets who may use them</text>
+<rect x="291" y="222" width="40" height="40" rx="6.4" fill="#0b7a75"/><path transform="translate(299.4 230.4) scale(0.967)" d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c.5-4 3.500-6 8-6s7.500 2 8 6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="343" y="232" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Department B</text>
+<text x="343" y="252" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">runs jobs</text>
+<text x="343" y="269" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">was invited by A</text>
+<rect x="534" y="222" width="40" height="40" rx="6.4" fill="#475569"/><path transform="translate(542.4 230.4) scale(0.967)" d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c.5-4 3.500-6 8-6s7.500 2 8 6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="586" y="232" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Department C</text>
+<text x="586" y="252" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">not invited</text>
+<text x="586" y="269" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">does not see A&#x27;s offer</text>
+<path d="M349 79L339 74L339 84z" fill="#0f2a4a"/>
+<path d="M411 79L421 84L421 74z" fill="#475569"/>
+<path d="M380 164L385 174L375 174z" fill="#0b7a75"/>
+<path d="M240 250L250 255L250 245z" fill="#0b7a75"/>
+<text x="380.0" y="342" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Example: A chose &quot;Only companies I invite&quot;. With one account for the whole company, everybody shares every machine.</text>
+</svg>

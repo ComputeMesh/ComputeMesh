@@ -2,6 +2,8 @@
 
 A recording goes in, a transcript comes out. The model is already in the task, so there is nothing to install.
 
+![A recording in your storage goes to a machine with an NVIDIA card, and a transcript comes back.](/speech.svg)
+
 **You need:** [connected storage](./storage), and a partner or a machine of your own with an NVIDIA card and the ready-made AI tasks.
 
 ## 1. Prepare the recording

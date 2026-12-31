@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 183" width="760" height="183" role="img" aria-label="The five steps of a confidential job" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>The five steps of a confidential job</title><rect width="760" height="183" fill="#fff"/>
+<rect x="14.0" y="14" width="125.6" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="125.6" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M139.6 77.5L157.6 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="317.2" y="14" width="125.6" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="317.2" y="14" width="125.6" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M291.2 77.5L309.2 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M442.79999999999995 77.5L460.79999999999995 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="620.4" y="14" width="125.6" height="127" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="620.4" y="14" width="125.6" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<path d="M594.4 77.5L612.4 77.5" fill="none" stroke="#0f2a4a" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="28.0" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(35.6 39.6) scale(0.870)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="117.6" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="117.6" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Seal</text>
+<text x="28.0" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">encrypted on</text>
+<text x="28.0" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your computer</text>
+<rect x="179.6" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(187.2 39.6) scale(0.870)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="269.2" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="269.2" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="179.6" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Start</text>
+<text x="179.6" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">a small virtual</text>
+<text x="179.6" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">machine</text>
+<path d="M165.6 77.5L155.6 72.5L155.6 82.5z" fill="#0f2a4a"/>
+<rect x="331.2" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(338.8 39.6) scale(0.870)" d="M7 7h10v10H7zM10 10h4v4h-4zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="420.79999999999995" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="420.79999999999995" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="331.2" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Prove</text>
+<text x="331.2" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">the processor</text>
+<text x="331.2" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">signs a report</text>
+<path d="M317.2 77.5L307.2 72.5L307.2 82.5z" fill="#0f2a4a"/>
+<rect x="482.79999999999995" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(490.4 39.6) scale(0.870)" d="M12 3l8 3v5c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="572.4" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="572.4" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="482.79999999999995" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Check</text>
+<text x="482.79999999999995" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your computer</text>
+<text x="482.79999999999995" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">compares it</text>
+<path d="M468.79999999999995 77.5L458.79999999999995 72.5L458.79999999999995 82.5z" fill="#0f2a4a"/>
+<rect x="634.4" y="32" width="36" height="36" rx="5.8" fill="#0f2a4a"/><path transform="translate(642.0 39.6) scale(0.870)" d="M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12l9-9M16 7l3 3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">5</text>
+<text x="634.4" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Run</text>
+<text x="634.4" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">only now it gets</text>
+<text x="634.4" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">the key</text>
+<path d="M620.4 77.5L610.4 72.5L610.4 82.5z" fill="#0f2a4a"/>
+<text x="380.0" y="169" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">In development and switched off. ComputeMesh cannot open the job or the key.</text>
+</svg>

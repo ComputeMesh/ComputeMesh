@@ -1,0 +1,70 @@
+# Your offer and partners
+
+How companies find you, who may use your machines, and at what price. To connect a machine first, see [Share your hardware](./providers).
+
+![A company asks and you accept, or you invite a company and it accepts. Either way it is then your partner.](/provider-access.svg)
+
+## Your company profile
+
+In **Marketplace**, **Your offer**, state your company's name, country, city, website, contact address and description. A company that only runs jobs finds this under **Company profile**.
+
+- **A change is published once both sides accept it.** What you change waits for the operator. What the operator corrects, such as a misspelt name, waits for you.
+- Until then others see the old details. You see old and new side by side, and can take your own change back.
+- The company name is what others see. The short name, which identifies the company, stays the same. A name that another company has, or that looks the same, is refused.
+- Machines, prices, partnerships and your place in the marketplace are not affected while a change waits.
+
+## Invite companies
+
+You can invite the companies you want to work with, instead of waiting for requests. In **Marketplace**, **Your offer**, enter a company's short name under **Invite a company** and save.
+
+1. The invited company is told once, in ComputeMesh and by email if the server sends email.
+2. It reads your conditions and accepts or declines.
+3. When it accepts, it is your partner at once and can run jobs on the machines you offer. You do not answer again, and you are told.
+
+**Check the name first**, because access starts as soon as the company accepts. Ask the company for its short name: it finds it in **Marketplace**, **Your offer**, under **About your company**.
+
+- Invitations go out once the operator has approved your offer.
+- Remove a name before it is accepted, and the invitation is gone. A company that has accepted is a partner: end the partnership to stop it. That ends the invitation too.
+- **We cannot tell you whether a name exists**, because that would show who else is here.
+
+## Choose who can find you
+
+By default every company on the server sees your offer and can ask for access. If you want to hear only from companies you choose, select **Only companies I invite**.
+
+For all others you do not appear: no profile, no machines, also not without your name, and no notice when a machine is free. A request they send anyway is answered as if you did not exist.
+
+- **The list is private.** Only your company's admins see it. An invited company does not learn who else is on it. Whoever runs the server's database could technically read it.
+- **Partners keep their access**, and a company that has already asked still sees you until you answer.
+- A change works at once and needs no new approval by the operator.
+
+## Changing a price
+
+- A **lower** price applies to the next job.
+- A **higher** price needs each partner's approval. They keep paying the old price until they accept it.
+- Partners are notified of every change, and when a job of theirs loses your machine.
+
+## Let partners test it
+
+In **Manage**, **Sharing and price**, you can tick **Partners can test this machine for free**. It is off until you do.
+
+- Partners start a fixed test of about 15 seconds. They cannot choose what runs, so nobody gets free computing time.
+- Each company can test a machine once every 30 days, and only while it is free.
+- You are not paid for a test, and pay no fee. While it runs, you see **Free test** at the machine.
+
+## Lend it for longer
+
+Partners can [book a machine](./bookings) for days or months. In **Manage**, **Bookings**, you set a price for each length, and choose whether offers are accepted automatically or wait for you. You can also switch bookings off for a machine.
+
+## Show your logo
+
+In **Marketplace**, **Your offer**, a company admin can upload a logo as PNG or JPEG. Once the operator has approved it, partners and companies that look for capacity see it on your card and on each of your machines. Use only a logo that belongs to your company.
+
+## Show a data centre certificate
+
+If your machines stand in a certified data centre, open **Marketplace**, **Your offer**, **Data centre certificate**. Enter the certificate, who issued it, its number, the data centre and the last day it is valid. The operator looks it up. Then your card shows **Checked data centre** with these details, until that day.
+
+The badge says that the operator found this certificate. It does not certify your company, ComputeMesh or a single machine.
+
+## Reliability
+
+Consumers see how often a machine stayed connected through the jobs it took, once it has taken five.

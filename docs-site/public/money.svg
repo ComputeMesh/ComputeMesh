@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 238" width="760" height="238" role="img" aria-label="Who pays whom: the consumer pays for the time used, the operator keeps its fee and the provider earns the rest" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Who pays whom: the consumer pays for the time used, the operator keeps its fee and the provider earns the rest</title><rect width="760" height="238" fill="#fff"/>
+<path d="M131 57L341 57" fill="none" stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M411 57L621 57" fill="none" stroke="#0b7a75" stroke-width="2.6" stroke-linejoin="round"/>
+<rect x="14" y="154" width="732" height="68" rx="8" fill="#f6f9ff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="73" y="30" width="54" height="54" rx="8.6" fill="#475569"/><path transform="translate(84.3 41.3) scale(1.305)" d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c.5-4 3.500-6 8-6s7.500 2 8 6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="100" y="104" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Consumer</text>
+<text x="100" y="121" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">pays from its credit</text>
+<rect x="353" y="30" width="54" height="54" rx="8.6" fill="#1257d6"/><path transform="translate(364.3 41.3) scale(1.305)" d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9zM12 12l7.500-4.500M12 12v9M12 12L4.500 7.500" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="380" y="104" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Operator</text>
+<text x="380" y="121" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">keeps the platform fee</text>
+<rect x="633" y="30" width="54" height="54" rx="8.6" fill="#0b7a75"/><path transform="translate(644.3 41.3) scale(1.305)" d="M4 4h16v7H4zM4 13h16v7H4zM8 7.500h.01M8 16.500h.01M12 7.500h5M12 16.500h5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="660" y="104" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Provider</text>
+<text x="660" y="121" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">earns the rest</text>
+<path d="M349 57L339 52L339 62z" fill="#475569"/>
+<path d="M629 57L619 52L619 62z" fill="#0b7a75"/>
+<text x="240" y="44" font-size="13.5" fill="#475569" font-weight="650" text-anchor="middle">price × time used</text>
+<text x="520" y="44" font-size="13.5" fill="#0b7a75" font-weight="650" text-anchor="middle">price minus the fee</text>
+<text x="136" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">Before</text>
+<text x="136" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">the most it can cost is held</text>
+<text x="380" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">During</text>
+<text x="380" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">each second counts, 1 minute at least</text>
+<text x="624" y="182" font-size="14" fill="#0f172a" font-weight="650" text-anchor="middle">After</text>
+<text x="624" y="203" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">what was not used is released</text>
+</svg>

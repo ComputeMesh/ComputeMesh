@@ -15,8 +15,8 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - [Bookings](./bookings) of one or several machines, with a price list and automatic acceptance, tested with simulated time. No company has completed a real booking yet
 - The [machine check](./providers#the-machine-check), on a computer with Docker, and on a server with a graphics card
 - The [free test of a machine](./run-jobs#test-a-machine-for-free), on a computer with Docker
-- [Company profile changes](./providers#your-company-profile) that both sides accept
-- [Planned maintenance](./providers#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
+- [Company profile changes](./provider-offer#your-company-profile) that both sides accept
+- [Planned maintenance](./provider-machines#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
 - S3 storage, tested with two S3 servers and a real cloud bucket, also for a folder of files. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
 - [SQL on files](./data-tools#run-sql-on-files)
 - GPU jobs and the [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks), on two cards, an NVIDIA Tesla T4 and an NVIDIA A10G

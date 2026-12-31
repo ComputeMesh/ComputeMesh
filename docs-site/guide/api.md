@@ -17,6 +17,8 @@ curl -H "Authorization: Bearer $MESH_API_KEY" "$MESH_SERVER/v1/me"
 
 ## Run a job
 
+![Make an access key, send the job, ask for its state, and find the result in your storage.](/api-job.svg)
+
 ```sh
 curl -X POST "$MESH_SERVER/v1/jobs" \
   -H "Authorization: Bearer $MESH_API_KEY" \
@@ -86,20 +88,20 @@ The answer holds the job's number: `{"id": 42}`.
 | `POST /v1/bookings/{id}/decline` | Declines, or takes your own offer back | Manager |
 | `POST /v1/bookings/{id}/end` | Ends a booking with notice; `{"now": true}` ends it at once, providers only; `{"all": true}` ends all machines booked with it | Manager |
 | `POST /v1/nodes/{id}/booking` | Whether a machine is `bookable`, whether offers are accepted automatically (`auto`), and its `prices`: a list of `days`, `start` and `least` per day. `group_from` machines or more cost `group_off` percent less. `same_type` sets it for all your machines of that type | Manager |
-| `POST /v1/groups` | Puts your machines `node_ids` in the [group](./providers#group-machines-in-one-private-network) `name`, and only them. An empty list ends it | Manager |
+| `POST /v1/groups` | Puts your machines `node_ids` in the [group](./provider-machines#group-machines-in-one-private-network) `name`, and only them. An empty list ends it | Manager |
 | `POST /v1/groups/check` | Checks whether the machines of the group `name` reach each other. `GET /v1/nodes` shows the result in `links` | Manager |
 | `POST /v1/nodes/{id}/test` | Asks a machine to [check itself](./providers#the-machine-check) when it is next free | Manager |
-| `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./providers#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
-| `POST /v1/nodes/{id}/trials` | Whether partners may [test a machine for free](./providers#let-partners-test-it): `on` | Manager |
+| `POST /v1/nodes/{id}/maintenance` | [Plans maintenance](./provider-machines#plan-maintenance): `from`, `to` and `note`. `{"cancel": true}` cancels it | Manager |
+| `POST /v1/nodes/{id}/trials` | Whether partners may [test a machine for free](./provider-offer#let-partners-test-it): `on` | Manager |
 | `POST /v1/trials` | Starts a [free test](./run-jobs#test-a-machine-for-free) of a partner's machine: `node_id` | Jobs |
 | `GET /v1/trials` | Your tests of the last 30 days and what they measured | Viewer |
 | `GET /v1/watches` | The machines you [wait for](./run-jobs#wait-for-a-machine) | Viewer |
 | `POST /v1/watches` | Waits for one: any of `gpu_model`, `gpu_mem_mb`, `gpus`, `cpu`, `mem_mb` and `max_price` | Jobs |
 | `DELETE /v1/watches/{id}` | Stops waiting | Jobs |
 | `POST /v1/billing/warning` | Sets the balance below which you get a message, as `amount`. 0 is never | Admin |
-| `POST /v1/market/profile` | Asks for a change of the [company profile](./providers#your-company-profile): `name`, `legal_name`, `country`, `location` (the city), `website`, `contact` and `about`. Send every field. The operator accepts it first | Admin |
+| `POST /v1/market/profile` | Asks for a change of the [company profile](./provider-offer#your-company-profile): `name`, `legal_name`, `country`, `location` (the city), `website`, `contact` and `about`. Send every field. The operator accepts it first | Admin |
 | `POST /v1/market/profile/answer` | Answers a change the operator suggested: `hash` from `profile_new` in `GET /v1/market`, and `accept` | Admin |
-| `POST /v1/market/certificate` | Sends a [data centre certificate](./providers#show-a-data-centre-certificate): `kind`, `issuer`, `number`, `site`, `until` such as `2028-06-30`, and `link`. `{"remove": true}` removes it | Admin |
+| `POST /v1/market/certificate` | Sends a [data centre certificate](./provider-offer#show-a-data-centre-certificate): `kind`, `issuer`, `number`, `site`, `until` such as `2028-06-30`, and `link`. `{"remove": true}` removes it | Admin |
 | `GET /v1/status` | Whether the server works, and past problems. Needs no key | None |
 | `POST /v1/storage/check` | [Tests a storage connection](./storage#test-the-connection): `list`, `write`, `read`, `delete` and `folder`, with `"saved": true` for the connected one or the fields of a new one. Answers with `ok` and `text` for each test | Admin |
 | `POST /v1/market/logo` | Sets the company's logo: `image` as base64 PNG or JPEG. Empty removes it | Admin |

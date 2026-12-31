@@ -4,6 +4,8 @@ New here? [Watch the 88-second introduction](https://youtu.be/YTD93y_TZ0U) on Yo
 
 ComputeMesh is a marketplace where companies share computing power. **Consumers** run jobs on other companies' machines, and **providers** offer theirs. Your company can be both.
 
+![Consumers connect storage, find a partner, deploy a job and get the result. Providers add servers, set a price, publish their offer and accept companies.](/start.svg)
+
 ## Request access
 
 computemesh.io is an early preview for invited companies. To ask for access, [open an issue](https://github.com/ComputeMesh/ComputeMesh/issues) on GitHub. Issues are public, so leave out private details.

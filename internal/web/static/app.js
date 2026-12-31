@@ -153,7 +153,7 @@ function blank(heading, text, action) {
   return box;
 }
 
-const amount = mb => mb >= 1024 ? `${(+(mb / 1024).toFixed(1)).toLocaleString("en")} GB` : `${mb} MB`;
+const amount = mb => mb >= 1024 ? `${(+(mb / 1024).toFixed(mb < 102400 ? 1 : 0)).toLocaleString("en")} GB` : `${mb} MB`;
 const cell = (child, className = "") => { const td = el("td", "", className); td.append(child); return td; };
 const duration = s => s < 60 ? +s.toFixed(1) + " s" : s < 3600 ? +(s / 60).toFixed(1) + " min" : +(s / 3600).toFixed(1) + " h";
 const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
@@ -1592,7 +1592,7 @@ function drawHardware() {
   $("hwKpis").replaceChildren(
     kpi("Machines online", `${online.length} / ${nodes.length}`, plural(nodes.length - online.length, "machine") + " offline, paused or blocked"),
     kpi("In use now", `${busy.length} / ${online.length}`, `${sum(online, "cpu")} CPUs, ${amount(sum(online, "mem_mb"))}${sum(online, "gpus") ? `, ${plural(sum(online, "gpus"), "GPU")}` : ""} online`),
-    ...(me.pricing && !me.admin ? [kpi("Earned in 24 hours", price2(sum(nodes, "earned_day")), "From finished jobs, after the fee")] : [kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs")]),
+    ...(me.pricing && !me.admin ? [kpi("Earned in 24 hours", euro(sum(nodes, "earned_day")), "From finished jobs, after the fee")] : [kpi("GPUs online", String(sum(online, "gpus")), "Available for AI jobs")]),
     kpi("Shared with partners", String(nodes.filter(n => sharingState(n).tone === "shared").length), [...new Set(nodes.flatMap(n => n.partners))].map(org).join(", ") || "No partner yet"));
   const mayPick = nodes.filter(n => ownMachine(n) && canManage() && !n.blocked);
   for (const id of picked) if (!mayPick.some(n => n.id === id)) picked.delete(id);
@@ -3422,11 +3422,12 @@ addEventListener("hashchange", forgetKey);
 
 // ---- billing ----
 // Amounts arrive in millionths of a euro.
-const money = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toFixed(4);
+const money = n => (n <= -50 ? "−" : "") + price2(Math.abs(n));
 // €0.35, and €0.0042 where the small digits matter.
 // Totals read best in whole cents; only amounts under ten cents need more digits.
 const euro = n => (n <= -50 ? "−" : "") + "€" + (Math.abs(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) >= 1e5 ? 2 : 4 });
-const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+// Whole cents need two digits; everything else gets four, so amounts line up.
+const price2 = n => "€" + (n / 1e6).toLocaleString("en", { minimumFractionDigits: Math.round(n / 100) % 100 ? 4 : 2, maximumFractionDigits: 4 });
 const hourly = price => price ? `${price2(price)} per hour` : "No price set";
 const BILLING_RULES = "Billed per second of running time, at least 1 minute. The price is fixed when the job is deployed, and the machine is released when the job ends.";
 const entryName = e => !e.booking_id ? kinds[e.kind] : e.kind === "charge" ? e.amount > 0 ? "Booking refund" : "Booking payment" : e.kind === "earning" ? "Booking earning" : kinds[e.kind];

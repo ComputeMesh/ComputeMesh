@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 201" width="760" height="201" role="img" aria-label="Three ways to connect other tools" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Three ways to connect other tools</title><rect width="760" height="201" fill="#fff"/>
+<rect x="14.0" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="234.66666666666666" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="262.66666666666663" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="262.66666666666663" y="14" width="234.66666666666666" height="4" rx="2" fill="#0f2a4a" stroke="#0f2a4a" stroke-width="1.2"/>
+<rect x="511.3333333333333" y="14" width="234.66666666666666" height="153" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="511.3333333333333" y="14" width="234.66666666666666" height="4" rx="2" fill="#0b7a75" stroke="#0b7a75" stroke-width="1.2"/>
+<rect x="28.0" y="32" width="38" height="38" rx="6.1" fill="#1257d6"/><path transform="translate(36.0 40.0) scale(0.918)" d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="76.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">CI/CD</text>
+<text x="76.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">GitHub, GitLab</text>
+<circle cx="33.0" cy="97.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">A runner for each build</text>
+<circle cx="33.0" cy="122.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">On your own machines</text>
+<circle cx="33.0" cy="147.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Private repositories</text>
+<rect x="276.66666666666663" y="32" width="38" height="38" rx="6.1" fill="#0f2a4a"/><path transform="translate(284.6 40.0) scale(0.918)" d="M3 5h18v14H3zM7 9l3 3-3 3M12.500 15H17" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="324.66666666666663" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Command line</text>
+<text x="324.66666666666663" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">the mesh command</text>
+<circle cx="281.66666666666663" cy="97.5" r="3" fill="#0f2a4a"/>
+<text x="296.66666666666663" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Run and follow jobs</text>
+<circle cx="281.66666666666663" cy="122.5" r="3" fill="#0f2a4a"/>
+<text x="296.66666666666663" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Reach a rented cluster</text>
+<circle cx="281.66666666666663" cy="147.5" r="3" fill="#0f2a4a"/>
+<text x="296.66666666666663" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Good for scripts</text>
+<rect x="525.3333333333333" y="32" width="38" height="38" rx="6.1" fill="#0b7a75"/><path transform="translate(533.3 40.0) scale(0.918)" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="573.3333333333333" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">AI assistants</text>
+<text x="573.3333333333333" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">over MCP</text>
+<circle cx="530.3333333333333" cy="97.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Compare and test machines</text>
+<circle cx="530.3333333333333" cy="122.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Run jobs, read results</text>
+<circle cx="530.3333333333333" cy="147.5" r="3" fill="#0b7a75"/>
+<text x="545.3333333333333" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Book, if the key allows</text>
+<text x="380.0" y="189" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Each connection has its own key or token, which you can take back.</text>
+</svg>
