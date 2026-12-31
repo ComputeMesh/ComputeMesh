@@ -46,6 +46,8 @@ type config struct {
 	Context string `json:"context,omitempty"` // Kubernetes only
 	// Sandbox is the RuntimeClass the cluster was shared with. Kubernetes only.
 	Sandbox string `json:"sandbox,omitempty"`
+	// JoinCode is shown once, for the person who approves this machine.
+	JoinCode string `json:"join_code,omitempty"`
 }
 
 func main() {
@@ -196,6 +198,10 @@ func main() {
 			access = "private: it runs only your own jobs, because there is no VM or gVisor"
 		}
 		log.Printf("connected: offering %d CPUs, %d MB memory, %d MB disk, %d GPUs; %s", *cpu, *mem, *disk, *gpus, access)
+		if cfg.JoinCode != "" {
+			log.Printf("ONE STEP IS LEFT: open Hardware in the web app and approve this machine. Its number is %s", cfg.JoinCode)
+			cfg.JoinCode = ""
+		}
 		data, _ := json.Marshal(cfg)
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			log.Fatal(err)
@@ -408,6 +414,7 @@ func jobImages(rt runtime.Runtime, jobTypes bool, preload string) (builds []runt
 	}
 	add(jobtypes.Image, tools.Jobs, ".")
 	add(jobtypes.ExtraImage, tools.Extra, "extra") // after Image, which it extends
+	add(jobtypes.HaystackImage, tools.Haystack, "haystack")
 	add(jobtypes.DataImage, tools.Data, "data")
 	add(jobtypes.NotebookImage, tools.Notebook, "notebook")
 	if _, docker := rt.(runtime.Docker); docker && gpuCount() > 0 {

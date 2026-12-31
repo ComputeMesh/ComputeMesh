@@ -245,7 +245,7 @@ function checkLine(m) {
   e.title = "Measured on the provider's machine by the ComputeMesh agent. Not a promise of speed.";
   return e;
 }
-const nodeState = n => n.blocked ? "blocked" : working(n) ? "maintenance" : n.paused ? "paused" : !n.online ? "offline" : n.run ? "busy" : "online";
+const nodeState = n => n.join_code ? "waiting" : n.blocked ? "blocked" : working(n) ? "maintenance" : n.paused ? "paused" : !n.online ? "offline" : n.run ? "busy" : "online";
 // Who uses a machine now, as far as its owner may know.
 const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "another company";
 // On demand jobs are off on most servers. Then every job gives way, and nobody has to tell the two apart.
@@ -860,6 +860,8 @@ function toDo() {
   const invited = me.company_admin ? invitations() : [];
   if (invited.length) list.push([`${invited.map(c => org(c.name)).join(", ")} ${invited.length === 1 ? "invites" : "invite"} you to use their machines`, "Read the conditions, then accept or decline.", "Answer", "#/partners"]);
   if (toAnswer()) { const b = together(bookings).find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of ${b.all ? `${b.all.length} machines` : `machine #${b.node_id}`}` : `${toAnswer()} booking offers to answer`, "Accept or decline.", "Answer", "#/market/bookings"]); }
+  const joining = mayApprove() ? nodes.filter(n => n.join_code && ownMachine(n)) : [];
+  if (joining.length) list.push([joining.length === 1 ? `Server ${short(joining[0].owner)} wants to join` : `${joining.length} servers want to join`, "It gets no jobs until you approve it.", "Look", "#/hardware"]);
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
   if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
   if (me.company_admin && market.profile_new?.operator) list.push(["The operator suggests a change to your company profile", "Others see it only after you accept.", "Review", "#/market/offer"]);
@@ -1445,8 +1447,8 @@ async function askReclaim(n) {
 }
 
 // ---- notifications ----
-const NOTICE_KINDS = { invite: ["Invitation", "+"], partner: ["Partner", "+"], check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
-const NOTICE_PAGES = { invite: ["Open partners", "#/partners"], partner: ["Open partners", "#/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
+const NOTICE_KINDS = { invite: ["Invitation", "+"], partner: ["Partner", "+"], check: ["Machine check", "!"], join: ["New server", "+"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
+const NOTICE_PAGES = { invite: ["Open partners", "#/partners"], partner: ["Open partners", "#/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"], join: ["Open hardware", "#/hardware"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -1670,6 +1672,11 @@ function netChip(n) {
 function nextStep(n, manage) {
   const s = sharingState(n), say = (text, why = "") => { const d = el("div", text, "nextStep"); if (why) d.append(el("span", why, "sub wide")); return d; };
   const act = (label, tab, why) => { if (!manage) return say(label, why); const d = say(""); d.append(button(label, () => openShare(n.id, tab), "")); if (why) d.append(el("span", why, "sub wide")); return d; };
+  if (n.join_code) {
+    const d = say(`Its number is ${n.join_code}`, `Compare it with the server's screen. It joined from ${n.join_from || "an unknown address"}${n.added_by ? `, command by ${n.added_by}` : ""}.`);
+    if (mayApprove()) d.append(actionsRow(button("Approve", () => approveNode(n), ""), button("Remove", () => turnAway(n), "ghost danger")));
+    return d;
+  }
   if (n.blocked) return say("Blocked by the operator", n.blocked);
   if (leaving(n)) return say("–");
   if (!n.online) return act("Bring it online", "network", "It does not call in.");
@@ -1683,6 +1690,23 @@ function nextStep(n, manage) {
   if (!n.country) return act("Set the country", "place", "Consumers can choose by it.");
   if (s.label === "Not published" || s.label === "Action needed") return act(s.label === "Not published" ? "Publish your company" : "Answer requests", "sharing", s.text);
   return say(s.tone === "shared" ? "✓ Nothing to do" : "Nothing to do", s.text);
+}
+
+// ---- a new server waits for its company ----
+const mayApprove = () => !me.company || me.company_admin;
+async function approveNode(n) {
+  const all = nodes.filter(m => m.join_code && ownMachine(m)), name = m => `${short(m.owner)} #${m.id}`;
+  const which = await ask({ title: `Approve ${name(n)}?`, text: `Its number is ${n.join_code}.`,
+    points: ["Is the same number on the server's own screen?", "After you approve it, your company's jobs can run on it, and whoever controls it can read their data.", "It is not shared with partners yet."],
+    choices: all.length > 1 ? [["", "Only this one", name(n)], ["all", `All ${all.length} that wait`, all.map(m => `${name(m)}: ${m.join_code}`).join(", ")]] : [], ok: "Approve" });
+  if (which === false) return;
+  try { for (const m of which === "all" ? all : [n]) await api(`/v1/nodes/${m.id}/approve`, { method: "POST" }); }
+  finally { await refresh(); }
+}
+async function turnAway(n) {
+  if (!await ask({ title: `Remove ${short(n.owner)} #${n.id}?`, text: "It is cut off at once and has seen nothing of yours.", points: ["If you do not know this server, somebody else has your command. Make a new one, and keep it private."], ok: "Remove", danger: true })) return;
+  await api(`/v1/nodes/${n.id}/remove`, { method: "POST" });
+  await refresh();
 }
 
 // ---- the same settings for several machines ----
@@ -1901,6 +1925,7 @@ const ACTIONS = [
   [/^POST \/v1\/ssh-keys/, "Added an SSH key"], [/^DELETE \/v1\/ssh-keys/, "Deleted an SSH key"],
   [/^POST \/v1\/jobs\/(\d+)\/finish/, "Finished job #"], [/^POST \/v1\/jobs\/(\d+)\/allow/, "Changed who can connect to job #"],
   [/^POST \/v1\/nodes\/(\d+)\/remove/, "Removed or kept machine #"], [/^POST \/v1\/nodes\/(\d+)\/price/, "Changed the price of machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/approve/, "Approved machine #"], [/^POST \/v1\/enroll-tokens\/cancel/, "Cancelled a command to add machines"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed energy and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
@@ -4162,6 +4187,7 @@ const TEMPLATES = { // id: [title, what you get]
   "classify": ["Classify text", "Sort lines into your own labels"],
   "embeddings": ["Create embeddings", "Vectors for search and RAG"],
   "search": ["Search by meaning", "Question on line 1, texts below"],
+  "haystack": ["Prepare documents for Haystack", "Zip of PDF, Word or text in, passages with embeddings out"],
   "duplicates": ["Find similar lines", "Same meaning, different words"],
   "redact": ["Hide personal data", "Emails, phones, cards, IBANs"],
   "ocr-zip": ["Read many images", "Zip of scans in, zip of text out"],
@@ -4186,7 +4212,7 @@ const GOALS = {
   train: ["Train or fine-tune a model", "With your own examples or script", ["gpu-finetune", "gpu-pytorch"]],
   agent: ["Run an AI agent", "Always on, on your own machine", []],
   text: ["Search and sort text", "Embeddings, labels, duplicates", ["embeddings", "search", "classify", "duplicates", "evaluate"]],
-  read: ["Read documents", "Text from PDFs and scans", ["pdf-text", "ocr", "ocr-zip", "pdf-pages"]],
+  read: ["Read documents", "Text from PDFs and scans", ["pdf-text", "ocr", "ocr-zip", "pdf-pages", "haystack"]],
   media: ["Convert images, audio, video", "Resize, extract, compress", ["resize-zip", "audio-mp3", "video-720p", "gpu-video-720p"]],
   data: ["Work with data", "SQL, cleaning, hiding personal data", ["sql", "csv-to-jsonl", "redact"]],
   code: ["Run my own code", "Script, notebook or container", ["python", "notebook", ""]],
@@ -4507,6 +4533,8 @@ function showCommand() {
     `mkdir -p "$HOME/.computemesh" && docker run -d --restart unless-stopped --name computemesh-agent --network host ` +
     `-v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.computemesh:$HOME/.computemesh" -e HOME="$HOME" ` +
     `docker:cli sh -c 'if [ -f "$HOME/.computemesh/agent.json" ]; then exec "$HOME/.computemesh/bin/mesh-agent"; fi; apk add --no-cache curl && ${install("-runtime", '$(docker info -f "{{json .Runtimes}}" | grep -q runsc && echo gvisor || echo docker)')}'`;
+  $("copyCommand").disabled = !enrollToken;
+  $("endCommand").textContent = enrollToken ? "Cancel this command" : "Make a new command";
   $("winStep").hidden = kind !== "machine" || !enrollToken;
   $("winCommand").textContent = [`& ([scriptblock]::Create((irm ${location.origin}/install.ps1)))`, location.origin, enrollToken, ...agentFlags, ...flags].join(" ");
   $("loopStep").hidden = kind !== "machine" || !enrollToken || !(+f.count.value > 1);
@@ -4532,7 +4560,7 @@ let connectShown = "";
 function watchConnect() {
   const fresh = nodes.filter(n => ownMachine(n) && !knownNodes.has(n.id)), count = Math.max(+$("hardwareForm").elements.count.value || 1, fresh.length), waiting = count - fresh.length;
   $("connectCount").textContent = fresh.length ? `${fresh.length} of ${plural(count, "server")} connected.` : "Waiting for the first server. This page notices it by itself.";
-  const ready = fresh.filter(n => n.private || (me.pricing && !n.price)).map(n => n.id);
+  const ready = fresh.filter(n => !n.join_code && (n.private || (me.pricing && !n.price))).map(n => n.id);
   if (addStep === 1 && fresh.length > arrived && !waiting) showAddStep(2); // the last one has just come
   arrived = fresh.length;
   $("connectShare").hidden = addStep !== 2 || !ready.length || !canManage();
@@ -4541,10 +4569,10 @@ function watchConnect() {
   const steps = fresh.map(n => {
     const safe = n.isolated || n.sandboxed, net = netTrouble(n);
     return { name: `${short(n.owner)} #${n.id}`, sub: [`${n.cpu} CPU`, amount(n.mem_mb), cardText(n)].filter(Boolean).join(" · "), steps: [
-      ["Connected", "green"], safe ? [n.isolated ? "Own VM for each job" : "gVisor sandbox", "green"] : ["Private only", "amber"],
+      n.join_code ? ["Waiting for your approval", "amber"] : ["Approved", "green"], safe ? [n.isolated ? "Own VM for each job" : "gVisor sandbox", "green"] : ["Private only", "amber"],
       n.check ? n.check.ok ? ["Tested", "green"] : ["Test failed", "red"] : ["Testing…", "blue"],
       isChecking(n) || !n.reach ? ["Checking network…", "blue"] : net.length ? [`Network: ${net[0].next}`, net.some(l => l.tone === "bad") ? "red" : "amber"] : ["Network OK", "green"]],
-      why: [n.check && !n.check.ok && "The test job did not work: " + n.check.error, !safe && "No virtual machine or gVisor found, so it runs only your company's jobs. Supported platforms in the documentation says what is missing."].filter(Boolean), id: n.id };
+      why: [n.check && !n.check.ok && "The test job did not work: " + n.check.error, !safe && "No virtual machine or gVisor found, so it runs only your company's jobs. Supported platforms in the documentation says what is missing."].filter(Boolean), id: n.id, code: n.join_code, from: n.join_from };
   });
   // Redrawn only on a change, so what has the focus keeps it.
   const now = JSON.stringify([steps, waiting]);
@@ -4554,28 +4582,37 @@ function watchConnect() {
     const box = el("article", "", "arrival"), top = el("div"), chips = el("div", "", "chips");
     top.append(el("strong", s.name), el("span", s.sub, "sub"));
     chips.append(...s.steps.map(([text, tone]) => chip(text, tone)));
-    box.append(top, chips, ...s.why.map(w => el("p", w, "muted")), ...canManage() ? [button("Open", () => openShare(s.id, "network"))] : []);
+    const node = nodes.find(n => n.id === s.id);
+    box.append(top, chips, ...s.code ? [words("joinCode", "Its number is ", el("strong", s.code), `. Is the same number on the server's screen? It joined from ${s.from || "an unknown address"}.`)] : [], ...s.why.map(w => el("p", w, "muted")), ...s.code ? mayApprove() ? [actionsRow(button("Approve", () => approveNode(node), ""), button("Remove", () => turnAway(node), "ghost danger"))] : [el("p", "Your company admin approves it.", "muted")] : !canManage() ? [] : [button("Open", () => openShare(s.id, "network"))]);
     return box;
   }), ...waiting > 0 ? [el("article", `Waiting for ${waiting} ${fresh.length ? "more" : waiting === 1 ? "server" : "servers"}…`, "arrival waits")] : []);
 }
 
 // A new command for the chosen number of servers.
-let commandFor = 0;
+let commandFor = 0, commandToken = "";
+// A command that is replaced or no longer wanted stops working.
+const cancelToken = token => api("/v1/enroll-tokens/cancel", { method: "POST", body: JSON.stringify({ token }) }).catch(() => {}); // or it is used up already
+async function endCommand() {
+  const token = commandToken;
+  commandToken = enrollToken = "";
+  if (token) await cancelToken(token);
+}
 async function makeCommand() {
   const f = $("hardwareForm").elements, count = Math.min(50, Math.max(1, Math.round(+f.count.value) || 1)), mine = ++commandFor;
   f.count.value = count;
   $("fewer").disabled = count <= 1;
   $("more").disabled = count >= 50;
   $("runWhere").textContent = count === 1 ? "Run this command on the server" : `Run the same command on each of the ${count} servers`;
-  $("commandLife").textContent = count === 1 ? "Works once, for 1 hour." : `Works for ${count} servers, for 24 hours. Keep it private.`;
+  $("commandLife").textContent = count === 1 ? "Works once, for 1 hour." : `Works for ${count} servers, for 4 hours.`;
   enrollToken = "";
   showCommand();
   watchConnect();
   $("hardwareError").textContent = "";
   try {
+    await endCommand();
     const made = await (await api("/v1/enroll-tokens", { method: "POST", body: JSON.stringify({ count }) })).json();
-    if (mine !== commandFor) return; // the number has changed meanwhile
-    enrollToken = made.token;
+    if (mine !== commandFor) return void cancelToken(made.token); // the number has changed meanwhile
+    commandToken = enrollToken = made.token;
     // With the encrypted agent port on, the machine connects there instead.
     agentFlags = made.agent_url ? ["-server", made.agent_url, "-ca-hash", made.ca_hash] : [];
     showCommand();
@@ -4591,6 +4628,7 @@ $("addNode").onclick = () => run(async () => {
   const f = $("hardwareForm").elements;
   knownNodes = new Set(nodes.map(n => n.id));
   connectShown = "";
+  commandToken = ""; // an earlier command may still be running somewhere
   arrived = 0;
   f.kind.value = "machine";
   f.count.value = 1;
@@ -4602,6 +4640,13 @@ $("addNode").onclick = () => run(async () => {
 });
 $("hardwareForm").oninput = e => e.target.name === "count" ? countChanged() : showCommand();
 $("hardwareForm").onsubmit = e => { e.preventDefault(); if (addStep < 2) { showAddStep(addStep + 1); watchConnect(); } };
+$("endCommand").onclick = () => run(async () => {
+  if (!enrollToken) return makeCommand();
+  await endCommand();
+  showCommand();
+  $("command").textContent = "This command no longer works.";
+  $("commandLife").textContent = "";
+});
 $("copyCommand").onclick = () => run(async () => {
   await navigator.clipboard.writeText($("command").textContent);
   $("copyCommand").textContent = "Copied";

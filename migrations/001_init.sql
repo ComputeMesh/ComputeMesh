@@ -751,3 +751,8 @@ CREATE OR REPLACE FUNCTION paused_for(owner bigint, viewer bigint) RETURNS boole
 $$;
 -- The provider stops this one run then, because it pauses or leaves the company.
 ALTER TABLE leases ADD COLUMN IF NOT EXISTS stop_at timestamptz;
+
+-- A new machine waits for its company's OK. Until then it is blocked, and its
+-- screen and the web app show the same code. '' is approved.
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_code text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_from text NOT NULL DEFAULT '';

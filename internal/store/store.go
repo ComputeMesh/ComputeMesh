@@ -48,6 +48,9 @@ type Node struct {
 	// Confidential machines run sealed jobs only, in encrypted virtual machines.
 	Confidential bool `json:"confidential"`
 	Green        bool `json:"green"` // on renewable power, as the owner says
+	// JoinCode is set by the server alone: the machine then waits for approval.
+	JoinCode string `json:"-"`
+	JoinFrom string `json:"-"` // the address it joined from
 }
 
 type Job struct {

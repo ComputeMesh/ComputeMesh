@@ -32,16 +32,18 @@ type NodeSummary struct {
 	Partners []string `json:"partners"` // companies the owner shares with
 	Online   bool     `json:"online"`
 	Paused   bool     `json:"paused"`
-	Price    int64    `json:"price"`    // per hour; 0 is not set
-	Clusters bool     `json:"clusters"` // clusters can be rented on it
-	Finished int      `json:"finished"` // jobs it reported back on
-	Lost     int      `json:"lost"`     // jobs it disappeared during
-	Blocked  string   `json:"blocked"`  // why the operator stopped it
-	Country  string   `json:"country"`  // as the owner says
-	PingMS   int      `json:"ping_ms"`  // round trip to this server; 0 unknown
-	Probes   bool     `json:"probes"`   // measures latency to customers' places
-	Cloud    string   `json:"cloud"`    // region as the cloud reports it, or ""
-	Verified bool     `json:"verified"` // the operator checked the location
+	Price    int64    `json:"price"`     // per hour; 0 is not set
+	Clusters bool     `json:"clusters"`  // clusters can be rented on it
+	Finished int      `json:"finished"`  // jobs it reported back on
+	Lost     int      `json:"lost"`      // jobs it disappeared during
+	Blocked  string   `json:"blocked"`   // why the operator stopped it
+	JoinCode string   `json:"join_code"` // not approved yet: its screen shows the same
+	JoinFrom string   `json:"join_from"` // the address it came from then
+	Country  string   `json:"country"`   // as the owner says
+	PingMS   int      `json:"ping_ms"`   // round trip to this server; 0 unknown
+	Probes   bool     `json:"probes"`    // measures latency to customers' places
+	Cloud    string   `json:"cloud"`     // region as the cloud reports it, or ""
+	Verified bool     `json:"verified"`  // the operator checked the location
 	// What the hardware could do; jobs do not use it yet.
 	ConfidentialHW string     `json:"confidential_hw"`
 	SpotPrice      int64      `json:"spot_price"` // per hour for interruptible jobs; 0: same as price
@@ -150,7 +152,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, owner, arch, cpu, mem_mb, disk_mb, schedule, gpus, isolated, sandboxed, batch_only, private, ARRAY(SELECT company FROM partners p WHERE p.accepted AND p.owner = n.account_id ORDER BY company), account_id IS NULL, added_by, paused, price, clusters,
 		COALESCE(last_heartbeat > now() - interval '30 seconds', false),
 		(SELECT count(*) FROM usage u JOIN leases l ON l.id = u.lease_id WHERE l.node_id = n.id),
-		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
+		(SELECT count(*) FROM leases l WHERE l.node_id = n.id AND l.outcome = 'lost'), n.blocked, n.join_code, n.join_from, country, green, ping_ms, probes, cloud, verified, confidential_hw, spot_price, reclaim_at, gpu_model, gpu_mem_mb, partner_pods, pods, ssh_host, ssh_port, web, confidential,
 		COALESCE((SELECT o.price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
 		COALESCE((SELECT o.spot_price FROM nodes o WHERE o.account_id = n.account_id AND o.owner = n.owner AND o.id <> n.id AND o.price > 0 ORDER BY o.id DESC LIMIT 1), 0),
 		remove_at, spot_only, public_ip, public_direct, host_ssh, reach_ask > 0 AND reach_asked > now() - interval '1 minute', reach_port, reach_result, reach_ssh, reach_open, reach_at, reach_report, require_allow, firewall,
@@ -175,7 +177,7 @@ func (s *Store) Nodes(ctx context.Context, u User) ([]NodeSummary, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (n NodeSummary, err error) {
-		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
+		err = r.Scan(&n.ID, &n.Owner, &n.Arch, &n.CPU, &n.MemMB, &n.DiskMB, &n.Schedule, &n.GPUs, &n.Isolated, &n.Sandboxed, &n.BatchOnly, &n.Private, &n.Partners, &n.Operator, &n.AddedBy, &n.Paused, &n.Price, &n.Clusters, &n.Online, &n.Finished, &n.Lost, &n.Blocked, &n.JoinCode, &n.JoinFrom, &n.Country, &n.Green, &n.PingMS, &n.Probes, &n.Cloud, &n.Verified, &n.ConfidentialHW, &n.SpotPrice, &n.ReclaimAt, &n.GPUModel, &n.GPUMemMB, &n.PartnerPods, &n.Pods, &n.SSHHost, &n.SSHPort, &n.Web, &n.Confidential, &n.LastPrice, &n.LastSpot,
 			&n.RemoveAt, &n.SpotOnly, &n.PublicIP, &n.PublicDirect, &n.HostSSH, &n.ReachAsked, &n.ReachPort, &n.Reach, &n.ReachSSH, &n.ReachOpen, &n.ReachAt, &n.ReachReport, &n.RequireAllow, &n.Firewall, &n.Run, &n.EarnedDay, &n.Bookable, &n.BookAuto, &n.BookPrices, &n.GroupFrom, &n.GroupOff, &n.Booked, &n.BookedBy, &n.Check, &n.CheckedAt, &n.CheckAsked, &n.Maintenance, &n.Trials, &n.Group, &n.LinkAsked, &n.Links, &n.Connected)
 		return n, err
 	})
@@ -394,7 +396,7 @@ func (s *Store) RemovePartner(ctx context.Context, u User, node int64, company s
 // back with an empty one. Jobs it was running go back to the queue.
 func (s *Store) BlockNode(ctx context.Context, node int64, reason string) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE nodes SET blocked=$2 WHERE id=$1 AND NOT removed`, node, reason)
+		tag, err := tx.Exec(ctx, `UPDATE nodes SET blocked=CASE WHEN $2='' AND join_code<>'' THEN $3 ELSE $2 END WHERE id=$1 AND NOT removed`, node, reason, notApproved)
 		if err != nil {
 			return err
 		}
@@ -452,7 +454,7 @@ func (s *Store) RemoveNode(ctx context.Context, u User, node int64, notice time.
 			AND ($2::bigint IS NULL OR account_id = $2)`, node, u.ID)
 	}
 	// Asking again never puts the deadline off.
-	return s.changed(ctx, `UPDATE nodes SET remove_at=LEAST(remove_at, now() + $3::interval) WHERE id=$1 AND NOT removed
+	return s.changed(ctx, `UPDATE nodes SET remove_at=LEAST(remove_at, now() + CASE WHEN join_code='' THEN $3::interval ELSE '0' END) WHERE id=$1 AND NOT removed
 		AND ($2::bigint IS NULL OR account_id = $2)`, node, u.ID, notice.String())
 }
 

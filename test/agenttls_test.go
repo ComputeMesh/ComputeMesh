@@ -70,6 +70,7 @@ func agentTLS(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 		if code != 200 {
 			t.Fatal("enroll: ", code)
 		}
+		must(t, st.ApproveNode(ctx, store.User{Name: "Operator"}, int64(out["id"].(float64))))
 		client, err := pki.Client([]byte(out["ca"].(string)), []byte(out["cert"].(string)), key)
 		must(t, err)
 		return int64(out["id"].(float64)), out["token"].(string), client

@@ -921,7 +921,8 @@
       </section>
       <section hidden><h3 id="runWhere">Run this command on the server</h3>
         <pre id="command">Creating your command…</pre>
-        <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted" id="commandLife">Works once, for 1 hour.</span></div>
+        <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><button type="button" class="ghost" id="endCommand">Cancel this command</button><span class="muted" id="commandLife">Works once, for 1 hour.</span></div>
+        <p class="muted">Whoever has this command can ask to join, so keep it private. A new server gets no jobs until you approve it.</p>
         <details id="loopStep" hidden><summary>Do it from your own computer over SSH</summary><p class="muted">Put in your servers' names. It answers yes to every question, and needs a user who may use sudo.</p><pre id="loopCommand"></pre></details>
         <p class="muted">The server needs outgoing HTTPS (TCP 443). No incoming port has to be open for this.</p>
         <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>

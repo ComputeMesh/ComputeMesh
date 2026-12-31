@@ -11,6 +11,9 @@ const ExtraImage = "mesh.local/tools-extra:v1"
 // DataImage runs SQL on files.
 const DataImage = "mesh.local/data:v1"
 
+// HaystackImage prepares documents for Haystack, on top of Image.
+const HaystackImage = "mesh.local/haystack:v1"
+
 // SQL is the type that needs a query in the variable SQL.
 const SQL = "sql"
 
@@ -47,6 +50,9 @@ func (t Type) ImageName() string {
 	if t.ID == SQL {
 		return DataImage
 	}
+	if t.ID == "haystack" {
+		return HaystackImage
+	}
 	if extra[t.ID] {
 		return ExtraImage
 	}
@@ -65,6 +71,7 @@ var All = []Type{
 	{"classify", "Classify text (line 1: labels, then one text per line)", ".txt", "python /tools.py classify", 1024, 0, 0},
 	{"evaluate", "Compare model outputs (JSONL: expected, actual)", ".jsonl", "python /tools.py evaluate", 1024, 0, 0},
 	{"search", "Search documents by meaning (line 1: question)", ".txt", "python /more.py search", 1024, 0, 0},
+	{"haystack", "Prepare documents for Haystack (a zip of PDF, Word, Markdown or text files, or one of them)", ".zip,.pdf,.docx,.md,.txt", "python /index.py", 2048, 0, 0},
 	{"duplicates", "Find similar lines", ".txt", "python /more.py duplicates", 1024, 0, 0},
 	{"redact", "Hide emails, phone numbers, cards and IBANs", ".txt,.csv,.jsonl,.log", "python /more.py redact", 512, 0, 0},
 	{"ocr-zip", "Read text from many images (zip, English)", ".zip", "python /more.py ocr-zip", 1024, 0, 0},

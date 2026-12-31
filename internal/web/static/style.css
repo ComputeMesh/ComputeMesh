@@ -998,3 +998,6 @@ td .diff{min-width:230px}
 .stepBar li[aria-current] { color: var(--text); font-weight: 600; }
 .stepBar li[aria-current]::before { background: var(--accent); border-color: var(--accent); color: #fff; }
 #hardware header { flex-wrap: wrap; }
+.badge.waiting { color: var(--warn); }
+.nextStep .row-actions, .arrival .row-actions { justify-content: flex-start; margin-top: 6px; }
+.joinCode { display: block; font-size: 13px; }

@@ -27,7 +27,7 @@ docker compose exec api cat /home/mesh/.computemesh/api.key    # your sign-in ke
 
 Open `http://localhost:8080` and sign in with the key. If that port is taken, put `MESH_LOCAL_PORT=8090` in front of `docker compose up`.
 
-Then choose **Add servers** and run the command it shows on the same computer. [Supported platforms](./platforms) lists what each system needs. Now you can [run a job](./run-jobs).
+Then choose **Add servers** and run the command it shows on the same computer. Under **Hardware**, compare its number and choose **Approve**. [Supported platforms](./platforms) lists what each system needs. Now you can [run a job](./run-jobs).
 
 | To | Run |
 |---|---|

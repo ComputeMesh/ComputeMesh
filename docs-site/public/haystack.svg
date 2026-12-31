@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 199" width="760" height="199" role="img" aria-label="Preparing documents for Haystack" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Preparing documents for Haystack</title><rect width="760" height="199" fill="#fff"/>
+<rect x="14.0" y="14" width="125.6" height="143" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="143" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="165.6" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M139.6 85.5L157.6 85.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="317.2" y="14" width="125.6" height="143" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="317.2" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M291.2 85.5L309.2 85.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="143" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="468.79999999999995" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M442.79999999999995 85.5L460.79999999999995 85.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="620.4" y="14" width="125.6" height="143" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="620.4" y="14" width="125.6" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<path d="M594.4 85.5L612.4 85.5" fill="none" stroke="#1257d6" stroke-width="1.8" stroke-linejoin="round"/>
+<rect x="28.0" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(35.6 39.6) scale(0.870)" d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="117.6" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="117.6" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="28.0" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Your files</text>
+<text x="28.0" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">PDF, Word and</text>
+<text x="28.0" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">text in a zip</text>
+<rect x="179.6" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(187.2 39.6) scale(0.870)" d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="269.2" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="269.2" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="179.6" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">The job</text>
+<text x="179.6" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">reads, splits</text>
+<text x="179.6" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">and embeds them</text>
+<path d="M165.6 85.5L155.6 80.5L155.6 90.5z" fill="#1257d6"/>
+<rect x="331.2" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(338.8 39.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6l2 13c.3 1.200 3 2 6 2s5.700-.8 6-2l2-13" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="420.79999999999995" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="420.79999999999995" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="331.2" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Result</text>
+<text x="331.2" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">passages with</text>
+<text x="331.2" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">embeddings, in</text>
+<text x="331.2" y="141" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your storage</text>
+<path d="M317.2 85.5L307.2 80.5L307.2 90.5z" fill="#1257d6"/>
+<rect x="482.79999999999995" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(490.4 39.6) scale(0.870)" d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="572.4" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="572.4" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="482.79999999999995" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Your store</text>
+<text x="482.79999999999995" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">load them into</text>
+<text x="482.79999999999995" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">Haystack</text>
+<path d="M468.79999999999995 85.5L458.79999999999995 80.5L458.79999999999995 90.5z" fill="#1257d6"/>
+<rect x="634.4" y="32" width="36" height="36" rx="5.8" fill="#1257d6"/><path transform="translate(642.0 39.6) scale(0.870)" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="724.0" cy="44" r="11.5" fill="#0f2a4a" stroke="#fff" stroke-width="2"/>
+<text x="724.0" y="48.4" font-size="12.5" fill="#fff" font-weight="700" text-anchor="middle">5</text>
+<text x="634.4" y="90" font-size="14" fill="#0f172a" font-weight="650" text-anchor="start">Answers</text>
+<text x="634.4" y="109" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">your own</text>
+<text x="634.4" y="125" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">pipeline, always</text>
+<text x="634.4" y="141" font-size="12.5" fill="#526077" font-weight="400" text-anchor="start">on</text>
+<path d="M620.4 85.5L610.4 80.5L610.4 90.5z" fill="#1257d6"/>
+<text x="380.0" y="185" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Only the job runs on another machine.</text>
+</svg>

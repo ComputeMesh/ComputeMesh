@@ -750,6 +750,19 @@ func TestEndToEnd(t *testing.T) {
 			if code := call("", "POST", "/v1/nodes/enroll", body, nil); code != 401 {
 				t.Fatal("token reused:", code)
 			}
+			// Until its company approves it, it gets no work, and nobody else can do that.
+			if _, err := sched.Claim(ctx, n.ID); !errors.Is(err, store.ErrNoJob) {
+				t.Fatal("a machine nobody approved got a job:", err)
+			}
+			path := fmt.Sprintf("/v1/nodes/%d/approve", n.ID)
+			for _, other := range []string{bob.Key, ann.Key} {
+				if other != key && call(other, "POST", path, "", nil) != 404 {
+					t.Fatal("somebody else approved the machine")
+				}
+			}
+			if code := call(key, "POST", path, "", nil); code != 200 {
+				t.Fatal("approve:", code)
+			}
 			return n.ID
 		}
 		bobNode, annNode := join(bob.Key), join(ann.Key)

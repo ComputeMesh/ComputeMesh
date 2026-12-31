@@ -337,7 +337,7 @@ func (c *client) addMachine() (string, error) {
 	return "Run one of these on the machine to add. The token works once: keep it private, and run it only on a machine of this company.\n\n" +
 		"Mac or Linux:\ncurl -fsSL " + c.origin + "/install.sh | sh -s -- " + args + "\n\n" +
 		"Windows (PowerShell):\n& ([scriptblock]::Create((irm " + c.origin + "/install.ps1))) " + args + "\n\n" +
-		"Kubernetes:\nkubectl apply -f \"" + c.origin + "/import/" + made.Token + ".yaml\"", nil
+		"Kubernetes:\nkubectl apply -f \"" + c.origin + "/import/" + made.Token + ".yaml\"\n\nThe machine then waits. A company admin compares its number under Hardware in the web app and approves it there; an access key cannot.", nil
 }
 
 // request reaches what has no tool of its own, for admin keys. The server's

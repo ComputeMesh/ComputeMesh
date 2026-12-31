@@ -7,6 +7,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 **Changed**
 - **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.
 - **Add servers** goes step by step, with **Next** and **Back**.
+- Security: a new server gets no jobs until a company admin [approves it](./providers#add-servers) by comparing a number. The command for several servers works for 4 hours instead of 24, and can be cancelled. Servers added before stay approved.
 - Your own price for a booking can be tried once in 24 hours for a type of machine, no longer for each machine.
 - Bookings have one round: an offer is accepted or not, with no counter-offers. Providers set a start price and a lowest price for each length, for one machine or all of one type, and can accept automatically. Earlier **Book now** prices were kept as start prices.
 - In the API, `POST /v1/bookings/{id}/offer` is gone, and `POST /v1/nodes/{id}/booking` takes `auto` and `prices` instead of `book_day` and `book_min`.
@@ -34,6 +35,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
 
 **New**
+- [Prepare documents for Haystack](./guide-haystack): a zip of PDF, Word or text files in, passages with embeddings out. A component starts it from a Haystack pipeline.
 - [Invite companies](./provider-offer#invite-companies): they accept your conditions and can start at once. You can show your offer [only to them](./provider-offer#choose-who-can-find-you), and the list stays private.
 - What you can [train](./ai#training), and what was tested.
 - A guide to [running Qwen](./guide-qwen), an open language model.

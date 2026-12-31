@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -53,8 +56,36 @@ const MaxEnroll = 50
 // within an hour, several within a day.
 func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string, count int) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, uses, expiry)
-		VALUES ($1,$2,$3,$4, now() + CASE WHEN $4 > 1 THEN interval '1 day' ELSE interval '1 hour' END)`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name), count)
+		VALUES ($1,$2,$3,$4, now() + CASE WHEN $4 > 1 THEN interval '4 hours' ELSE interval '1 hour' END)`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name), count)
 	return err
+}
+
+// CancelEnrollToken ends a command that adds machines before its time is over.
+func (s *Store) CancelEnrollToken(ctx context.Context, u User, tokenHash string) error {
+	return s.changed(ctx, `DELETE FROM enroll_tokens WHERE token_hash=$1 AND account_id IS NOT DISTINCT FROM $2::bigint`, tokenHash, u.ID)
+}
+
+// notApproved is why a machine that nobody has approved takes no jobs.
+const notApproved = "Waiting for your approval"
+
+// ApproveNode lets a new machine of the caller's own company take jobs.
+func (s *Store) ApproveNode(ctx context.Context, u User, node int64) error {
+	if !manages(u) {
+		return ErrNotFound
+	}
+	return s.changed(ctx, `UPDATE nodes SET join_code='', join_from='', blocked=CASE WHEN blocked=$3 THEN '' ELSE blocked END
+		WHERE id=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND join_code <> ''`, node, u.ID, notApproved)
+}
+
+// printable is a name that a machine chose for itself, fit for a message.
+func printable(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, name)
+	return string([]rune(name)[:min(60, len([]rune(name)))])
 }
 
 // NameAdder puts a person's name on the machines they added under their sign-in
@@ -68,6 +99,7 @@ func (s *Store) NameAdder(ctx context.Context, u User) error {
 }
 
 // Redeem spends one use of an enrollment token and adds the node in one transaction.
+// With a JoinCode the machine takes no jobs until its company approves it.
 func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash string) (id int64, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var account *int64
@@ -83,12 +115,17 @@ func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash 
 		if _, err := tx.Exec(ctx, `DELETE FROM enroll_tokens WHERE uses < 1 OR expiry < now()`); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green, reach_ask, reach_asked)
+		if err := tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green, reach_ask, reach_asked, join_code, join_from, blocked)
 			-- with billing on, a company's machine is shared only once its owner says so, with a price
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
 			-- its network is checked once by itself, if it comes online within the hour
-			22001, now() + interval '1 hour') RETURNING id`,
-			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil, n.Confidential, n.Green).Scan(&id)
+			22001, now() + interval '1 hour', $17, $18, CASE WHEN $17='' THEN '' ELSE $19 END) RETURNING id`,
+			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil, n.Confidential, n.Green, n.JoinCode, n.JoinFrom, notApproved).Scan(&id); err != nil || n.JoinCode == "" || account == nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO notices (account_id, node_id, kind, title, text, mailed) VALUES ($1, $2, 'join', $3, $4, false)`, account, id,
+			fmt.Sprintf("Machine %s wants to join", printable(n.Owner)), fmt.Sprintf("Its number is %s, and it connected from %s with a command made by %s. Approve it only if the same number is on its screen. If you do not know it, remove it.", n.JoinCode, cmp.Or(n.JoinFrom, "an unknown address"), cmp.Or(by, "your company")))
+		return err
 	})
 	return id, err
 }

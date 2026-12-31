@@ -735,6 +735,7 @@ def simple():
         ("You have idle machines", TEAL, (("server", "Add servers", "one command on each"), ("schedule", "Set a price", "per hour, you choose"), ("window", "Publish your offer", "the operator approves it"), ("policy", "Accept companies", "nothing runs before"))),
     ), "A company can do both.")
     paths("provider-path", "Sharing hardware in five steps", (("", TEAL, (("terminal", "Add servers", "one command"), ("policy", "Checked", "protection, network, test job"), ("schedule", "Set a price", "and your conditions"), ("user", "Choose who", "accept or invite"), ("db", "Earn", "price minus the fee"))),))
+    paths("approve", "A new server needs approval", (("", TEAL, (("terminal", "Run the command", "on your server"), ("schedule", "It waits", "and shows a number, such as 482 913"), ("policy", "Compare", "the same number under Hardware?"), ("user", "Approve", "a company admin, signed in"), ("server", "Ready", "now it gets jobs"))),), "A stranger who has your command gets no further than waiting.")
     paths("provider-access", "Two ways to a partner: a company asks and you accept, or you invite and the company accepts", (
         ("A company asks you", BLUE, (("window", "It sees your offer", "and requests access"), ("policy", "You decide", "accept or decline"), ("terminal", "Partner", "it can run jobs"))),
         ("You invite a company", TEAL, (("key", "You enter its short name", "it is told once"), ("policy", "It decides", "accept or decline"), ("terminal", "Partner at once", "you do not answer again"))),
@@ -747,6 +748,7 @@ def simple():
         ("A Mac, or Linux with KVM?", ("lock", "Virtual machine for each job", "strongest, for all partners", TEAL)), ("Linux with Docker?", ("policy", "gVisor sandbox", "partners who accept this level", BLUE))),
         ("server", "Your own jobs only", "not shared with partners", SLATE), "The install command finds this out by itself.")
     paths("speech", "Speech to text: recording, job, transcript", (("", BLUE, (("bucket", "Recording", "audio file in your storage"), ("chip", "Speech to text", "on a machine with an NVIDIA card"), ("archive", "Transcript", "a plain text file, back in your storage"))),))
+    paths("haystack", "Preparing documents for Haystack", (("", BLUE, (("archive", "Your files", "PDF, Word and text in a zip"), ("box", "The job", "reads, splits and embeds them"), ("bucket", "Result", "passages with embeddings, in your storage"), ("db", "Your store", "load them into Haystack"), ("spark", "Answers", "your own pipeline, always on"))),), "Only the job runs on another machine.")
     paths("script", "Python script: pack, run, result", (("", BLUE, (("terminal", "Write", "__main__.py opens the zip"), ("archive", "Pack", "script and data in job.zip"), ("box", "Run", "no network, no image of your own"), ("bucket", "Result", "what you write to /out/result"))),))
     paths("qwen", "Two ways to run Qwen", (
         ("Quick: the model is inside", TEAL, (("archive", "Your prompts", "one per line in a .txt file"), ("spark", "Answer prompts", "Qwen 2.5 with 0.5 billion parameters"), ("bucket", "Answers", "one JSON line for each"))),

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"log"
 	"math"
+	"math/big"
 	"net"
 	"net/http"
 	"net/netip"
@@ -148,6 +149,15 @@ func Token() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// joinCode is a short number that people compare on two screens.
+func joinCode() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1e6))
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("%03d %03d", n.Int64()/1000, n.Int64()%1000)
 }
 
 // Hash is how node tokens are stored.
@@ -454,6 +464,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE /v1/admin/incidents/{id}", s.user(s.deleteIncident))
 	m.HandleFunc("POST /v1/accounts", s.user(s.invite))
 	m.HandleFunc("POST /v1/enroll-tokens", s.provider(s.enrollToken))
+	m.HandleFunc("POST /v1/enroll-tokens/cancel", s.provider(s.cancelEnroll))
+	m.HandleFunc("POST /v1/nodes/{id}/approve", s.provider(s.approveNode))
 	m.HandleFunc("GET /v1/ci", s.ciManager(s.listCI))
 	m.HandleFunc("POST /v1/ci", s.ciManager(s.connectCI))
 	m.HandleFunc("DELETE /v1/ci/{id}", s.ciManager(s.disconnectCI))
@@ -498,6 +510,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := Token()
+	req.JoinCode, req.JoinFrom = joinCode(), s.caller(r)
 	id, err := s.Sched.Redeem(r.Context(), Hash(req.Token), req.Node, Hash(token))
 	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, "invalid, used or expired enrollment token", http.StatusUnauthorized)
@@ -507,7 +520,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	out := map[string]any{"id": id, "token": token}
+	out := map[string]any{"id": id, "token": token, "join_code": req.JoinCode}
 	if csr != nil {
 		cert, err := s.CA.Sign(csr, certName(id))
 		if err != nil {
@@ -1362,6 +1375,28 @@ func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.Use
 		out["agent_url"], out["ca_hash"] = s.AgentURL, s.CA.Hash()
 	}
 	reply(w, out)
+}
+
+func (s *Server) cancelEnroll(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Sched.CancelEnrollToken(r.Context(), u, Hash(req.Token)); err != nil {
+		fail(w, err)
+	}
+}
+
+func (s *Server) approveNode(w http.ResponseWriter, r *http.Request, u store.User) {
+	if u.KeyRole != "" { // so a leaked key or a misled assistant cannot let a machine in
+		http.Error(w, "a person has to approve a machine, signed in to the web app", http.StatusForbidden)
+		return
+	}
+	if err := s.Sched.ApproveNode(r.Context(), u, pathID(r)); err != nil {
+		fail(w, err)
+	}
 }
 
 // envErased says the job had variables, removed when it ended.

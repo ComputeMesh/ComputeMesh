@@ -47,7 +47,11 @@ Normal jobs need no incoming port. ComputeMesh does not use port 22, and never c
 
 ## Add servers
 
-Choose **Add servers**, say how many, and choose **Next**. Then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 24 hours. Keep it private, since whoever has it can add a machine to your company. To add many at once, **Do it from your own computer over SSH** shows a loop.
+Choose **Add servers**, say how many, and choose **Next**. Then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 4 hours. Keep it private. If it got into the wrong hands, choose **Cancel this command**. To add many at once, **Do it from your own computer over SSH** shows a loop.
+
+**Approve each new server.** It shows a number of six digits on its own screen and waits. A company admin compares it with the number under **Hardware** and chooses **Approve**, for one server or for all that wait. Until then it gets no jobs, no data and no place in the marketplace. If you do not know a server, choose **Remove**: somebody else has your command. An access key cannot approve, so a leaked key is not enough either.
+
+![The command is run on a server, the server waits and shows a number, an admin compares the number and approves it, and only then it gets jobs.](/approve.svg)
 
 Each server finds out by itself what it is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
 

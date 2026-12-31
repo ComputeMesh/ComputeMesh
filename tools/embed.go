@@ -13,6 +13,9 @@ var GPU embed.FS
 //go:embed extra/Dockerfile extra/more.py
 var Extra embed.FS
 
+//go:embed haystack/Dockerfile haystack/index.py
+var Haystack embed.FS
+
 //go:embed data/Dockerfile data/sql.py
 var Data embed.FS
 

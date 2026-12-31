@@ -140,6 +140,7 @@ var noticePage = map[string][2]string{
 	"partner":     {"Open partners", "partners"},
 	"profile":     {"Open company profile", "market/offer"},
 	"check":       {"Open hardware", "hardware"},
+	"join":        {"Look at the machine", "hardware"},
 }
 
 // mailNotices emails what needs a company's attention to its admins, and posts it

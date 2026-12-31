@@ -150,8 +150,25 @@ func TestAttacks(t *testing.T) {
 			ID    int64
 		}
 		must(t, json.Unmarshal([]byte(out), &made))
-		_, out = call("", "POST", "/v1/nodes/enroll", map[string]any{"token": made.Token, "owner": name, "arch": "amd64", "cpu": 4, "mem_mb": 4096, "disk_mb": 4096, "isolated": true})
+		_, out = call("", "POST", "/v1/nodes/enroll", map[string]any{"token": made.Token, "owner": name, "arch": "amd64", "cpu": 4, "mem_mb": 4096, "disk_mb": 4096, "isolated": true, "join_code": "", "JoinCode": ""})
 		must(t, json.Unmarshal([]byte(out), &made))
+		// Only a signed-in admin of its own company lets a machine in: no other
+		// company, not the operator, not the machine itself and no access key.
+		path := fmt.Sprintf("/v1/nodes/%d/approve", made.ID)
+		_, out = call(key, "POST", "/v1/keys", map[string]any{"name": "assistant", "role": "admin", "days": 1})
+		var access struct{ Key string }
+		must(t, json.Unmarshal([]byte(out), &access))
+		if access.Key == "" {
+			t.Fatal("no access key: ", out)
+		}
+		for who, wrong := range map[string]string{"nobody": "", "the operator": admin, "the machine": made.Token, "an access key": access.Key, "another company": map[string]string{vera: mallory, mallory: vera}[key]} {
+			if code, _ := call(wrong, "POST", path, nil); code < 401 || code > 404 {
+				t.Errorf("%s approved a machine: %d", who, code)
+			}
+		}
+		if code, out := call(key, "POST", path, nil); code != 200 {
+			t.Fatal("approve: ", code, out)
+		}
 		return made.ID, made.Token
 	}
 	node, nodeToken := machine(vera, "SECRETmachine")
@@ -367,6 +384,7 @@ func TestAttacks(t *testing.T) {
 				{fmt.Sprintf("/v1/nodes/%d/check", node), map[string]any{"port": 22001}},
 				{fmt.Sprintf("/v1/nodes/%d/partners", node), map[string]any{"company": "SECRETpartner"}},
 				{fmt.Sprintf("/v1/nodes/%d/remove", node), nil},
+				{fmt.Sprintf("/v1/nodes/%d/approve", node), nil},
 				{"/v1/team", map[string]any{"first_name": "E", "last_name": "V", "email": "e@v.test", "admin": true}},
 				{"/v1/team/id-vera", map[string]any{"enabled": false}},
 				{"/v1/market/listing", map[string]any{"listed": true}},
