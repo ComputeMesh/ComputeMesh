@@ -93,7 +93,7 @@ Before you run or book anything on a partner's machine, you can test it. In **Ma
 
 - It costs nothing, also without credit. The operator takes no fee, and the provider is not paid.
 - It is always the same program: it measures the processor and the disk, and lists the graphics cards a job sees. It runs for about 15 seconds, plus a download the first time.
-- The results of the last 30 days are in one table, **Machines you tested**, next to each machine's price.
+- The results of the last 30 days are in one table, next to each machine's price. Open **Machines you tested** under **Marketplace**, **Find capacity**.
 - Your company can test each machine once every 30 days. If a test does not finish, you can try again, up to 3 times a day.
 
 | Column | Means |
@@ -108,7 +108,7 @@ The program runs on the provider's machine, so the figures help you choose but p
 
 ## Wait for a machine
 
-If nothing in the marketplace fits, choose **Tell me when it's free** at the bottom of **Find capacity**. Say what you need: graphics card, processors, memory and highest price. You get one message when such a machine is free, and then the wait is over.
+If nothing in the marketplace fits, open **Not what you need?** under **Marketplace**, **Find capacity**, and choose **Tell me when it's free**. Say what you need: graphics card, processors, memory and highest price. You get one message when such a machine is free, and then the wait is over.
 
 - It can be a partner's machine, or one of another company in the marketplace. For that one you request access first.
 - The machine is not kept for you. To keep one, [book it](./bookings).

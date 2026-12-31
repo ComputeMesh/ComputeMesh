@@ -2803,20 +2803,21 @@ function drawMarket() {
   const selling = me.provider;
   const mayOffer = selling || me.company_admin;
   const wanted = location.hash.split("/")[2] || "companies";
-  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings", "company"].includes(wanted) || (wanted === "company" && !(me.consumer && companyOf(lookedAt()))) ? "companies" : wanted;
+  const view = (wanted === "offer" && !mayOffer) || (["machines", "tested"].includes(wanted) && !me.consumer) || (wanted === "waiting" && !(me.consumer && me.company)) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "tested", "waiting", "offer", "bookings", "company"].includes(wanted) || (wanted === "company" && !(me.consumer && companyOf(lookedAt()))) ? "companies" : wanted;
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
-  const finding = view === "companies" || view === "machines" || view === "company";
+  const finding = ["companies", "machines", "tested", "waiting", "company"].includes(view);
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
     ...me.pricing ? [["bookings", toAnswer() ? `Bookings · ${toAnswer()} to answer` : "Bookings"]] : []], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
   $("mView").hidden = !finding || !me.consumer;
-  tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`]], view === "company" ? "companies" : view, go);
+  tabs($("mView"), [["companies", "Companies"], ["machines", `Machines you can use (${own.length + usable.length})`], ["tested", `Machines you tested${trials.length ? ` (${trials.length})` : ""}`],
+    ...me.company ? [["waiting", `Not what you need?${watches.length ? ` (${watches.length})` : ""}`]] : []], view === "company" ? "companies" : view, go);
   // How it works, until there is a first partner.
   $("mPath").hidden = view !== "companies" || !me.consumer || (m.companies ?? []).some(c => c.status === "partner");
   $("companyBox").hidden = view !== "company";
   if (view === "company") drawCompany();
-  $("watchCard").hidden = !finding || view === "company" || !me.consumer || !me.company;
-  $("tryCard").hidden = !finding || view === "company" || !me.consumer || !trials.length;
+  $("watchCard").hidden = view !== "waiting";
+  $("tryCard").hidden = view !== "tested";
   if (finding) { drawWatches(); drawTrials(); }
   $("directoryCard").hidden = view !== "companies";
   $("mAvailableCard").hidden = view !== "machines";
@@ -2846,6 +2847,8 @@ async function tryMachine(o) {
   });
 }
 function drawTrials() {
+  $("tryNone").hidden = trials.length > 0;
+  $("tryTable").hidden = !trials.length;
   rows($("tryList"), trials, t => {
     const o = offers.find(o => o.id === t.node_id), name = el("td", `Machine #${t.node_id}`, "name"), size = [`${t.cpu} CPU`, ...t.gpus ? [t.gpu.length ? t.gpu.join("; ") : `${t.gpus} GPU`] : []];
     name.append(el("span", [org(t.company), ...size].join(" · "), "sub"));
