@@ -143,7 +143,7 @@ Once connected, the agent tests the machine the way a consumer would find it. It
 - It writes 256 MB to the disk and deletes it again, and downloads up to 64 MB from the server.
 - It waits until no job runs, and takes a few minutes at most.
 
-Companies that can open your offer see **Checked on** with the date and the results. Latency is separate: it is measured all the time while the server is online. If the test job does not work, you get a message, and the agent tries again the next day. The machine still takes jobs.
+Companies that can open your offer see a health line on each machine: whether the last check passed and when, the download and disk speed it found, and how often the machine stayed connected during jobs. Latency is separate: it is measured all the time while the server is online. If the test job does not work, you get a message, and the agent tries again the next day. The machine still takes jobs.
 
 The numbers come from the agent on your machine. They help to find faults. They are not a promise of speed, and ComputeMesh does not prove them.
 

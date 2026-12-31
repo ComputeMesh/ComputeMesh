@@ -241,11 +241,6 @@ const working = m => !!m.maintenance && left(m.maintenance.from) <= 0 && left(m.
 const planText = m => !m.maintenance || left(m.maintenance.to) <= 0 ? "" : `${working(m) ? "In maintenance until " + when(m.maintenance.to) : "Maintenance " + span(m.maintenance.from, m.maintenance.to)}${m.maintenance.note ? ` (${m.maintenance.note})` : ""}`;
 // What the machine's agent found when it last checked the machine.
 const checkFacts = c => !c.ok ? ["the test job did not work"] : [c.gpu ? "test job on the GPU worked" : "test job worked", c.disk_mb_s && `disk ${Math.round(c.disk_mb_s).toLocaleString("en")} MB/s`, c.download_mbit && `download ${Math.round(c.download_mbit).toLocaleString("en")} Mbit/s`].filter(Boolean);
-function checkLine(m) {
-  const e = el("span", m.check ? `Checked on ${onDate(m.checked_at)}: ${checkFacts(m.check).join(", ")}` : "Not checked yet", "sub" + (m.check && !m.check.ok ? " blocked-why" : ""));
-  e.title = "Measured on the provider's machine by the ComputeMesh agent. Not a promise of speed.";
-  return e;
-}
 const nodeState = n => n.join_code ? "waiting" : n.blocked ? "blocked" : working(n) ? "maintenance" : n.paused ? "paused" : !n.online ? "offline" : n.run ? "busy" : "online";
 // Who uses a machine now, as far as its owner may know.
 const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "another company";
@@ -331,7 +326,6 @@ function jobNotes(job) {
   return notes.join(" ");
 }
 
-const reliability = m => m.finished + m.lost >= 5 ? `stayed connected for ${Math.floor(100 * m.finished / (m.finished + m.lost))}% of ${m.finished + m.lost} jobs` : "";
 
 async function kubeconfig(id) {
   const text = await (await api(`/v1/jobs/${id}/kubeconfig`)).text();
@@ -792,13 +786,24 @@ function hardwareLabel(m) {
 }
 
 // One machine: who it is, what it has, how far it is, what it costs.
+// What is known about a machine's health: its last check, and how often it stayed
+// connected during jobs. Nothing is measured for this.
+function healthLine(m) {
+  const line = el("dl", "", "health"), c = m.check, ran = m.finished + m.lost, speeds = c?.ok ? c : {};
+  const fact = (label, value, note, tone = "") => { const d = el("div"); d.append(el("dt", label), el("dd", value, tone), el("dd", note, "sub")); line.append(d); };
+  fact("Health check", !c ? "Not checked yet" : c.ok ? "Passed" : "Failed", !c ? "Runs by itself when the machine is free" : `${c.ok ? c.gpu ? "GPU test job worked" : "Test job worked" : "The test job did not work"} · ${onDate(m.checked_at)}`, !c ? "muted" : c.ok ? "passed" : "failed");
+  fact("Download", speeds.download_mbit ? speedText(speeds.download_mbit) : "–", "at the last check");
+  fact("Disk", speeds.disk_mb_s ? `${Math.round(speeds.disk_mb_s).toLocaleString("en")} MB/s` : "–", "writing, at the last check");
+  fact("Stayed connected", ran >= 5 ? `${Math.floor(100 * m.finished / ran)}%` : "–", ran >= 5 ? `of ${ran} jobs` : "too few jobs to say");
+  line.title = "Measured on the provider's machine by the ComputeMesh agent. Not a promise of speed.";
+  return line;
+}
 function machineRow(m, best) {
   const row = el("article", "", "card machineRow"), who = el("div", "", "who"), name = el("div"), chips = el("div", "", "levels");
   chips.append(badge(m.state), el("span", m.level, "badge"), ...(best ? [el("span", "Fastest for you", "badge succeeded")] : []), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []));
   name.append(el("strong", m.name), el("span", [org(m.from), whereText(m), whereFrom(m)].filter(Boolean).join(" · "), "sub"), chips);
-  if (reliability(m)) name.append(el("span", reliability(m), "sub"));
   if (m.node_type) { const line = tagList(m); line.prepend(el("span", "Provider tags", "sub")); name.append(line); }
-  name.append(...groupLine(m.offer), checkLine(m));
+  name.append(...groupLine(m.offer));
   if (planText(m)) name.append(el("span", planText(m), "sub ending-text"));
   const twins = m.bookable && !m.booking ? alike(m.offer).filter(o => !(o.booked ?? []).length).length : 0;
   if (twins > 1) name.append(el("span", `${twins} of this type are free to book${m.offer.group_from ? `, ${m.offer.group_off}% less from ${m.offer.group_from}` : ""}`, "sub"));
@@ -820,7 +825,7 @@ function machineRow(m, best) {
   if (m.offer?.trials && !m.look && !m.ends_at && m.state === "online" && !m.booking && !lastTrial(m.id)) act.append(button("Test for free", () => tryMachine(m.offer)));
   if (!m.ends_at && !m.look) act.append(m.confidential ? el("span", "Deploy with mesh confidential", "sub") : button("Deploy", () => openDeploy(0, m.id), ""));
   buy.append(price, act);
-  row.append(who, specs, distance, buy);
+  row.append(who, specs, distance, buy, healthLine(m));
   return row;
 }
 

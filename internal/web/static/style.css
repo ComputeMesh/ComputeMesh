@@ -1048,3 +1048,10 @@ a.companyName:hover,a.companyName:focus-visible,a.chip:hover{text-decoration:und
 a.chip{text-decoration:none}
 .companyHead{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between;margin:24px 0 12px}
 .companyHead h2,.companyHead p{margin:0}
+.health{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:12px 20px;margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.health dt{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.health dd{margin:0;font-weight:600}
+.health dd.sub{font-weight:400}
+.health .passed{color:var(--ok)}
+.health .failed{color:var(--bad)}
+@media (max-width:640px){.health{grid-template-columns:1fr 1fr}}
