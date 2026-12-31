@@ -13,7 +13,7 @@ import (
 // column never ends up in a file by itself.
 var exported = []struct{ name, sql string }{
 	{"account", `SELECT name, profile, profile_new, consumer, provider, low_credit, certificate, certificate_new, encode(COALESCE(logo_new, logo), 'base64') AS logo_png FROM accounts WHERE id=$1 AND $2::text IS NOT NULL`},
-	{"offer", `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1 AND $2::text IS NOT NULL`},
+	{"offer", `SELECT about, listed, approved, terms, terms_version, restricted, allowed AS visible_to FROM listings WHERE account_id=$1 AND $2::text IS NOT NULL`},
 	{"providers", `SELECT a.name AS company, p.accepted, p.agreement, p.requested_by, p.requested_at, p.accepted_at
 		FROM partners p JOIN accounts a ON a.id=p.owner WHERE p.company=$2 AND p.owner<>$1 ORDER BY a.name`},
 	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at

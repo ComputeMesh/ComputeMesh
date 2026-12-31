@@ -60,7 +60,13 @@ func (s *Server) listing(w http.ResponseWriter, r *http.Request, u store.User) {
 			return
 		}
 	}
-	if err := s.Sched.SetListing(r.Context(), *u.ID, about, req.Listed); err != nil {
+	if a := req.Audience; a != nil {
+		if err := checkAudience(a); err != "" {
+			http.Error(w, err, http.StatusBadRequest)
+			return
+		}
+	}
+	if err := s.Sched.SetListing(r.Context(), *u.ID, about, req.Listed, req.Audience); err != nil {
 		fail(w, err)
 		return
 	}
@@ -69,6 +75,22 @@ func (s *Server) listing(w http.ResponseWriter, r *http.Request, u store.User) {
 			fail(w, err)
 		}
 	}
+}
+
+// checkAudience tidies the names of the companies that may see a provider. It
+// does not say whether they are here: that would tell who else is.
+func checkAudience(a *store.Audience) string {
+	for i, name := range a.Companies {
+		a.Companies[i] = strings.ToLower(strings.TrimSpace(name))
+		if !companyName.MatchString(a.Companies[i]) {
+			return "a company name is empty or not valid"
+		}
+	}
+	slices.Sort(a.Companies)
+	if a.Companies = slices.Compact(a.Companies); len(a.Companies) > 200 {
+		return "choose up to 200 companies"
+	}
+	return ""
 }
 
 // checkTerms tidies the terms and says what is wrong with them.

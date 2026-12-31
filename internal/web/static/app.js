@@ -2675,6 +2675,34 @@ function drawProfiles() {
 }
 
 // ---- your offer ----
+let audience = []; // short names of the companies that may find this one
+function drawAudience() {
+  const partners = new Map((market.incoming ?? []).map(r => [r.company.toLowerCase(), r.accepted])), some = $("offerForm").elements.audience.value === "some";
+  $("audienceList").hidden = !some;
+  $("audienceKnown").replaceChildren(...[...new Set([...partners.keys(), ...(market.companies ?? []).map(c => c.name)])].filter(c => !audience.includes(c)).map(c => new Option(org(c), c)));
+  const now = JSON.stringify([audience, [...partners]]), list = $("audienceChosen");
+  if (list.dataset.shown === now) return; // keeps the focus on a button
+  list.dataset.shown = now;
+  list.replaceChildren(...audience.map(name => {
+    const li = el("li"), words = el("div"), remove = button("Remove", () => { audience = audience.filter(c => c !== name); audienceTyped(); });
+    remove.type = "button";
+    remove.ariaLabel = `Remove ${name}`;
+    words.append(el("strong", org(name)), el("span", name, "sub"));
+    li.append(words, el("span", partners.get(name) ? "Partner" : partners.has(name) ? "Has asked for access" : "Has not asked yet", "muted"), remove);
+    return li;
+  }), ...audience.length ? [] : [el("li", "Nobody yet, so no new company can find you.", "muted")]);
+}
+const audienceTyped = () => { $("offerForm").oninput(); drawAudience(); };
+function addAudience() {
+  const names = $("audienceName").value.split(/[,;\n]+/).map(slugOf).filter(Boolean);
+  if (!names.length) return;
+  audience = [...new Set([...audience, ...names])].sort();
+  $("audienceName").value = "";
+  audienceTyped();
+}
+$("audienceAdd").onclick = addAudience;
+$("audienceName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addAudience(); } };
+for (const i of document.querySelectorAll('#audienceBox input[type="radio"]')) i.onchange = () => drawAudience();
 const canOffer = n => (n.isolated || n.sandboxed) && !n.private && !n.blocked;
 function drawOffer() {
   const f = $("offerForm"), m = market;
@@ -2690,7 +2718,11 @@ function drawOffer() {
     fillProfile(f, m.profile_new && !m.profile_new.operator ? m.profile_new.profile : { ...m.profile, about: m.profile?.about || m.mine.about });
     f.elements.listed.checked = !!m.mine.listed;
     fillTerms(f, m.mine.terms ?? {});
+    f.elements.audience.value = m.mine.audience?.restricted ? "some" : "all";
+    audience = [...m.mine.audience?.companies ?? []];
   }
+  $("shortName").textContent = me.account;
+  drawAudience();
   const mine = nodes.filter(canOffer), priced = mine.filter(n => n.price || !me.pricing);
   const steps = [
     ["Describe your company", !!(m.mine.about || m.profile?.about || m.profile_new?.profile.about), "Fill in the description and save."],
@@ -2700,7 +2732,7 @@ function drawOffer() {
     ["Approval by the operator", !!(m.mine.listed && m.mine.approved), m.mine.listed ? "Waiting for the operator. Nothing for you to do." : "Starts when you show your company."],
   ];
   const left = steps.filter(s => !s[1]).length;
-  $("offerTitle").textContent = left ? `${plural(left, "step")} left` : "You are in the marketplace";
+  $("offerTitle").textContent = left ? `${plural(left, "step")} left` : m.mine.audience?.restricted ? `Only ${plural(m.mine.audience.companies.length, "chosen company").replace("companys", "companies")} and your partners can find you` : "You are in the marketplace";
   $("offerChecks").replaceChildren(...steps.map(checkRow));
   rows($("mMachines"), paged("offeredPager", "offered", nodes, 10, drawOffer), n => {
     const size = el("td", `${n.cpu} CPU · ${amount(n.mem_mb)}`);
@@ -3163,12 +3195,13 @@ $("offerForm").onsubmit = async e => {
   e.preventDefault();
   const form = e.target, f = form.elements, save = form.querySelector(".actions button"), about = f.about.value.trim();
   const post = (path, body) => api("/v1/market/" + path, { method: "POST", body: JSON.stringify(body) });
+  addAudience(); // a name that was typed but not added counts
   $("offerError").textContent = "";
   save.disabled = true;
   try {
     await post("profile", readProfile(form));
     // A listed description changes when the operator accepts the profile.
-    if (me.provider) await post("listing", { listed: f.listed.checked, about: market.mine.approved ? market.mine.about : about, terms: readTerms(form) });
+    if (me.provider) await post("listing", { listed: f.listed.checked, about: market.mine.approved ? market.mine.about : about, terms: readTerms(form), audience: { restricted: f.audience.value === "some", companies: audience } });
     delete form.dataset.edited;
     await refresh();
     $("offerSaved").textContent = market.profile_new && !market.profile_new.operator ? "Sent to the operator" : "Saved";

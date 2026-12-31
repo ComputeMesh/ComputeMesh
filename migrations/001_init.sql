@@ -364,6 +364,16 @@ ALTER TABLE listings ADD COLUMN IF NOT EXISTS terms_version integer NOT NULL DEF
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS agreement jsonb;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS requested_by text;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS requested_at timestamptz;
+-- A provider can show itself to chosen companies only: their short names, in small letters.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS restricted boolean NOT NULL DEFAULT false;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS allowed text[] NOT NULL DEFAULT '{}';
+-- Whether a provider hides from an account. Companies it already deals with still see it.
+CREATE OR REPLACE FUNCTION hidden_from(owner bigint, viewer bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM listings v WHERE v.account_id = $1 AND v.restricted AND NOT EXISTS (
+    SELECT 1 FROM accounts c WHERE c.id = $2 AND c.external_id LIKE 'company:%'
+      AND (lower(substr(c.external_id, 9)) = ANY(v.allowed)
+        OR EXISTS (SELECT 1 FROM partners p WHERE p.owner = $1 AND p.company = substr(c.external_id, 9)))))
+$$;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_by text;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_at timestamptz;
 -- Why a partner's job may not start on a machine under an agreement; '' if it may.

@@ -58,6 +58,7 @@ features:
 | Keep a machine for weeks | [Book a machine](/guide/bookings) |
 | Know which of these costs less | [Job, pod or booking](/guide/compare) |
 | Earn from idle servers | [Share your hardware](/guide/providers) |
+| Share machines inside my own company | [Use it inside your company](/guide/internal-use) |
 | Run ComputeMesh myself | [Host your own server](/guide/hosting) |
 
 ## One marketplace, three roles
@@ -102,6 +103,24 @@ Start with [Host your own server](/guide/hosting).
 4. **Settle.** Use is billed per second. Each side sees its own costs or earnings.
 
 See [How it works](/guide/how-it-works) and [Architecture and networking](/guide/architecture).
+
+## Run it on your own server
+
+Use your company's idle GPUs and servers yourself, or share them in a closed group of companies you know. Install ComputeMesh on your own server and decide who joins.
+
+### Your rules
+
+You choose who joins and what they may do.
+
+### Your data
+
+Jobs run only on machines you connected, or on those of partners you accepted.
+
+### No license fee
+
+ComputeMesh is open source under the Apache 2.0 license.
+
+See [Use it inside your company](/guide/internal-use).
 
 ## Introduction video
 

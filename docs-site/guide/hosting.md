@@ -5,7 +5,7 @@ pageClass: wide-page
 
 # Host your own server
 
-Run ComputeMesh for your own company or for a group of partners. You are then the [operator](./participants): you admit companies, set the rules and look after the server.
+Run ComputeMesh for your own company or for a group of partners. You are then the [operator](./participants): you admit companies, set the rules and look after the server. [Use it inside your company](./internal-use) explains the choices for departments and closed groups.
 
 ## Install
 
@@ -27,6 +27,7 @@ docker compose up -d                  # restarts the server and its proxy
 The first start of the sign-in service takes several minutes. The operator signs in as `operator` with `KC_OPERATOR_PASSWORD` from `.env` and must change it at once. They must also set up a second factor with an authenticator app.
 
 - **`ADMIN_IPS`** lists the addresses, separated by spaces, that may open the sign-in administration and use `MESH_API_KEY`. From anywhere else both are refused.
+- **`MESH_BILLING=0`** switches prices off, for use inside one company.
 - **`MESH_RETENTION_DAYS`** deletes old data. See [Deleting old data](#deleting-old-data).
 - **Backups:** see [Backups](#backups).
 - **Documentation:** build `docs-site` (`npm ci && npm run build`), copy `.vitepress/dist` to `deploy/hosted/docs`, and add a DNS record for `docs.`.

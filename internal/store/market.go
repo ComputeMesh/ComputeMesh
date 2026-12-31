@@ -48,6 +48,16 @@ type Listing struct {
 	Approved bool   `json:"approved"`
 	Terms    *Terms `json:"terms,omitempty"` // left as they are when not sent
 	Version  int    `json:"terms_version"`
+	// Who may find the company. Left as it is when not sent; shown to its admins only.
+	Audience *Audience `json:"audience,omitempty"`
+}
+
+// Audience says which companies see a provider that hides from the others:
+// hidden_from in the schema decides it. The names are never checked, or a
+// provider could find out which companies are here.
+type Audience struct {
+	Restricted bool     `json:"restricted"`
+	Companies  []string `json:"companies"`
 }
 
 // Terms are what a provider asks of its partners. A zero value sets no limit.
@@ -126,7 +136,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
-		WHERE ((v.listed AND v.approved) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
+		WHERE ((v.listed AND v.approved AND NOT hidden_from(a.id, $1)) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
 		ORDER BY a.name`, u.ID, u.Account, s.Pricing != nil)
 	if err != nil {
 		return m, err
@@ -141,8 +151,12 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	if m.Certificate, m.CertificateNew, err = s.ownCertificate(ctx, u.ID); err != nil {
 		return m, err
 	}
-	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved, terms, terms_version FROM listings WHERE account_id=$1`, u.ID).
-		Scan(&m.Mine.About, &m.Mine.Listed, &m.Mine.Approved, &m.Mine.Terms, &m.Mine.Version)
+	var who Audience
+	err = s.DB.QueryRow(ctx, `SELECT about, listed, approved, terms, terms_version, restricted, allowed FROM listings WHERE account_id=$1`, u.ID).
+		Scan(&m.Mine.About, &m.Mine.Listed, &m.Mine.Approved, &m.Mine.Terms, &m.Mine.Version, &who.Restricted, &who.Companies)
+	if u.CompanyAdmin && err == nil {
+		m.Mine.Audience = &who
+	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
@@ -178,11 +192,19 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	return m, err
 }
 
-// SetListing shows or hides the company. Changing the description needs a new approval.
-func (s *Store) SetListing(ctx context.Context, account int64, about string, listed bool) error {
-	_, err := s.DB.Exec(ctx, `INSERT INTO listings (account_id, about, listed) VALUES ($1,$2,$3)
+// SetListing shows or hides the company. Changing the description needs a new
+// approval. Who may see it changes in the same step, so nobody else ever does;
+// nil leaves that as it is.
+func (s *Store) SetListing(ctx context.Context, account int64, about string, listed bool, who *Audience) error {
+	var restricted *bool
+	var allowed []string
+	if who != nil {
+		restricted, allowed = &who.Restricted, append([]string{}, who.Companies...)
+	}
+	_, err := s.DB.Exec(ctx, `INSERT INTO listings (account_id, about, listed, restricted, allowed) VALUES ($1,$2,$3, COALESCE($4, false), COALESCE($5::text[], '{}'))
 		ON CONFLICT (account_id) DO UPDATE SET about=$2, listed=$3,
-		approved = listings.approved AND listings.about = $2`, account, about, listed)
+		restricted = COALESCE($4, listings.restricted), allowed = COALESCE($5::text[], listings.allowed),
+		approved = listings.approved AND listings.about = $2`, account, about, listed, restricted, allowed)
 	return err
 }
 
@@ -200,12 +222,16 @@ func (s *Store) SetTerms(ctx context.Context, account int64, t Terms) error {
 	return err
 }
 
+// open is a listed company that the company named $2 may ask. One that hides from
+// it must look as if it did not exist.
+const open = `account_id=$1 AND listed AND approved AND NOT hidden_from(account_id, (SELECT id FROM accounts WHERE external_id='company:' || $2::text))`
+
 // RequestPartner asks a listed company to take the caller's jobs, accepting the
 // given version of its terms.
 func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by string, version int) error {
 	tag, err := s.DB.Exec(ctx, `INSERT INTO partners (owner, company, accepted, agreement, requested_by, requested_at)
 		SELECT account_id, $2, false, terms, $3, now() FROM listings
-		WHERE account_id=$1 AND listed AND approved AND terms_version=$4
+		WHERE `+open+` AND terms_version=$4
 		ON CONFLICT (owner, company) DO UPDATE SET
 			agreement    = CASE WHEN partners.accepted THEN partners.agreement ELSE excluded.agreement END,
 			requested_by = CASE WHEN partners.accepted THEN partners.requested_by ELSE excluded.requested_by END,
@@ -215,7 +241,7 @@ func (s *Store) RequestPartner(ctx context.Context, owner int64, company, by str
 		return err
 	}
 	var listed bool
-	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM listings WHERE account_id=$1 AND listed AND approved)`, owner).Scan(&listed); err != nil {
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM listings WHERE `+open+`)`, owner, company).Scan(&listed); err != nil {
 		return err
 	}
 	if listed {

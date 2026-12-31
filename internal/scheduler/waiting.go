@@ -32,7 +32,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(n.removed, true),
 		-- kept to its owner: by choice, or because a CI build has network access
 		COALESCE(n.account_id IS DISTINCT FROM j.account_id AND (n.private OR j.network OR ($4 AND `+unpaid+`)), false),
-		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR ($2 AND ((j.public AND $3) OR n.account_id IS NULL OR EXISTS (
+		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR ($2 AND ((j.public AND $3 AND NOT hidden_from(n.account_id, j.account_id)) OR n.account_id IS NULL OR EXISTS (
 			SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id))), false),
 		COALESCE(n.account_id IS NOT DISTINCT FROM j.account_id OR n.isolated OR (n.sandboxed AND j.allow_standard), false)
@@ -54,7 +54,7 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(j.max_latency > 0 AND NOT COALESCE((j.latency_target = 0 AND n.ping_ms BETWEEN 1 AND j.max_latency)
 			OR (SELECT l.ms FROM latency l WHERE l.node_id=n.id AND l.target_id=j.latency_target ORDER BY l.at DESC LIMIT 1) BETWEEN 0 AND j.max_latency, false), false),
 		-- a public job may run anyway, where this server allows that
-		CASE WHEN n.account_id IS DISTINCT FROM j.account_id AND NOT (j.public AND $3) THEN COALESCE((
+		CASE WHEN n.account_id IS DISTINCT FROM j.account_id AND NOT (j.public AND $3 AND NOT hidden_from(n.account_id, j.account_id)) THEN COALESCE((
 			SELECT terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated)
 			FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
 			WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id), '') ELSE '' END,

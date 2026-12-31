@@ -1080,7 +1080,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))
 	buyer := store.User{ID: &a, Account: "a", Company: true}
 	// A company's new machine works as soon as it connects.
-	must(t, st.SetListing(ctx, b, "new", true))
+	must(t, st.SetListing(ctx, b, "new", true, nil))
 	must(t, st.Approve(ctx, b, true))
 	_, err = st.CreateJob(ctx, store.Job{Image: "x", CPU: 1, MemMB: 64, DiskMB: 1, TimeoutS: 30, Arch: "amd64", InputKey: "in", AccountID: &b})
 	must(t, err)
@@ -1093,7 +1093,7 @@ func TestMarketplace(t *testing.T) {
 		return m.Companies
 	}
 
-	must(t, st.SetListing(ctx, b, "spare servers", true))
+	must(t, st.SetListing(ctx, b, "spare servers", true, nil))
 	if err := st.RequestPartner(ctx, b, "a", "buyer", 0); !errors.Is(err, store.ErrNotFound) || len(seen()) != 0 {
 		t.Fatalf("unapproved company was reachable: %v %v", err, seen())
 	}
@@ -1133,7 +1133,7 @@ func TestMarketplace(t *testing.T) {
 	_, err = sched.Claim(ctx, node)
 	must(t, err)
 	// Changing the description hides the company until it is approved again.
-	must(t, st.SetListing(ctx, b, "something else", true))
+	must(t, st.SetListing(ctx, b, "something else", true, nil))
 	must(t, st.EndPartner(ctx, b, "a"))
 	if len(seen()) != 0 {
 		t.Fatalf("still listed: %+v", seen())
@@ -1245,7 +1245,7 @@ func TestTerms(t *testing.T) {
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))
-	must(t, st.SetListing(ctx, b, "spare servers", true))
+	must(t, st.SetListing(ctx, b, "spare servers", true, nil))
 	must(t, st.SetTerms(ctx, b, store.Terms{MaxMinutes: 1}))
 	must(t, st.Approve(ctx, b, true))
 

@@ -84,7 +84,7 @@ services:
       MESH_CLIENT_IP_HEADER: X-Real-IP
       MESH_SHARE: "1"
       MESH_SIGNUP: ${MESH_SIGNUP:-0}   # 1 lets anyone ask to register a company
-      MESH_BILLING: "1"
+      MESH_BILLING: ${MESH_BILLING:-1} # 0 switches prices off
       MESH_CONFIDENTIAL: ${MESH_CONFIDENTIAL:-0} # in development; leave it off
       MESH_SIGNAL_ONLY: ${MESH_SIGNAL_ONLY:-0}   # 1 keeps job data off this server
       MESH_ON_DEMAND: ${MESH_ON_DEMAND:-0}       # 1 also offers jobs that do not give way to the provider

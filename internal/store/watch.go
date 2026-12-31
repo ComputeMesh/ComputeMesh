@@ -70,7 +70,7 @@ func (s *Store) watched(ctx context.Context) error {
 				AND (NOT $2 OR n.price > 0) AND (w.max_price = 0 OR price_for(n.id, w.account_id, true) <= w.max_price)
 				AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.node_id=n.id AND l.active)
 				AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.state='booked' AND b.starts_at <= now() + interval '10 minutes' AND b.ends_at > now())
-				AND (x.partner OR EXISTS (SELECT 1 FROM listings v WHERE v.account_id=a.id AND v.listed AND v.approved))
+				AND (x.partner OR EXISTS (SELECT 1 FROM listings v WHERE v.account_id=a.id AND v.listed AND v.approved) AND NOT hidden_from(a.id, w.account_id))
 			ORDER BY w.id, x.partner DESC, price_for(n.id, w.account_id, true), n.id),
 		done AS (DELETE FROM watches w USING hit WHERE w.id=hit.id)
 		INSERT INTO notices (account_id, node_id, kind, title, text, mailed)

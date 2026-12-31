@@ -187,7 +187,7 @@ func TestAttacks(t *testing.T) {
 		`INSERT INTO notices (account_id, node_id, kind, text) SELECT $1, id, 'price', 'SECRETnotice' FROM nodes WHERE account_id=$1`,
 		`INSERT INTO ledger (account_id, kind, amount) VALUES ($1, 'credit', 5000000)`,
 		`INSERT INTO partners (owner, company, accepted) VALUES ($1, 'SECRETpartner', true)`,
-		`INSERT INTO listings (account_id, about) VALUES ($1, 'SECRETabout')`,
+		`INSERT INTO listings (account_id, about, restricted, allowed) VALUES ($1, 'SECRETabout', true, '{SECRETallowed}')`,
 	} {
 		if _, err := st.DB.Exec(ctx, sql, victim); err != nil {
 			t.Fatal(sql, err)

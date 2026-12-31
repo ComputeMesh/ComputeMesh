@@ -74,6 +74,7 @@ export default defineConfig({
       ] },
       { text: "For operators", items: [
         { text: "Host your own server", link: "/guide/hosting" },
+        { text: "Use it inside your company", link: "/guide/internal-use" },
         { text: "Operate the platform", link: "/guide/operations" },
         { text: "Server settings", link: "/guide/configuration" },
       ] },

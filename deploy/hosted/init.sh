@@ -20,6 +20,8 @@ MESH_API_KEY=$(random)
 OPERATOR_EMAIL=
 # 1 lets anyone ask to register a company. Off: the operator adds companies.
 MESH_SIGNUP=0
+# 0 switches prices off, for use inside one company.
+MESH_BILLING=1
 ADMIN_IPS=127.0.0.1
 # Days after which finished jobs, their logs and the activity log are deleted.
 # 0 keeps them for ever; your privacy policy should name the number.

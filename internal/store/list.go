@@ -260,7 +260,8 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		trials AND NOT confidential AND $1::bigint IS NOT NULL AND (n.account_id IS NULL OR `+partnered+`), CASE WHEN `+partnered+` THEN `+connected+` END
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
-		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
+		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0)
+		AND (NOT hidden_from(n.account_id, $1) OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.ends_at > now())) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
 	}

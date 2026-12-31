@@ -140,6 +140,18 @@ In **Marketplace**, **Your offer**, state your company's name, country, city, we
 - The company name is what others see. The short name, which identifies the company, stays the same. A name that another company has, or that looks the same, is refused.
 - Machines, prices, partnerships and your place in the marketplace are not affected while a change waits.
 
+## Choose who can find you
+
+By default every company on the server sees your offer. To show it only to some, open **Marketplace**, **Your offer**, choose **Only companies I choose** and add them by their short names. A company finds its short name in its own offer, under **About your company**.
+
+For all others you do not appear: no profile, no machines, also not without your name, and no notice when a machine is free. A request they send anyway is answered as if you did not exist.
+
+- **The list is private.** Only your company's admins see it. Companies on it are not told, and nobody can see who else is on it. Whoever runs the server's database could technically read it.
+- **We cannot tell you whether a name exists**, because that would show who else is here. Check the spelling with the company.
+- **Partners keep their access**, and a company that has already asked still sees you. To stop one, end the partnership or decline the request.
+- **Being on the list is not access.** The company still sends a request, and you accept it.
+- A change of the list works at once and needs no new approval by the operator.
+
 ## Show your logo
 
 In **Marketplace**, **Your offer**, a company admin can upload a logo as PNG or JPEG. Once the operator has approved it, partners and companies that look for capacity see it on your card and on each of your machines. Use only a logo that belongs to your company.
