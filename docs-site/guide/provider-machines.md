@@ -55,7 +55,7 @@ Consumers can open a shell in their own [pods](./pods) on your machine, and the 
 The agent checks the address of every connection before anything else, and closes the others at once. It does this for its own port only: it does not change the machine's firewall, and does not protect other services on the machine.
 
 1. Open **Manage**, then **Network**. It shows the machine's public address, and whether that address is its own or a router's.
-2. Choose **Public, restricted** or **Public, open**. Then choose **Use** next to the address, or enter a host name, and a **port** from 1024 to 65535.
+2. Choose **Public, restricted** or **Public, open**. The address the agent found is filled in, with port 22001. You can enter a host name instead, and another **port** from 1024 to 65535.
 3. Allow that port in your firewall.
 4. To let partners use it, tick **Offer it to partners**, then save. The port is checked at once.
 

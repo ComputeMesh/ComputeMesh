@@ -1105,7 +1105,7 @@ function drawShare() {
   $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
   $("shareRun").hidden = !n.run;
   if (n.run) $("shareRun").replaceChildren(el("strong", runNow(n.run)), el("span", `${runTime(n.run)} · ${n.run.cpu} CPU · ${amount(n.run.mem_mb)}${n.run.gpus ? ` · ${n.run.gpus} GPU` : ""}`));
-  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Type and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
+  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Details and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
     shareTab, t => { shareTab = t; drawShare(); showTab(); });
   for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
@@ -1141,6 +1141,8 @@ function drawShare() {
   f.country.disabled = !mine || !!n.cloud;
   $("placeCloud").hidden = !n.cloud;
   $("placeCloud").textContent = n.cloud ? `The country comes from the cloud provider (${n.cloud}).` : "";
+  $("agentFacts").replaceChildren(...[["CPUs offered", `${n.cpu} (${n.arch})`], ["Memory offered", amount(n.mem_mb)], ["Disk offered", amount(n.disk_mb)],
+    ["Graphics card", cardText(n) || (n.gpus ? `${n.gpus}, model not known` : "None")], ["Protection of jobs", level(n)], ...n.cloud ? [["Cloud region", n.cloud]] : []].flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
   drawNetwork(n);
   drawControl(n, l);
   drawCare(n);
@@ -1275,6 +1277,13 @@ function drawNetwork(n) {
     : bad ? ["bad", `${plural(bad, "thing")} ${bad === 1 ? "does" : "do"} not work${risk ? `, and ${risk} to check` : ""}. See below how to fix it.`] : risk ? ["ok", `Everything needed works. ${plural(risk, "setting")} to check, below.`] : ["ok", "Everything needed works, and nothing else to check was found open."];
   [$("reachNote").className, $("reachNote").textContent] = ["reach " + said[0], said[1]];
 }
+// The agent has found the address already, so nobody has to type it.
+for (const r of $("shareForm").elements.netmode) r.addEventListener("change", () => {
+  const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
+  if (!n?.public_ip || f.netmode.value === "private" || f.sshhost.value.trim()) return;
+  f.sshhost.value = n.public_ip;
+  f.sshport.value ||= n.reach === "open" ? n.reach_port : 22001;
+});
 $("useAddress").onclick = () => {
   const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
   if (!n) return;
@@ -1405,7 +1414,7 @@ $("shareForm").onsubmit = e => {
   }
   if (booking && f.bookable.checked && !n.schedule && !group.group_from !== !group.group_off) return stop("sharing", "A group price needs both the number of machines and the discount.", group.group_from ? f.groupoff : f.groupfrom);
   const reachable = f.netmode.value !== "private";
-  if (!$("podsBox").hidden && reachable && !f.sshhost.value.trim()) return stop("network", n.public_ip ? `Enter the public address first, or choose Use ${n.public_ip}.` : "Enter the public address first.", f.sshhost);
+  if (!$("podsBox").hidden && reachable && !f.sshhost.value.trim()) return stop("network", n.public_ip ? `Choose Use ${n.public_ip}, or enter a host name.` : "No public address was found for this server. Choose Private, or enter the address if you know it.", f.sshhost);
   $("shareSave").disabled = true;
   (async () => {
     if (!market) await post("access", { private: true });
@@ -1676,7 +1685,7 @@ function drawHardware() {
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
-      ...(manage ? [["Network…", () => openShare(n.id, "network")], ["Type and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
+      ...(manage ? [["Network…", () => openShare(n.id, "network")], ["Details and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
@@ -2892,7 +2901,13 @@ const span = (from, to) => {
 };
 const startText = at => at ? "from " + when(at) : "as soon as it is accepted";
 const bookingOpen = b => b.state === "open", bookingOn = b => b.state === "booked" && new Date(b.ends_at) > Date.now();
-const typeLine = m => m.node_type ? [el("span", m.node_type, "sub")] : [];
+// The provider's own word, which nobody checks. It must never look like a fact.
+function typeLine(m) {
+  if (!m.node_type) return [];
+  const tag = el("span", m.node_type, "ownTag");
+  tag.title = "A tag the provider wrote. It is not checked. CPUs, memory, disk and graphics card come from the agent.";
+  return [tag];
+}
 const sizeOf = m => [`${m.cpu} CPU`, amount(m.mem_mb), m.gpus ? `${m.gpus} × ${m.gpu_model || "GPU"}` : ""].filter(Boolean).join(" · ");
 const machineOf = b => b.all ? `${b.all.length} machines` : b.machine ? `${short(b.machine)} #${b.node_id}` : `Machine #${b.node_id}`;
 // Machines booked together show as one booking, as long as they share its fate.

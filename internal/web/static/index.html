@@ -689,7 +689,7 @@
         <div class="head"><div><h2>Groups</h2><p class="muted">Machines that stand together in one private network. Check that they reach each other, and partners see which ones are connected, but not the group's name.</p></div><button class="ghost" id="addGroup">New group</button></div>
         <div id="groupList" class="stack"></div>
       </div>
-      <div class="card" id="partnerCard" hidden><h2>Shared with you</h2><p class="muted">Partner machines you can run jobs on.</p><div class="scroll"><table>
+      <div class="card" id="partnerCard" hidden><h2>Shared with you</h2><p class="muted">Partner machines you can run jobs on. Their agents report CPUs, memory and graphics card. An outlined <span class="ownTag">tag</span> is the provider's own word and is not checked.</p><div class="scroll"><table>
         <thead><tr><th>Machine</th><th>Status</th><th>Resources</th><th>Price per hour</th><th>SSH</th><th class="right">Actions</th></tr></thead>
         <tbody id="partnerNodes"></tbody>
       </table></div></div>
@@ -920,7 +920,7 @@
         <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
         <div class="pair">
           <label><span>Group name (optional) <em class="seen">Only your company sees the name</em></span><input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group. Once you check the network, consumers see which servers are connected, and how fast.</small></label>
-          <label><span>Server type (optional) <em class="seen all">Consumers see it</em></span><input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"><small class="muted">Your own name for this size, or the one your cloud uses.</small></label>
+          <label><span>Tag (optional) <em class="seen all">Consumers see it</em></span><input name="nodetype" maxlength="40" placeholder="Such as training" autocomplete="off"><small class="muted">Your own word, shown as a tag. The agent finds the real CPUs, memory and graphics card.</small></label>
         </div>
         <datalist id="groupNames"></datalist>
         <h3>How much may each server share?</h3>
@@ -982,7 +982,7 @@
     <label id="setupPrice">Price per hour, for each server<span class="unit"><input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="As it is"><em>€</em></span></label>
     <label class="toggle" id="setupShare"><input type="checkbox" name="share"><span><strong>Share with partners</strong><small>Companies you accept can run jobs on them, and you earn.</small></span></label>
     <label>Country<select name="country"></select></label>
-    <label>Server type<input name="nodetype" maxlength="40" placeholder="As it is" autocomplete="off"></label>
+    <label>Tag<input name="nodetype" maxlength="40" placeholder="As it is" autocomplete="off"></label>
     <label>Private network group<input name="group" maxlength="40" placeholder="None, or a name such as rack-1" autocomplete="off"><small class="muted">Only for servers that stand together in one private network. It is checked right after. Partners then see which of these servers are connected, and how fast, but not this name.</small></label>
     <p class="muted" id="setupNote" hidden></p>
     <p id="setupError" class="error" role="alert"></p>
@@ -1074,9 +1074,9 @@
           </div>
           <p class="reach bad" id="oldAgent" hidden>This machine's agent cannot do this yet. It updates itself between jobs. Until then no SSH or web app job starts here.</p>
           <div id="netFields" class="field">
-          <p class="muted">The machine needs a public address and one open port.</p>
+          <p class="muted">The machine needs a public address and one open port. The address the agent found is filled in. Change it only if you use a host name.</p>
           <div class="pair">
-            <label>Public address<input name="sshhost" maxlength="253" placeholder="Empty: not offered"></label>
+            <label>Public address<input name="sshhost" maxlength="253" placeholder="None found"></label>
             <label>Port<input name="sshport" type="number" min="1024" max="65535" placeholder="22001"></label>
           </div>
           <div class="toolbar-actions"><button type="button" class="ghost" id="useAddress" hidden></button></div>
@@ -1087,12 +1087,16 @@
       </div>
 
       <div class="panel" data-panel="place">
+        <section><h3>Found by the agent</h3>
+          <p class="muted">Consumers see these as facts about the server. Nobody types them in.</p>
+          <dl class="found" id="agentFacts"></dl>
+        </section>
+        <section><h3>Written by you</h3>
+          <label class="short">Tag (optional)<input name="nodetype" maxlength="40" placeholder="Such as training" autocomplete="off"></label>
+          <p class="muted">Your own word for this server. Partners see it as a tag next to the facts, marked as not checked.</p>
+        </section>
         <section><h3>Energy</h3>
           <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. ComputeMesh does not check it: tick it only if you can show it, for example with your electricity contract.</small></span></label>
-        </section>
-        <section><h3>Server type</h3>
-          <label class="short">Name of this size (optional)<input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"></label>
-          <p class="muted">Your own name for it, or the one your cloud uses. Partners see it.</p>
         </section>
         <section><h3>Location</h3>
           <label class="short">Country<select name="country"></select></label>
