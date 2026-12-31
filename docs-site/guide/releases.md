@@ -34,6 +34,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **New**
 - [Invite companies](./providers#invite-companies): they accept your conditions and can start at once. You can show your offer [only to them](./providers#choose-who-can-find-you), and the list stays private.
+- What you can [train](./ai#training), and what was tested.
 - A guide to [running Qwen](./guide-qwen), an open language model.
 - [Use it inside your company](./internal-use): how to run ComputeMesh for your own departments. `MESH_BILLING=0` in `deploy/hosted` switches prices off.
 - [One job on several machines](./teams): machines you booked in one private network work together as `node-1`, `node-2` and so on, over a closed and encrypted network of their own.

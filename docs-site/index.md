@@ -54,6 +54,7 @@ features:
 | Run Qwen, an open language model | [Run Qwen](/guide/guide-qwen) |
 | Run my own Python script | [Run your script on a file](/guide/guide-script) |
 | Query a large CSV or Parquet file | [Run SQL on files](/guide/data-tools#run-sql-on-files) |
+| Fine-tune or train a model | [Training](/guide/ai#training) |
 | Run something for hours without losing work | [Long work that survives a stop](/guide/guide-resume) |
 | Work on a machine by hand | [Pods with SSH](/guide/pods) |
 | Keep a machine for weeks | [Book a machine](/guide/bookings) |
@@ -131,10 +132,11 @@ See [Use it inside your company](/guide/internal-use).
 
 - **Documents and data.** Text extraction, file conversion, CSV cleaning and hiding personal data.
 - **Text and AI.** Embeddings, classification, search by meaning and prompts.
+- **Training.** Fine-tune open models such as Qwen, or train models with your own script.
 - **Audio, images and video.** Speech to text, image resizing and video conversion.
 - **Your own software.** Your container image, as a batch job or as a pod you open with SSH.
 
-The ready-made GPU jobs were tested on one card, an NVIDIA Tesla T4. See [AI workloads](/guide/ai).
+The GPU jobs were tested on two cards, an NVIDIA Tesla T4 and an A10G. See [AI workloads](/guide/ai).
 
 ## Room for new ideas
 
