@@ -7,6 +7,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 **Changed**
 - **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.
 - **Add servers** goes step by step, with **Next** and **Back**. The first step asks what the servers are, and takes a group name, a server type and [how much each may share](./providers#add-servers).
+- **Add servers** now recommends sharing everything, asks for a start and an end time, and says [what consumers see](./providers#add-servers). At least 1 GB of memory stays for the server's own system.
 - Fixed: the **+** button for the number of servers did nothing.
 - Security: a new server gets no jobs until a company admin [approves it](./providers#add-servers) by comparing a number. The command for several servers works for 4 hours instead of 24, and can be cancelled. Servers added before stay approved.
 - Your own price for a booking can be tried once in 24 hours for a type of machine, no longer for each machine.

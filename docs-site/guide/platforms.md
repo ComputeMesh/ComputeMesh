@@ -50,4 +50,4 @@ The agent runs inside WSL2, the Linux that is built into Windows. In **Add serve
 
 A Linux machine with an NVIDIA card can offer it to partners at the **Standard** level, using Docker and gVisor. The agent offers the card only if a test container can really use it. It was tested on two cards, an NVIDIA Tesla T4 and an A10G.
 
-The GPU job types ask for 8 GB of memory, and a machine offers half of its own by default. On a machine with 16 GB or less, choose **My own limit** in **Add servers** and enter 12 GB of memory. The offer is fixed when the machine is added, so to change it later, remove the machine and add it again.
+The GPU job types ask for 8 GB of memory, so a machine with 16 GB or less must offer more than half of its own. Keep **Everything** in **Add servers**, or choose **My own limit** and enter 12 GB of memory. The offer is fixed when the machine is added, so to change it later, remove the machine and add it again.

@@ -52,11 +52,22 @@ Choose **Add servers** and describe them. The choices are the same for all serve
 | Choice | What it does |
 |---|---|
 | How many | One command adds up to 50 servers |
-| What they are | A server or computer, a [Kubernetes cluster, an agent in a container or Firecracker](./platforms) |
+| What they are | A server, a [Kubernetes cluster, an agent in a container or Firecracker](./platforms) |
 | Group name | Optional, for servers in one private network. They join the group when you approve them |
-| Server type | Optional, your own name for the size or the one your cloud uses. Partners see it. You can change it later under **Manage**, **Type and location** |
-| How much each may share | **Half** of its CPUs and memory, **Everything** but 0.5 GB of memory for the system, or **My own limit**. A server never offers more than it has |
-| Hours to run | Optional, for example `22-7` for the night |
+| Server type | Optional, your own name for the size or the one your cloud uses. You can change it later under **Manage**, **Type and location** |
+| How much each may share | **Everything** is recommended for servers with nothing else to do: 5% of the memory, at least 1 GB, stays for the system. **Half** suits servers you also use yourself. Or set **My own limit**. A server never offers more than it has |
+| Only at certain hours | Optional, a start and an end such as 22:00 to 07:00, every day, in the server's own time zone. Jobs start only in these hours; one that started before the end runs on until it is done. Such servers cannot be [booked](./bookings) |
+
+What consumers see of a server, once you share it:
+
+| They see | They do not see |
+|---|---|
+| CPUs, memory, disk and graphics card | The server's name |
+| Server type, country and renewable energy | The group name |
+| Price, protection and speed test | The hours you set |
+| Whether it is connected to other servers | Its address, unless they use SSH or a web app on it |
+
+Only companies you accepted as partners see the details of each server.
 
 The amount is fixed when a server is added. To change it, remove the server and add it again.
 

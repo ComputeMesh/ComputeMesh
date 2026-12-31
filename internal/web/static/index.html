@@ -860,7 +860,7 @@
         </div>
         <div class="field"><p class="fieldName">Protection on other companies' machines</p>
           <div class="cards two">
-            <label class="choice"><input type="radio" name="isolation" value="isolated" checked><strong>Isolated <em class="badge">Recommended</em></strong><span>Its own virtual machine for each job</span></label>
+            <label class="choice"><input type="radio" name="isolation" value="isolated" checked><strong>Isolated <em class="badge succeeded">Recommended</em></strong><span>Its own virtual machine for each job</span></label>
             <label class="choice"><input type="radio" name="isolation" value="standard"><strong>Standard or better</strong><span>Also allows gVisor sandboxes, so more machines qualify</span></label>
           </div>
         </div>
@@ -910,7 +910,7 @@
         <div class="stepper"><button type="button" class="ghost" id="countLess" aria-label="One less">−</button><input name="count" type="number" min="1" max="50" value="1" required aria-label="Number of servers"><button type="button" class="ghost" id="countMore" aria-label="One more">+</button><span class="muted">With the same choices for each. You can add others later.</span></div>
         <h3>What are they?</h3>
         <div class="cards two">
-          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Server or computer <em class="badge">Recommended</em></strong><span>It finds out by itself what it can do</span></label>
+          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Server <em class="badge succeeded">Recommended</em></strong><span>It finds out by itself what it can do</span></label>
           <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>One kubectl command, for any cluster</span></label>
           <label class="choice"><input type="radio" name="kind" value="container"><strong>Agent in a container</strong><span>On a Docker host, without installing the agent on it</span></label>
           <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Firecracker</strong><span>A microVM for each job. Linux with KVM, batch jobs only</span></label>
@@ -918,14 +918,14 @@
         <p class="muted" id="needs"></p>
         <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
         <div class="pair">
-          <label>Group name (optional)<input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group.</small></label>
-          <label>Server type (optional)<input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"><small class="muted">Your own name for this size, or the one your cloud uses. Partners see it.</small></label>
+          <label><span>Group name (optional) <em class="seen">Only your company sees it</em></span><input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group.</small></label>
+          <label><span>Server type (optional) <em class="seen all">Consumers see it</em></span><input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"><small class="muted">Your own name for this size, or the one your cloud uses.</small></label>
         </div>
         <datalist id="groupNames"></datalist>
         <h3>How much may each server share?</h3>
         <div class="cards three">
-          <label class="choice"><input type="radio" name="amount" value="half" checked><strong>Half</strong><span>Half of its CPUs and memory. The rest stays for you</span></label>
-          <label class="choice"><input type="radio" name="amount" value="all"><strong>Everything</strong><span>All CPUs and memory, but 0.5 GB for the system</span></label>
+          <label class="choice"><input type="radio" name="amount" value="all" checked><strong>Everything <em class="badge succeeded">Recommended</em></strong><span>For servers with nothing else to do. A little memory stays for the system</span></label>
+          <label class="choice"><input type="radio" name="amount" value="half"><strong>Half</strong><span>If you also use them yourself. Half of the CPUs and memory stays for you</span></label>
           <label class="choice"><input type="radio" name="amount" value="own"><strong>My own limit</strong><span>You say how much at most</span></label>
         </div>
         <div class="row" id="ownLimit" hidden>
@@ -934,9 +934,20 @@
           <label>Disk, at most<span class="unit"><input name="disk" type="number" min="1" step="1" placeholder="Up to 50"><em>GB</em></span></label>
         </div>
         <p class="muted" id="amountNote"></p>
-        <label class="short">Hours to run (optional)<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7" title="Two full hours, such as 22-7"></label>
-        <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
+        <h3>When may jobs start?</h3>
+        <label class="toggle"><input type="checkbox" name="limited"><span><strong>Only at certain hours <em class="seen">Only your company sees it</em></strong><small>Otherwise at any time. For servers you need yourself during the day, for example.</small></span></label>
+        <div id="hoursBox" hidden>
+          <div class="pair"><label>Start<select name="from"></select></label><label>End<select name="to"></select></label></div>
+          <p class="muted" id="hoursNote"></p>
+        </div>
+        <h3>More about them</h3>
+        <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy <em class="seen all">Consumers see it</em></strong><small>They see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
         <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Prepare the ready-made AI jobs</strong><small>Such as speech to text and reading documents. Each server downloads their programs and models once, a few GB. Without them it still runs jobs that bring their own container.</small></span></label>
+        <div class="seenBox"><h3>What consumers see of each server</h3>
+          <p><strong>They see</strong> its CPUs, memory, disk and graphics card, server type, country, price, protection, speed test, renewable energy, and whether it is connected to others.</p>
+          <p><strong>They do not see</strong> its name, its group name or its hours. They get its address only for SSH and web apps, if you offer those.</p>
+          <p class="muted">Only after you share it, and in detail only companies you accepted as partners.</p>
+        </div>
       </section>
       <section hidden><h3 id="runWhere">Run this command on the server</h3>
         <pre id="command">Creating your command…</pre>

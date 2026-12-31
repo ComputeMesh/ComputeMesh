@@ -1630,7 +1630,7 @@ function drawHardware() {
     if (n.gpus && n.gpu_model) size.replaceChildren(cardText(n));
     size.append(el("span", n.gpus ? `${n.cpu} CPU · ${amount(n.mem_mb)}` : `${amount(n.disk_mb)} disk`, "sub"));
     size.append(...typeLine(n));
-    if (n.schedule) size.append(el("span", `Only ${n.schedule} h`, "sub"));
+    if (n.schedule) size.append(el("span", `Jobs start ${hoursText(n.schedule)}`, "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n));
     const s = sharingState(n), price = el("td", !n.private && n.price ? `${price2(n.price)}/h` : ""), next = cell(nextStep(n, manage));
     price.prepend(el("span", s.label, "badge " + s.tone), " ");
@@ -2373,9 +2373,8 @@ const send = async (path, body) => {
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function termLines(t) {
   if (!t) return [];
-  const hour = h => `${String(h).padStart(2, "0")}:00`;
   return [
-    (t.from || 0) !== (t.to || 0) && `Jobs start only from ${hour(t.from)} to ${hour(t.to)} UTC`,
+    (t.from || 0) !== (t.to || 0) && `Jobs start only from ${fullHour(t.from || 0)} to ${fullHour(t.to || 0)} UTC`,
     t.days?.length && `Jobs start only on ${t.days.map(d => DAYS[d]).join(", ")} (UTC)`,
     t.max_minutes && `Each job has a time limit of at most ${plural(t.max_minutes, "minute")}`,
     t.max_price && `Only machines priced up to ${hourly(t.max_price)}`,
@@ -4515,6 +4514,15 @@ const machineKinds = {
   container: "Run it on a Linux host with Docker. To share it with partners, install gVisor on the host first (the second command below); without it only your company can use it.",
 };
 
+const fullHour = h => `${String(h).padStart(2, "0")}:00`;
+// "22-7" is 22:00 to 07:00.
+const hoursText = s => { const [from, to] = s.split("-"); return `${fullHour(from)} to ${fullHour(to)}`; };
+for (const [name, hour] of [["from", 22], ["to", 7]]) {
+  const list = $("hardwareForm").elements[name];
+  list.replaceChildren(...Array.from({ length: 24 }, (_, h) => new Option(fullHour(h), h)));
+  list.value = hour;
+}
+
 function showCommand() {
   const f = $("hardwareForm").elements, kind = f.kind.value;
   const limits = [], own = f.amount.value === "own", all = f.amount.value === "all";
@@ -4524,7 +4532,12 @@ function showCommand() {
   $("ownLimit").hidden = !own;
   for (const i of [f.cpu, f.mem, f.disk]) i.disabled = !own;
   $("amountNote").textContent = `${own ? "What you leave empty is chosen by itself. A server never offers more than it has. " : "Free disk: half of it, up to 50 GB. "}A graphics card is always offered whole. To change this later, remove the server and add it again.`;
-  if (f.schedule.value && f.schedule.validity.valid) limits.push(["schedule", f.schedule.value]);
+  const limited = f.limited.checked, same = f.from.value === f.to.value;
+  $("hoursBox").hidden = !limited;
+  f.from.disabled = f.to.disabled = !limited;
+  f.to.setCustomValidity(limited && same ? "Choose an end that differs from the start." : "");
+  $("hoursNote").textContent = same ? "Choose an end that differs from the start." : `Every day from ${hoursText(`${f.from.value}-${f.to.value}`)}, in the server's own time zone. A job that started before the end runs on until it is done. These servers cannot be booked.`;
+  if (limited && !same) limits.push(["schedule", `${f.from.value}-${f.to.value}`]);
   $("needs").textContent = machineKinds[kind];
   $("offerK8s").hidden = kind !== "k8s";
   $("gvisorStep").hidden = true;
@@ -4681,6 +4694,8 @@ $("addNode").onclick = () => run(async () => {
   commandFor++;
   arrived = 0;
   f.kind.value = "machine";
+  f.amount.value = "all";
+  f.limited.checked = false;
   f.count.value = 1;
   f.group.value = f.nodetype.value = "";
   $("groupNames").replaceChildren(...[...new Set(nodes.filter(ownMachine).map(n => n.group).filter(Boolean))].map(g => Object.assign(el("option"), { value: g })));
@@ -4807,7 +4822,6 @@ function choices(input, options, other = "Other…") {
   choices(field("hardwareForm", "cpu"), cpus("Half"));
   choices(field("hardwareForm", "mem"), [["", "Half"], ...each([2, 4, 8, 16, 32, 64, 128, 256], n => `${n} GB`)]);
   choices(field("hardwareForm", "disk"), [["", "Half, up to 50 GB"], ...each([20, 50, 100, 200, 500, 1000], n => `${n} GB`)]);
-  choices(field("hardwareForm", "schedule"), [["", "Always"], ["18-8", "Evenings and nights, 18 to 8"], ["22-6", "Nights, 22 to 6"], ["0-6", "0 to 6"]], "Other, such as 20-7…");
   choices(field("shareForm", "maintnote"), [["", "None"], ...each(["New disks", "System updates", "Hardware repair", "Network work", "Power work", "Moving the machine"], t => t)]);
 
   choices(field("watchForm", "model"), [["", "Any"], ...each(["T4", "L4", "L40S", "A10", "A40", "A100", "H100", "H200", "RTX 3090", "RTX 4090", "RTX 5090", "RTX 6000"], t => t)]);

@@ -12,7 +12,9 @@ import (
 	"computemesh/internal/runtime"
 )
 
-const reservedMB = 512 // left for the owner's own system
+// reservedMB is the memory left for the machine's own system: 5%, at least 1 GB,
+// but never more than half.
+func reservedMB(total int) int { return min(max(total/20, 1024), total/2) }
 
 // memoryMB returns physical memory, or 0 if it cannot be read.
 func memoryMB() int {
@@ -73,12 +75,12 @@ func realCapacity(dir string, cpu, mem, disk, gpus int) (int, int, int, int) {
 		log.Fatal("cannot read this machine's memory")
 	}
 	if mem == everything {
-		mem = max(total-reservedMB, 0)
+		mem = total - reservedMB(total)
 	}
 	if mem <= 0 {
-		mem = min(total/2, max(total-reservedMB, 0))
+		mem = total / 2
 	}
-	mem = limit("MB memory", mem, max(total-reservedMB, 0))
+	mem = limit("MB memory", mem, total-reservedMB(total))
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
 		log.Fatal("cannot read free disk space: ", err)
@@ -115,13 +117,15 @@ func detectRuntime() string {
 	return "docker"
 }
 
-// clusterOffer offers half of the biggest node, or less if the owner says so.
+// clusterOffer offers half of the biggest node unless the owner says otherwise.
+// A pod asks for all its memory at once, so one as big as the node, where the
+// cluster's own pods run too, would never start.
 func clusterOffer(n runtime.Node, cpu, mem, disk int) (int, int, int) {
 	if cpu == everything {
 		cpu = n.CPU
 	}
 	if mem == everything {
-		mem = n.MemMB
+		mem = n.MemMB - reservedMB(n.MemMB)
 	}
 	if cpu <= 0 {
 		cpu = max(n.CPU/2, 1)
@@ -132,5 +136,5 @@ func clusterOffer(n runtime.Node, cpu, mem, disk int) (int, int, int) {
 	if disk <= 0 {
 		disk = min(n.DiskMB/2, maxAutoDiskMB)
 	}
-	return limit("CPUs", cpu, n.CPU), limit("MB memory", mem, n.MemMB), limit("MB disk", disk, n.DiskMB)
+	return limit("CPUs", cpu, n.CPU), limit("MB memory", mem, n.MemMB-reservedMB(n.MemMB)), limit("MB disk", disk, n.DiskMB)
 }
