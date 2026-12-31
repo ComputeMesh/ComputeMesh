@@ -147,6 +147,16 @@ Companies that can open your offer see a health line on each machine: whether th
 
 The numbers come from the agent on your machine. They help to find faults. They are not a promise of speed, and ComputeMesh does not prove them.
 
+## Uptime and load
+
+Open **Manage**, **Uptime and load** on a machine.
+
+- **Online** is how much of the last 30 days the machine was connected, with a bar for each day in UTC. Consumers who can see the machine see it too. It appears after 7 days.
+- [Maintenance you announce](./provider-machines#plan-maintenance), and time in which this server itself did not work, count neither for nor against you.
+- **Load** shows CPU, memory, disk and graphics card in the last 24 hours. Only your company sees it. The agent measures once a minute on Linux; other systems show the disk space only.
+
+The graphs describe the whole machine. They never say which programs run or what a job does. Uptime tells what happened before and is not a promise.
+
 ## You stay in control
 
 - Accept or end partnerships at any time.

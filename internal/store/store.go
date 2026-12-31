@@ -185,8 +185,11 @@ func (s *Store) NodeByToken(ctx context.Context, tokenHash string) (int64, error
 
 // Heartbeat records that a machine is alive. images is nil if it does not say.
 func (s *Store) Heartbeat(ctx context.Context, node int64, paused bool, images []string, pingMS int) error {
-	_, err := s.DB.Exec(ctx, `UPDATE nodes SET last_heartbeat=now(), paused=$2, images=COALESCE($3, images),
-		ping_ms=CASE WHEN $4 > 0 THEN $4 ELSE ping_ms END WHERE id=$1`, node, paused, images, pingMS)
+	// Each minute with a heartbeat counts as online, once the machine is approved.
+	_, err := s.DB.Exec(ctx, `WITH seen AS (UPDATE nodes SET last_heartbeat=now(), paused=$2, images=COALESCE($3, images),
+		ping_ms=CASE WHEN $4 > 0 THEN $4 ELSE ping_ms END, up_since=CASE WHEN join_code='' THEN COALESCE(up_since, date_trunc('minute', now())) END WHERE id=$1 RETURNING id, up_since)
+		INSERT INTO node_days (node_id, day, minutes, last_at) SELECT id, (now() AT TIME ZONE 'UTC')::date, 1, date_trunc('minute', now()) FROM seen WHERE up_since IS NOT NULL
+		ON CONFLICT (node_id, day) DO UPDATE SET minutes=node_days.minutes+1, last_at=excluded.last_at WHERE node_days.last_at IS NULL OR node_days.last_at < excluded.last_at`, node, paused, images, pingMS)
 	return err
 }
 

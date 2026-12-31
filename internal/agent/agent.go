@@ -64,6 +64,7 @@ type Agent struct {
 	ping   atomic.Int64 // last heartbeat's round trip, ms
 	probes probes
 	recent recent
+	load   load
 	// Where the cloud provider says this machine is; "" elsewhere.
 	CloudRegion string
 }
@@ -172,7 +173,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		// The owner wants to know whether the group's machines reach each other.
 		Link *api.LinkOrder `json:"link"`
 	}
-	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "wires": a.wires.Load(), "public_ips": ips, "host_ssh": sshd}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
+	if _, err := a.post(ctx, fmt.Sprintf("/v1/nodes/%d/heartbeat", a.ID), map[string]any{"paused": a.Paused() || a.unclean.Load(), "images": a.images.Load(), "ping_ms": a.ping.Load(), "probes": a.probes.take(), "cloud": a.CloudRegion, "confidential_hw": ConfidentialHardware(), "gpu": a.GPU, "volumes": a.mounts(), "ssh": a.shells(), "web": a.webs(), "firewall": true, "finishes": true, "wires": a.wires.Load(), "public_ips": ips, "host_ssh": sshd, "load": a.load.ready.Swap(nil)}, &out); err != nil && !errors.Is(err, io.EOF) { // EOF: an older server answers with nothing
 		if errors.Is(err, ErrRemoved) {
 			return err
 		}
@@ -185,6 +186,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	// Reported with the next one.
 	a.ping.Store(a.recent.add(max(1, time.Since(start).Milliseconds())))
 	a.probes.measure(ctx, out.Probe)
+	a.sample(ctx)
 	a.testDue.Store(out.Test)
 	if out.Check > 0 {
 		a.answer(ctx, out.Check)

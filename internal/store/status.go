@@ -33,8 +33,11 @@ type Status struct {
 
 // beat counts the minutes this server works. It runs every few seconds.
 func (s *Store) beat(ctx context.Context) error {
-	_, err := s.DB.Exec(ctx, `INSERT INTO uptime (day, minutes, last_at, since) VALUES ((now() AT TIME ZONE 'UTC')::date, 1, date_trunc('minute', now()), date_trunc('minute', now()))
+	tag, err := s.DB.Exec(ctx, `INSERT INTO uptime (day, minutes, last_at, since) VALUES ((now() AT TIME ZONE 'UTC')::date, 1, date_trunc('minute', now()), date_trunc('minute', now()))
 		ON CONFLICT (day) DO UPDATE SET minutes=uptime.minutes+1, last_at=excluded.last_at WHERE uptime.last_at < excluded.last_at`)
+	if err == nil && tag.RowsAffected() > 0 { // a new minute
+		err = s.countUp(ctx)
+	}
 	return err
 }
 

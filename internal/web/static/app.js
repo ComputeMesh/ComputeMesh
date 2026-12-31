@@ -732,12 +732,12 @@ async function drawJobLatency(job) {
 const cardText = n => n.gpus && n.gpu_model ? `${n.gpus > 1 ? n.gpus + " × " : ""}${n.gpu_model} ${Math.round(n.gpu_mem_mb / 1024)} GB` : "";
 
 // A partner's or listed company's machine, as the rows show it.
-const offerRow = o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh, node_type: o.node_type });
+const offerRow = o => ({ id: o.id, name: `Machine #${o.id}`, from: o.company, card: cardText(o), cpu: o.cpu, mem: o.mem_mb, level: offerLevel(o), check: o.check, checked_at: o.checked_at, maintenance: o.maintenance, state: working(o) ? "maintenance" : o.busy ? "busy" : "online", price: hourly(o.price) + (o.spot_price ? ` · Spot ${hourly(o.spot_price)}` : ""), ends_at: o.ends_at, spot: o.spot_only ? o.price : o.spot_price, spotOnly: o.spot_only, amount: o.booking_id ? 0 : o.price, offer: o, booking: o.booking_id, bookable: o.bookable && canBook(), next: (o.booked ?? [])[0], rentable: !!o.clusters && !o.standard, vm: !o.standard, arch: o.arch, gpus: o.gpus, standard: !!o.standard, finished: o.finished, lost: o.lost, green: o.green, confidential: o.confidential, confidential_hw: o.confidential_hw, country: o.country, cloud: o.cloud, verified: o.verified, ping_ms: o.ping_ms, ssh: o.ssh, node_type: o.node_type, up: o.up });
 function drawAvailable(body) {
   // Only someone who can deploy has latencies to fetch: without that check this would call itself for ever.
   if (me.consumer && !latencyLoaded) loadLatency().then(() => drawAvailable(body), () => {});
   const list = [
-    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance, node_type: n.node_type })),
+    ...deployable().map(n => ({ id: n.id, name: `${short(n.owner)} #${n.id}`, from: "Your company", card: cardText(n), cpu: n.cpu, mem: n.mem_mb, level: level(n), state: nodeState(n), price: "Free", amount: 0, own: true, rentable: n.isolated && !n.batch_only, vm: n.isolated, arch: n.arch, gpus: n.gpus, standard: !n.isolated && n.sandboxed, finished: n.finished, lost: n.lost, green: n.green, confidential: n.confidential, confidential_hw: n.confidential_hw, country: n.country, cloud: n.cloud, verified: n.verified, ping_ms: n.ping_ms, ssh: offersSSH(n), check: n.check, checked_at: n.checked_at, maintenance: n.maintenance, node_type: n.node_type, up: n.up })),
     ...offers.filter(o => o.partner).map(offerRow)].sort(byDelay);
   const quickest = fastest(list);
   fillSelect($("fCompany"), [...new Set(list.map(m => m.from))], "Any company", org);
@@ -786,11 +786,87 @@ function hardwareLabel(m) {
 }
 
 // One machine: who it is, what it has, how far it is, what it costs.
+// How much of the time a machine was online: a bar for each of 30 days (UTC).
+const upText = u => u?.percent != null ? `${u.percent}%` : "Too new to say";
+const upNote = u => !u ? "Counting has not started" : u.percent == null ? `counted since ${onDate(u.since)}, shown after 7 days` : u.days.length < 30 ? `since ${onDate(u.since)}` : "announced maintenance left out";
+function upBars(u) {
+  const box = el("div", "", "upBars"), none = Array(Math.max(0, 30 - u.days.length)).fill(null), days = [...none, ...u.days];
+  box.role = "img";
+  box.ariaLabel = `Online by day, last 30 days: ${upText(u)}`;
+  box.append(...days.map((p, i) => {
+    const bar = el("i", "", p == null ? "none" : p >= 99 ? "" : p >= 90 ? "some" : "down"), day = new Date(Date.now() - (29 - i) * 864e5).toLocaleDateString("en", { day: "numeric", month: "short", timeZone: "UTC" });
+    bar.title = `${day}: ${p == null ? "not counted" : `online ${p}%`}`;
+    return bar;
+  }));
+  return box;
+}
+
+// How busy one's own machine was in the last 24 hours. One small chart for each
+// figure, all with the same hours below.
+let loadFor = 0, loadAt = 0;
+async function drawLoad(n) {
+  $("upBox").replaceChildren(el("strong", upText(n.up)), el("p", upNote(n.up), "muted"), ...n.up ? [upBars(n.up)] : []);
+  if (loadFor === n.id && Date.now() - loadAt < 60000) return;
+  if (loadFor !== n.id) $("loadCharts").replaceChildren(el("p", "Loading…", "muted"));
+  loadFor = n.id; loadAt = Date.now();
+  const points = await (await api(`/v1/nodes/${n.id}/load`)).json() ?? [];
+  if (loadFor !== n.id) return; // another machine was opened meanwhile
+  const percent = v => `${Math.round(v)}%`, speed = v => `${v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en")} MB/s`;
+  const charts = [["cpu", "CPU", percent], ["mem", "Memory", percent], ["gpu", "GPU", percent], ["gpu_mem", "GPU memory", percent], ["disk", "Disk space used", percent], ["io", "Disk activity", speed]]
+    .filter(([k]) => points.some(p => p[k] != null)).map(([k, title, format]) => loadChart(points.filter(p => p[k] != null).map(p => ({ at: +new Date(p.at), v: p[k] })), title, format, format === percent ? 100 : 0));
+  $("loadCharts").replaceChildren(...charts.length ? charts : [el("p", "Nothing measured yet. The agent sends its first figures within a few minutes.", "muted")]);
+}
+function loadChart(list, title, format, most) {
+  const ns = "http://www.w3.org/2000/svg", W = 600, H = 120, end = Date.now(), begin = end - 864e5, top = most || Math.max(1, ...list.map(p => p.v)) * 1.1;
+  const x = t => Math.max(0, (t - begin) / 864e5 * W), y = v => H - v / top * (H - 4), svg = document.createElementNS(ns, "svg");
+  const draw = (kind, set) => { const e = document.createElementNS(ns, kind); for (const [k, v] of Object.entries(set)) e.setAttribute(k, v); svg.append(e); return e; };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  for (const part of [0.5, 1]) draw("line", { x1: 0, x2: W, y1: y(top * part), y2: y(top * part), class: "grid" });
+  // A gap longer than half an hour stays a gap: the machine was off.
+  const runs = [];
+  for (const p of list) { const run = runs.at(-1); if (run && p.at - run.at(-1).at <= 18e5) run.push(p); else runs.push([p]); }
+  for (const run of runs) {
+    const to = run.length > 1 ? run : [run[0], { at: run[0].at + 6e5, v: run[0].v }], line = to.map(p => `${x(p.at).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+    draw("polygon", { points: `${x(to[0].at).toFixed(1)},${H} ${line} ${x(to.at(-1).at).toFixed(1)},${H}`, class: "area" });
+    draw("polyline", { points: line });
+  }
+  const card = el("figure", "", "loadChart"), plot = el("div", "", "loadPlot"), tip = el("div", "", "tip"), mark = el("i", "", "mark"), hour = t => new Date(t).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const last = list.at(-1), mean = list.reduce((t, p) => t + p.v, 0) / list.length, high = Math.max(...list.map(p => p.v)), fresh = end - last.at < 18e5;
+  const head = el("figcaption"), axis = el("div", "", "axis muted");
+  head.append(el("span", title), el("strong", fresh ? format(last.v) : "–"));
+  tip.hidden = mark.hidden = true;
+  const show = p => {
+    tip.replaceChildren(el("strong", format(p.v)), el("span", hour(p.at)));
+    tip.hidden = mark.hidden = false;
+    const at = x(p.at) / W * plot.clientWidth;
+    mark.style.left = at + "px";
+    tip.style.left = Math.max(0, Math.min(at + 8, plot.clientWidth - tip.offsetWidth)) + "px";
+  };
+  let chosen = list.length - 1;
+  plot.tabIndex = 0;
+  plot.role = "img";
+  plot.ariaLabel = `${title}, last 24 hours: average ${format(mean)}, highest ${format(high)}. Arrow keys show single values.`;
+  plot.onpointermove = e => { const t = begin + (e.clientX - plot.getBoundingClientRect().left) / plot.clientWidth * 864e5; chosen = list.reduce((b, p, i) => Math.abs(p.at - t) < Math.abs(list[b].at - t) ? i : b, 0); show(list[chosen]); };
+  plot.onfocus = () => show(list[chosen]);
+  plot.onkeydown = e => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!step) return; e.preventDefault(); chosen = Math.max(0, Math.min(list.length - 1, chosen + step)); show(list[chosen]); };
+  plot.onpointerleave = plot.onblur = () => { tip.hidden = mark.hidden = true; };
+  plot.append(svg, mark, tip);
+  axis.append(el("span", hour(begin)), el("span", hour(begin + 432e5)), el("span", "now"));
+  card.append(head, plot, axis, el("p", `Average ${format(mean)} · highest ${format(high)}`, "muted"));
+  return card;
+}
+
 // What is known about a machine's health: its last check, and how often it stayed
 // connected during jobs. Nothing is measured for this.
 function healthLine(m) {
   const line = el("dl", "", "health"), c = m.check, ran = m.finished + m.lost, speeds = c?.ok ? c : {};
   const fact = (label, value, note, tone = "") => { const d = el("div"); d.append(el("dt", label), el("dd", value, tone), el("dd", note, "sub")); line.append(d); };
+  const up = el("div", "", "upFact");
+  up.append(el("dt", "Online, last 30 days"), el("dd", upText(m.up)), el("dd", upNote(m.up), "sub"));
+  if (m.up) { const d = el("dd"); d.append(upBars(m.up)); up.append(d); }
+  line.append(up);
   fact("Health check", !c ? "Not checked yet" : c.ok ? "Passed" : "Failed", !c ? "Runs by itself when the machine is free" : `${c.ok ? c.gpu ? "GPU test job worked" : "Test job worked" : "The test job did not work"} · ${onDate(m.checked_at)}`, !c ? "muted" : c.ok ? "passed" : "failed");
   fact("Download", speeds.download_mbit ? speedText(speeds.download_mbit) : "–", "at the last check");
   fact("Disk", speeds.disk_mb_s ? `${Math.round(speeds.disk_mb_s).toLocaleString("en")} MB/s` : "–", "writing, at the last check");
@@ -1117,7 +1193,7 @@ function drawShare() {
   $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
   $("shareRun").hidden = !n.run;
   if (n.run) $("shareRun").replaceChildren(el("strong", runNow(n.run)), el("span", `${runTime(n.run)} · ${n.run.cpu} CPU · ${amount(n.run.mem_mb)}${n.run.gpus ? ` · ${n.run.gpus} GPU` : ""}`));
-  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Details and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
+  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Details and location"], ...mine ? [["load", "Uptime and load"], ["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
     shareTab, t => { shareTab = t; drawShare(); showTab(); });
   for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
@@ -1158,6 +1234,7 @@ function drawShare() {
   drawNetwork(n);
   drawControl(n, l);
   drawCare(n);
+  if (shareTab === "load") drawLoad(n).catch(e => { $("loadCharts").replaceChildren(el("p", e.message, "error")); });
   drawShareFields(n);
   $("shareSteps").hidden = n.private || !capable || n.operator || !me.company;
   if ($("shareSteps").hidden) return;
@@ -1384,7 +1461,7 @@ function drawShareFields(n) {
   drawSameType(n);
   $("bookNote").textContent = n.schedule ? "This machine runs only at certain hours, so it cannot be booked." : f.bookable.checked ? `For comparison: ${eur((Math.round((+f.price.value || 0) * EURO)) * 24)} is what a full day costs at your hourly price.${f.bookauto.checked ? "" : " You accept or decline each offer yourself, within 48 hours."}` : "Partners can only run single jobs on it.";
   $("clusterBox").hidden = !market || (spot && me.on_demand) || !n.isolated || n.batch_only || !canManage() || me.signal_only;
-  $("shareSave").hidden = !canManage() || ["control", "care"].includes(shareTab);
+  $("shareSave").hidden = !canManage() || ["control", "care", "load"].includes(shareTab);
   $("shareSave").textContent = market && n.private ? "Start sharing" : !market && !n.private && (n.isolated || n.sandboxed) ? "Stop sharing" : "Save changes";
   drawEarnings();
 }
@@ -1408,7 +1485,7 @@ $("shareForm").oninput = $("shareForm").onchange = shareTyped;
 $("shareForm").onsubmit = e => {
   e.preventDefault();
   const n = nodes.find(n => n.id === sharing), f = $("shareForm").elements;
-  if (!n || shareTab === "control" || shareTab === "care") return;
+  if (!n || ["control", "care", "load"].includes(shareTab)) return;
   const market = f.who.value === "market", micros = v => Math.round((+v || 0) * 1e6), spotOnly = f.plan.value === "spot"
     && (me.on_demand || $("clusterBox").hidden || !f.clusters.checked); // clusters are not lent on Spot-only machines
   const post = (what, body) => api(`/v1/nodes/${n.id}/${what}`, { method: "POST", body: JSON.stringify(body) });

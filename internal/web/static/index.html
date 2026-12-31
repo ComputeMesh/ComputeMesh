@@ -801,7 +801,7 @@
 
       <section><h3><b>2</b> <span id="fileStep">Add your file</span></h3>
         <p class="muted" id="signalNote" hidden>Your files never pass through ComputeMesh. The machine reads them from your storage, or from a link you give, and writes the result back there. A job can also run without files.</p>
-        <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted.</label>
+        <label class="check" id="keepLogs" hidden><input type="checkbox" name="keeplogs"> Keep this job's logs, so you can read what it prints. They are stored on ComputeMesh, encrypted. Logs can contain sensitive data: do not print passwords or personal data.</label>
         <label class="drop" id="dropBox"><span id="fileLabel">Input file (optional)</span><input name="file" type="file"><small>Drop a file here or browse. Up to 100 MB.</small></label>
         <div id="bucketBox" hidden>
           <label>Or pick a file from your storage<select name="object"></select></label>
@@ -1122,6 +1122,17 @@
           <label class="short">Country<select name="country"></select></label>
           <p class="muted" id="placeCloud" hidden></p>
           <label class="check"><input type="checkbox" name="probes"> Let consumers who can use this machine measure its latency to their public services</label>
+        </section>
+      </div>
+
+      <div class="panel" data-panel="load">
+        <section><h3>Online</h3>
+          <p class="muted">Consumers who can see this machine see this too. Days are in UTC.</p>
+          <div id="upBox"></div>
+        </section>
+        <section><h3>Load, last 24 hours</h3>
+          <p class="muted">Only your company sees these graphs. They are kept for 24 hours and say nothing about what runs on the machine.</p>
+          <div id="loadCharts"></div>
         </section>
       </div>
 

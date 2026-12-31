@@ -17,6 +17,8 @@ What ComputeMesh stores, where it goes and who can see it. This page describes t
 | Company profile, logo, data centre certificate and agreements | Partnerships | No |
 | Machines you wait for | One message when such a machine is free. Then deleted | No |
 | Results of the machine check | Shown to the owner and partners | No |
+| How long a machine was online each day | Shown to who can see the machine. Deleted after 30 days | No |
+| How busy a machine was: CPU, memory, disk and graphics card | Graphs for its owner only. Deleted after 24 hours | No |
 | Private addresses of machines in a group | Checking their private network, and connecting a job that runs on several of them. Deleted within minutes after the check or the job | No |
 | Booking offers, their messages and who made them | Agreeing on a booking | No |
 | Job name, image, command, size, times | Running and showing jobs | No |

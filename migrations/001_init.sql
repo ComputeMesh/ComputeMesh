@@ -811,3 +811,24 @@ $$;
 -- switched off. Rows from before are those of the one choice there was.
 ALTER TABLE email_subs ADD COLUMN IF NOT EXISTS kinds text[] NOT NULL DEFAULT '{job_done,job_failed,offline,online}';
 ALTER TABLE email_subs ADD COLUMN IF NOT EXISTS muted text[] NOT NULL DEFAULT '{}';
+
+-- How long each machine was online, by day (UTC), and how busy it was in the last
+-- 24 hours. nodes.up is the summary that is shown, made every 10 minutes.
+CREATE TABLE IF NOT EXISTS node_days (
+  node_id bigint NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+  day     date NOT NULL,
+  minutes int NOT NULL DEFAULT 0,
+  excused int NOT NULL DEFAULT 0, -- offline in announced maintenance
+  last_at timestamptz,
+  PRIMARY KEY (node_id, day)
+);
+CREATE TABLE IF NOT EXISTS node_load (
+  node_id bigint NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL,
+  cpu real, mem real, disk real, io real, gpu real, gpu_mem real,
+  PRIMARY KEY (node_id, at)
+);
+CREATE INDEX IF NOT EXISTS node_load_at ON node_load (at);
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS up_since timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS up_at timestamptz;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS up jsonb;

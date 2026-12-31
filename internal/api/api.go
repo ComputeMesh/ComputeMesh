@@ -444,6 +444,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /v1/nodes/{id}/price", s.provider(s.price))
 	m.HandleFunc("POST /v1/nodes/{id}/reclaim", s.provider(s.reclaim))
 	m.HandleFunc("POST /v1/nodes/{id}/check", s.provider(s.checkReach))
+	m.HandleFunc("GET /v1/nodes/{id}/load", s.provider(s.nodeLoad))
 	m.HandleFunc("POST /v1/nodes/{id}/test", s.provider(s.askCheck))
 	m.HandleFunc("POST /v1/nodes/{id}/maintenance", s.provider(s.maintenance))
 	m.HandleFunc("GET /v1/watches", s.consumer(s.watches))
@@ -539,6 +540,15 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	reply(w, out)
 }
 
+func (s *Server) nodeLoad(w http.ResponseWriter, r *http.Request, u store.User) {
+	list, err := s.Sched.Loads(r.Context(), u, pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, list)
+}
+
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 	var req struct {
 		Paused bool     `json:"paused"`
@@ -559,8 +569,9 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 			MemMB int    `json:"mem_mb"`
 		} `json:"gpu"`
 		// Public addresses on the machine's own network cards. Absent from older agents.
-		PublicIPs *[]string `json:"public_ips"`
-		HostSSH   bool      `json:"host_ssh"`
+		PublicIPs *[]string   `json:"public_ips"`
+		HostSSH   bool        `json:"host_ssh"`
+		Load      *store.Load `json:"load"` // about once a minute
 	}
 	if pathID(r) != node {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -572,6 +583,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node int64) {
 	if err := s.Sched.Heartbeat(r.Context(), node, req.Paused, req.Images, min(max(req.PingMS, 0), 60000)); err != nil {
 		fail(w, err)
 		return
+	}
+	if req.Load != nil {
+		if err := s.Sched.SetLoad(r.Context(), node, *req.Load); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if country := regionCountry[req.Cloud]; country != "" {
 		if err := s.Sched.SetCloud(r.Context(), node, req.Cloud, country); err != nil {
