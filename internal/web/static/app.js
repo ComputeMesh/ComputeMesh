@@ -1101,7 +1101,7 @@ function drawShare() {
   $("shareState").replaceChildren(l && left(l.at) ? words("badge ending-badge", l.removing ? "Removed in " : "Yours in ", countdown(l.at)) : badge(nodeState(n)), ...n.green ? [leaf()] : []);
   $("shareRun").hidden = !n.run;
   if (n.run) $("shareRun").replaceChildren(el("strong", runNow(n.run)), el("span", `${runTime(n.run)} · ${n.run.cpu} CPU · ${amount(n.run.mem_mb)}${n.run.gpus ? ` · ${n.run.gpus} GPU` : ""}`));
-  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Energy and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
+  tabs($("shareTabs"), [["sharing", "Sharing and price"], ["network", "Network"], ["place", "Type and location"], ...mine ? [["care", "Check and maintenance"], ["control", "Take back or remove"]] : []],
     shareTab, t => { shareTab = t; drawShare(); showTab(); });
   for (const p of $("shareForm").querySelectorAll(".panel")) p.hidden = p.dataset.panel !== shareTab;
   $("shareSummary").replaceChildren(el("span", s.label, "badge " + s.tone), el("span", " " + s.text));
@@ -1128,10 +1128,11 @@ function drawShare() {
     f.country.value = n.country;
     f.green.checked = n.green;
     f.probes.checked = n.probes;
+    f.nodetype.value = n.node_type;
   }
   $("priceNote").hidden = !(!n.price && n.last_price);
   $("priceNote").textContent = "Filled in from the last time this machine was shared. You can change it.";
-  for (const i of [...f.plan, ...f.who, ...f.netmode, f.green, f.probes, f.country]) i.disabled = !mine;
+  for (const i of [...f.plan, ...f.who, ...f.netmode, f.green, f.probes, f.country, f.nodetype]) i.disabled = !mine;
   f.who[1].disabled = !capable || !mine;
   f.country.disabled = !mine || !!n.cloud;
   $("placeCloud").hidden = !n.cloud;
@@ -1404,8 +1405,8 @@ $("shareForm").onsubmit = e => {
   $("shareSave").disabled = true;
   (async () => {
     if (!market) await post("access", { private: true });
-    if (f.country.value !== n.country || f.green.checked !== n.green || f.probes.checked !== n.probes)
-      await post("place", { country: f.country.value, green: f.green.checked, probes: f.probes.checked });
+    if (f.country.value !== n.country || f.green.checked !== n.green || f.probes.checked !== n.probes || f.nodetype.value.trim() !== n.node_type)
+      await post("place", { country: f.country.value, green: f.green.checked, probes: f.probes.checked, node_type: f.nodetype.value });
     if (market) await post("price", { price: me.pricing ? price : n.price, spot_price: me.pricing ? spot : n.spot_price, spot_only: spotOnly });
     if (!$("podsBox").hidden) {
       const host = reachable ? f.sshhost.value.trim() : "";
@@ -1507,6 +1508,7 @@ function drawPartnerNodes() {
   rows($("partnerNodes"), list, o => {
     const size = el("td", `${o.cpu} CPU · ${amount(o.mem_mb)}${o.gpus ? " · " + o.gpus + " GPU" : ""}`);
     if (cardText(o)) size.append(el("span", cardText(o), "sub"));
+    size.append(...typeLine(o));
     const actions = o.ends_at ? el("td") : cell(button("Deploy", () => openDeploy(0, o.id)));
     if (o.booking_id) actions.append(button("Open booking", () => openBooking(o.booking_id)));
     else if (o.bookable && canBook()) actions.append(button("Book", () => askToBook(o)));
@@ -1627,6 +1629,7 @@ function drawHardware() {
     const size = el("td", n.gpus ? `${n.gpus} GPU${n.gpu_model ? "" : " · " + n.cpu + " CPU"}` : `${n.cpu} CPU · ${amount(n.mem_mb)}`);
     if (n.gpus && n.gpu_model) size.replaceChildren(cardText(n));
     size.append(el("span", n.gpus ? `${n.cpu} CPU · ${amount(n.mem_mb)}` : `${amount(n.disk_mb)} disk`, "sub"));
+    size.append(...typeLine(n));
     if (n.schedule) size.append(el("span", `Only ${n.schedule} h`, "sub"));
     if (n.confidential_hw) size.append(hardwareLabel(n));
     const s = sharingState(n), price = el("td", !n.private && n.price ? `${price2(n.price)}/h` : ""), next = cell(nextStep(n, manage));
@@ -1639,7 +1642,7 @@ function drawHardware() {
       // Only people who run jobs can deploy or see them.
       ...(me.consumer && ownMachine(n) && !n.blocked && takesForms(n) ? [["Deploy to this machine", () => openDeploy(0, n.id)]] : []),
       ...(me.consumer && ownMachine(n) ? [["View its jobs", () => { statusTab = "all"; $("search").value = `${n.owner} #${n.id}`; at.jobs = 1; location.hash = "#/jobs"; reloadJobs(); }]] : []),
-      ...(manage ? [["Network…", () => openShare(n.id, "network")], ["Energy and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
+      ...(manage ? [["Network…", () => openShare(n.id, "network")], ["Type and location…", () => openShare(n.id, "place")], ["Check and maintenance…", () => openShare(n.id, "care")]] : []),
       ...(me.admin && n.country ? [[n.verified ? "Remove location check" : "Mark location verified", () => run(async () => {
         await api(`/v1/nodes/${n.id}/verify`, { method: "POST", body: JSON.stringify({ verified: !n.verified }) });
         await refresh();
@@ -1716,6 +1719,8 @@ function openSetup(ids) {
   const list = nodes.filter(n => settingUp.includes(n.id)), able = list.filter(n => n.isolated || n.sandboxed), f = $("setupForm");
   f.reset();
   countryOptions(f.elements.country, COUNTRIES, "As it is");
+  // The group they were added with: saving checks its network.
+  if (list.length > 1 && list.every(n => n.group === list[0].group)) f.elements.group.value = list[0].group;
   $("setupTitle").textContent = `Set up ${plural(list.length, "server")}`;
   $("setupPrice").hidden = !me.pricing || !able.length;
   $("setupShare").hidden = !able.length || !(me.company || me.admin);
@@ -1737,7 +1742,8 @@ $("setupForm").onsubmit = async e => {
   for (const n of list) {
     const at = `/v1/nodes/${n.id}/`, able = n.isolated || n.sandboxed;
     try {
-      if (f.country.value && !n.cloud && f.country.value !== n.country) await post(at + "place", { country: f.country.value, green: n.green, probes: n.probes });
+      const country = !n.cloud && f.country.value || n.country, node_type = f.nodetype.value.trim() || n.node_type;
+      if (country !== n.country || node_type !== n.node_type) await post(at + "place", { country, green: n.green, probes: n.probes, node_type });
       if (able && price && me.pricing) await post(at + "price", { price, spot_price: Math.min(n.spot_price, price), spot_only: n.spot_only || (!me.on_demand && !n.clusters) });
       if (able && share && n.private) await post(at + "access", { private: false }); // last, so it is never shared without its price
     } catch (err) { failed.push(`${short(n.owner)} #${n.id}: ${err.message}`); }
@@ -1753,8 +1759,8 @@ $("setupForm").onsubmit = async e => {
   if (failed.length) return void ($("setupError").textContent = "Not saved everywhere. " + failed.join(". "));
   picked.clear();
   $("setup").close();
-  $("hardware").close();
   drawHardware();
+  if ($("hardware").open) { showAddStep(4); watchConnect(); } // the last step
 };
 $("pickSetup").onclick = () => openSetup(picked);
 $("pickNone").onclick = () => { picked.clear(); drawHardware(); };
@@ -1816,7 +1822,7 @@ function drawGroup(job) {
   $("groupCard").hidden = !parts.length;
   if (!parts.length) return;
   const done = is("succeeded"), lost = is("failed", "cancelled"), running = is("running", "assigned"), waiting = is("pending"), id = job.batch_id;
-  $("groupTitle").textContent = `Job group #${id}: ${done} of ${plural(parts.length, "file")} done`;
+  $("filesTitle").textContent = `Job group #${id}: ${done} of ${plural(parts.length, "file")} done`;
   $("groupBar").max = parts.length;
   $("groupBar").value = done;
   $("groupText").textContent = [running && `${running} running`, waiting && `${waiting} waiting for a machine`, lost && `${lost} failed or cancelled`].filter(Boolean).join(" · ")
@@ -1928,7 +1934,7 @@ const ACTIONS = [
   [/^POST \/v1\/nodes\/(\d+)\/approve/, "Approved machine #"], [/^POST \/v1\/enroll-tokens\/cancel/, "Cancelled a command to add machines"],
   [/^POST \/v1\/nodes\/(\d+)\/block/, "Blocked or unblocked machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/(?:access|partners|clusters)/, "Changed sharing of machine #"],
-  [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed energy and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
+  [/^POST \/v1\/nodes\/(\d+)\/place/, "Changed type and location of machine #"], [/^POST \/v1\/nodes\/(\d+)\/reclaim/, "Took back or shared again machine #"], [/^POST \/v1\/nodes\/(\d+)\/check/, "Checked the network of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/test/, "Asked for a check of machine #"], [/^POST \/v1\/nodes\/(\d+)\/maintenance/, "Changed maintenance of machine #"],
   [/^POST \/v1\/nodes\/(\d+)\/trials/, "Changed free tests of machine #"], [/^POST \/v1\/trials/, "Tested a machine for free"],
   [/^POST \/v1\/watches/, "Asked to be told about a free machine"], [/^DELETE \/v1\/watches/, "Stopped waiting for a free machine"], [/^POST \/v1\/billing\/warning/, "Changed the low credit message"],
@@ -2848,6 +2854,7 @@ const span = (from, to) => {
 };
 const startText = at => at ? "from " + when(at) : "as soon as it is accepted";
 const bookingOpen = b => b.state === "open", bookingOn = b => b.state === "booked" && new Date(b.ends_at) > Date.now();
+const typeLine = m => m.node_type ? [el("span", m.node_type, "sub")] : [];
 const sizeOf = m => [`${m.cpu} CPU`, amount(m.mem_mb), m.gpus ? `${m.gpus} × ${m.gpu_model || "GPU"}` : ""].filter(Boolean).join(" · ");
 const machineOf = b => b.all ? `${b.all.length} machines` : b.machine ? `${short(b.machine)} #${b.node_id}` : `Machine #${b.node_id}`;
 // Machines booked together show as one booking, as long as they share its fate.
@@ -4510,19 +4517,25 @@ const machineKinds = {
 
 function showCommand() {
   const f = $("hardwareForm").elements, kind = f.kind.value;
-  const limits = [];
-  if (+f.cpu.value > 0) limits.push(["cpu", +f.cpu.value]);
-  if (+f.mem.value > 0) limits.push(["mem", +f.mem.value]);
+  const limits = [], own = f.amount.value === "own", all = f.amount.value === "all";
+  if (own && +f.cpu.value > 0) limits.push(["cpu", Math.floor(+f.cpu.value)]);
+  if (own && +f.mem.value > 0) limits.push(["mem", Math.round(+f.mem.value * 1024)]);
+  if (own && +f.disk.value > 0) limits.push(["disk", Math.round(+f.disk.value * 1024)]);
+  $("ownLimit").hidden = !own;
+  for (const i of [f.cpu, f.mem, f.disk]) i.disabled = !own;
+  $("amountNote").textContent = `${own ? "What you leave empty is chosen by itself. A server never offers more than it has. " : "Free disk: half of it, up to 50 GB. "}A graphics card is always offered whole. To change this later, remove the server and add it again.`;
   if (f.schedule.value && f.schedule.validity.valid) limits.push(["schedule", f.schedule.value]);
   $("needs").textContent = machineKinds[kind];
   $("offerK8s").hidden = kind !== "k8s";
   $("gvisorStep").hidden = true;
   const flags = limits.flatMap(([k, v]) => ["-" + k, v]);
+  if (all) flags.push("-all");
   if (f.green.checked) flags.push("-green");
   const noTypes = kind === "k8s" || kind === "firecracker";
   $("jobTypesBox").hidden = noTypes;
   if (!noTypes && f.jobtypes.checked) flags.push("-job-types");
   const install = (...more) => [`curl -fsSL ${location.origin}/install.sh | sh -s --`, location.origin, enrollToken, ...agentFlags, ...more, ...flags].join(" ");
+  if (all) limits.push(["all", 1]);
   if (f.green.checked) limits.push(["green", 1]);
   const query = limits.length ? "?" + new URLSearchParams(limits) : "";
   $("command").textContent = !enrollToken ? "Creating your command…" :
@@ -4545,15 +4558,45 @@ function showCommand() {
 
 // Adding servers goes step by step; the last one, price and sharing, has its own window.
 let addStep = 0, arrived = 0;
-function showAddStep(n) {
+function showAddStep(n, skipped = false) {
   addStep = n;
   $("hardwareForm").querySelectorAll(".body > section").forEach((s, i) => s.hidden = i !== n);
-  [...$("addSteps").children].forEach((li, i) => { li.className = i < n ? "past" : ""; li.ariaCurrent = i === n ? "step" : null; li.hidden = i === 3 && !canManage(); });
+  [...$("addSteps").children].forEach((li, i) => { li.className = i < n && !(skipped && i === 3) ? "past" : ""; li.ariaCurrent = i === n ? "step" : null; li.hidden = i === 3 && !canManage(); });
+  if (n === 1 && (!enrollToken || madeFor !== commandBody())) makeCommand();
   $("addBack").hidden = !n;
-  $("addNext").hidden = n === 2;
+  $("addNext").hidden = n > 1;
   $("hardwareForm").querySelector(".body").scrollTop = 0;
 }
-$("addBack").onclick = () => { showAddStep(addStep - 1); watchConnect(); };
+$("addBack").onclick = () => { showAddStep(addStep === 4 ? 2 : addStep - 1); watchConnect(); }; // price and sharing has its own window
+$("addNetwork").onclick = () => { showAddStep(4, true); watchConnect(); };
+
+// What the first network check found on the new machines, and what to change.
+let networkShown = "";
+function drawAddNetwork(fresh) {
+  const groups = [...new Set(fresh.map(n => n.group).filter(Boolean))].map(name => ({ name, list: nodes.filter(n => ownMachine(n) && n.group === name) }));
+  const now = JSON.stringify([fresh.map(n => [n.id, n.online, isChecking(n), n.reach, n.reach_port, netTrouble(n)]), groups.map(g => g.list.map(n => [n.id, !!n.connected, n.link_asked, n.links.length]))]);
+  if (now === networkShown) return;
+  networkShown = now;
+  $("addNetworks").replaceChildren(...fresh.map(n => {
+    const box = el("article", "", "arrival"), top = el("div"), chips = el("div", "", "chips"), list = el("ul", "", "netList"), found = netTrouble(n);
+    top.append(el("strong", `${short(n.owner)} #${n.id}`), el("span", n.public_ip || "No public address", "sub"));
+    chips.append(netChip(n));
+    list.append(...found.map(netRow));
+    const again = button("Check again", () => run(async () => { await api(`/v1/nodes/${n.id}/check`, { method: "POST", body: JSON.stringify({ port: n.ssh_port || 22001 }) }); await refresh(); }));
+    again.disabled = isChecking(n) || !n.online;
+    box.append(top, chips, ...found.length ? [list] : isChecking(n) || !n.reach ? [] : [el("p", "Nothing to change.", "muted")], ...canManage() ? [actionsRow(again, button("SSH and web apps", () => openShare(n.id, "network")))] : []);
+    return box;
+  }), ...groups.map(({ name, list }) => {
+    const box = el("article", "", "arrival"), all = list.every(n => n.connected), asked = list[0].link_asked, goesOn = asked && Date.now() - new Date(asked) < CHECK_TIME && !all;
+    const top = el("div"), chips = el("div", "", "chips");
+    top.append(el("strong", `Group ${name}`), el("span", `${plural(list.length, "server")} in one private network`, "sub"));
+    chips.append(all ? chip("All connected", "green") : goesOn ? chip("Checking…", "blue") : asked ? chip("Not all connected", "red") : chip("Not checked"));
+    const check = button("Check private network", () => run(async () => { await api("/v1/groups/check", { method: "POST", body: JSON.stringify({ name }) }); await refresh(); }));
+    check.disabled = goesOn || list.length < 2;
+    box.append(top, chips, ...asked && !all && !goesOn ? [el("p", "Allow TCP connections between these servers for your private network only. Hardware, Groups shows which do not reach each other.", "muted")] : [], ...canManage() ? [actionsRow(check)] : []);
+    return box;
+  }));
+}
 
 // Follows the new machines from the command until they are ready to share.
 let connectShown = "";
@@ -4566,6 +4609,8 @@ function watchConnect() {
   $("connectShare").hidden = addStep !== 2 || !ready.length || !canManage();
   $("connectShare").textContent = ready.length === 1 ? "Set price and share" : `Set up all ${ready.length} together`;
   $("connectShare").onclick = () => openSetup(ready);
+  $("addNetwork").hidden = addStep !== 2 || !fresh.length;
+  if (addStep === 4) drawAddNetwork(fresh);
   const steps = fresh.map(n => {
     const safe = n.isolated || n.sandboxed, net = netTrouble(n);
     return { name: `${short(n.owner)} #${n.id}`, sub: [`${n.cpu} CPU`, amount(n.mem_mb), cardText(n)].filter(Boolean).join(" · "), steps: [
@@ -4589,7 +4634,9 @@ function watchConnect() {
 }
 
 // A new command for the chosen number of servers.
-let commandFor = 0, commandToken = "";
+let commandFor = 0, commandToken = "", madeFor = "";
+// What the server keeps with the command. Everything else is in the command itself.
+const commandBody = () => { const f = $("hardwareForm").elements; return JSON.stringify({ count: Math.min(50, Math.max(1, Math.round(+f.count.value) || 1)), group: f.group.value.trim(), node_type: f.nodetype.value.trim() }); };
 // A command that is replaced or no longer wanted stops working.
 const cancelToken = token => api("/v1/enroll-tokens/cancel", { method: "POST", body: JSON.stringify({ token }) }).catch(() => {}); // or it is used up already
 async function endCommand() {
@@ -4598,10 +4645,7 @@ async function endCommand() {
   if (token) await cancelToken(token);
 }
 async function makeCommand() {
-  const f = $("hardwareForm").elements, count = Math.min(50, Math.max(1, Math.round(+f.count.value) || 1)), mine = ++commandFor;
-  f.count.value = count;
-  $("fewer").disabled = count <= 1;
-  $("more").disabled = count >= 50;
+  const body = commandBody(), { count } = JSON.parse(body), mine = ++commandFor;
   $("runWhere").textContent = count === 1 ? "Run this command on the server" : `Run the same command on each of the ${count} servers`;
   $("commandLife").textContent = count === 1 ? "Works once, for 1 hour." : `Works for ${count} servers, for 4 hours.`;
   enrollToken = "";
@@ -4610,35 +4654,44 @@ async function makeCommand() {
   $("hardwareError").textContent = "";
   try {
     await endCommand();
-    const made = await (await api("/v1/enroll-tokens", { method: "POST", body: JSON.stringify({ count }) })).json();
-    if (mine !== commandFor) return void cancelToken(made.token); // the number has changed meanwhile
+    const made = await (await api("/v1/enroll-tokens", { method: "POST", body })).json();
+    if (mine !== commandFor) return void cancelToken(made.token); // something has changed meanwhile
+    madeFor = body;
     commandToken = enrollToken = made.token;
     // With the encrypted agent port on, the machine connects there instead.
     agentFlags = made.agent_url ? ["-server", made.agent_url, "-ca-hash", made.ca_hash] : [];
     showCommand();
   } catch (err) { $("hardwareError").textContent = err.message; }
 }
-let countWait;
-const countBy = n => { $("hardwareForm").elements.count.value = Math.min(50, Math.max(1, (+$("hardwareForm").elements.count.value || 1) + n)); countChanged(); };
-const countChanged = () => { enrollToken = ""; showCommand(); clearTimeout(countWait); countWait = setTimeout(makeCommand, 400); };
-$("fewer").onclick = () => countBy(-1);
-$("more").onclick = () => countBy(1);
+function countBy(n) {
+  const f = $("hardwareForm").elements;
+  f.count.value = JSON.parse(commandBody()).count;
+  f.count.value = Math.min(50, Math.max(1, +f.count.value + n));
+  countLimits();
+}
+const countLimits = () => { const { count } = JSON.parse(commandBody()); $("countLess").disabled = count <= 1; $("countMore").disabled = count >= 50; };
+$("countLess").onclick = () => countBy(-1);
+$("countMore").onclick = () => countBy(1);
 
 $("addNode").onclick = () => run(async () => {
   const f = $("hardwareForm").elements;
   knownNodes = new Set(nodes.map(n => n.id));
-  connectShown = "";
-  commandToken = ""; // an earlier command may still be running somewhere
+  connectShown = networkShown = "";
+  commandToken = enrollToken = ""; // an earlier command may still be running somewhere
+  commandFor++;
   arrived = 0;
   f.kind.value = "machine";
   f.count.value = 1;
-  $("ways").open = false;
+  f.group.value = f.nodetype.value = "";
+  $("groupNames").replaceChildren(...[...new Set(nodes.filter(ownMachine).map(n => n.group).filter(Boolean))].map(g => Object.assign(el("option"), { value: g })));
+  $("hardwareError").textContent = "";
+  countLimits();
+  showCommand();
   $("localOnly").hidden = !["127.0.0.1", "localhost"].includes(location.hostname);
   showAddStep(0);
   $("hardware").showModal();
-  await makeCommand();
 });
-$("hardwareForm").oninput = e => e.target.name === "count" ? countChanged() : showCommand();
+$("hardwareForm").oninput = () => { countLimits(); showCommand(); };
 $("hardwareForm").onsubmit = e => { e.preventDefault(); if (addStep < 2) { showAddStep(addStep + 1); watchConnect(); } };
 $("endCommand").onclick = () => run(async () => {
   if (!enrollToken) return makeCommand();
@@ -4751,8 +4804,9 @@ function choices(input, options, other = "Other…") {
   choices(field("ciForm", "cpu"), cpus());
   choices(field("ciForm", "mem"), gb("", [1, 2, 4, 8, 16, 32]));
 
-  choices(field("hardwareForm", "cpu"), cpus("Automatic"));
-  choices(field("hardwareForm", "mem"), mb("Automatic", RAM.filter(n => n >= 2048)));
+  choices(field("hardwareForm", "cpu"), cpus("Half"));
+  choices(field("hardwareForm", "mem"), [["", "Half"], ...each([2, 4, 8, 16, 32, 64, 128, 256], n => `${n} GB`)]);
+  choices(field("hardwareForm", "disk"), [["", "Half, up to 50 GB"], ...each([20, 50, 100, 200, 500, 1000], n => `${n} GB`)]);
   choices(field("hardwareForm", "schedule"), [["", "Always"], ["18-8", "Evenings and nights, 18 to 8"], ["22-6", "Nights, 22 to 6"], ["0-6", "0 to 6"]], "Other, such as 20-7…");
   choices(field("shareForm", "maintnote"), [["", "None"], ...each(["New disks", "System updates", "Hardware repair", "Network work", "Power work", "Moving the machine"], t => t)]);
 

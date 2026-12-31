@@ -1357,7 +1357,10 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, u store.User) {
 func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.User) {
 	req := struct {
 		Count int `json:"count"`
-	}{1}
+		// The same for all of them.
+		Group    string `json:"group"`
+		NodeType string `json:"node_type"`
+	}{Count: 1}
 	if r.ContentLength != 0 && !decode(w, r, &req) {
 		return
 	}
@@ -1365,8 +1368,13 @@ func (s *Server) enrollToken(w http.ResponseWriter, r *http.Request, u store.Use
 		http.Error(w, fmt.Sprintf("choose 1 to %d machines", store.MaxEnroll), http.StatusBadRequest)
 		return
 	}
+	req.Group, req.NodeType = strings.TrimSpace(req.Group), strings.TrimSpace(req.NodeType)
+	if !shortName(req.Group) || !shortName(req.NodeType) {
+		http.Error(w, "a group name and a server type have at most 40 characters", http.StatusBadRequest)
+		return
+	}
 	token := Token()
-	if err := s.Sched.CreateEnrollToken(r.Context(), u, Hash(token), req.Count); err != nil {
+	if err := s.Sched.CreateEnrollToken(r.Context(), u, Hash(token), req.Count, req.Group, req.NodeType); err != nil {
 		fail(w, err)
 		return
 	}
@@ -1730,15 +1738,24 @@ func (s *Server) place(w http.ResponseWriter, r *http.Request, u store.User) {
 		Country string `json:"country"`
 		Green   bool   `json:"green"`
 		Probes  *bool  `json:"probes"`
+		// Left as it is when absent.
+		NodeType *string `json:"node_type"`
 	}
 	if !decode(w, r, &req) {
 		return
+	}
+	if req.NodeType != nil {
+		*req.NodeType = strings.TrimSpace(*req.NodeType)
+		if !shortName(*req.NodeType) {
+			http.Error(w, "a server type has at most 40 characters", http.StatusBadRequest)
+			return
+		}
 	}
 	if req.Country != "" && !countryCode.MatchString(req.Country) {
 		http.Error(w, "the country must be a two-letter code", http.StatusBadRequest)
 		return
 	}
-	if err := s.Sched.SetPlace(r.Context(), u, pathID(r), req.Country, req.Green, req.Probes == nil || *req.Probes); err != nil {
+	if err := s.Sched.SetPlace(r.Context(), u, pathID(r), req.Country, req.Green, req.Probes == nil || *req.Probes, req.NodeType); err != nil {
 		fail(w, err)
 	}
 }

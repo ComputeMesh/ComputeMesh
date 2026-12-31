@@ -71,6 +71,7 @@ func main() {
 	mem := flag.Int("mem", 0, "most memory to offer, MB (0: half)")
 	disk := flag.Int("disk", 0, "most disk to offer, MB (0: half of free, up to 50 GB)")
 	gpus := flag.Int("gpu", -1, "NVIDIA GPUs to offer (-1: all, Linux with -runtime docker only)")
+	all := flag.Bool("all", false, "offer all CPUs and memory, not half, where -cpu and -mem do not say less")
 	schedule := flag.String("schedule", "", `hours to run, for example "22-7"`)
 	kind := flag.String("runtime", "", `"vm", "firecracker", "confidential", "gvisor", "docker" or "k8s" (default: the strongest this machine can run)`)
 	kube := flag.String("context", "", "kubeconfig context of the cluster, for -runtime k8s")
@@ -108,6 +109,12 @@ func main() {
 				log.Fatal("-gpu needs Linux with Docker (-runtime docker or gvisor)")
 			}
 			*gpus = 0
+		}
+		if *all && *cpu == 0 {
+			*cpu = everything
+		}
+		if *all && *mem == 0 {
+			*mem = everything
 		}
 		// Check before registering, so a broken machine is never listed.
 		if *kind == "gvisor" {

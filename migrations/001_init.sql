@@ -756,3 +756,10 @@ ALTER TABLE leases ADD COLUMN IF NOT EXISTS stop_at timestamptz;
 -- screen and the web app show the same code. '' is approved.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_code text NOT NULL DEFAULT '';
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_from text NOT NULL DEFAULT '';
+
+-- What a provider says about the machines of one command. The group is joined
+-- only with the approval: its machines tell each other their private addresses.
+ALTER TABLE enroll_tokens ADD COLUMN IF NOT EXISTS pool text NOT NULL DEFAULT '';
+ALTER TABLE enroll_tokens ADD COLUMN IF NOT EXISTS node_type text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS join_pool text NOT NULL DEFAULT '';
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS node_type text NOT NULL DEFAULT '';

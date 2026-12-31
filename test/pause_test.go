@@ -32,7 +32,7 @@ func TestPausePartner(t *testing.T) {
 		return store.User{ID: &id, Account: name, Company: true, CompanyAdmin: true}
 	}
 	owner, buyer, other := company("peter"), company("acme"), company("beta")
-	must(t, st.CreateEnrollToken(ctx, owner, "enroll", 1))
+	must(t, st.CreateEnrollToken(ctx, owner, "enroll", 1, "", ""))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "it", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.SetPrivate(ctx, owner, node, false))

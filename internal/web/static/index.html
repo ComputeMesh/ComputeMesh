@@ -230,7 +230,7 @@
       <p id="dWaiting" class="waiting-note" hidden></p>
       <p id="dNotes" class="muted" hidden></p>
       <div class="card" id="groupCard" hidden>
-        <div class="cardbar"><h2 id="groupTitle"></h2><div id="groupActions" class="toolbar-actions"></div></div>
+        <div class="cardbar"><h2 id="filesTitle"></h2><div id="groupActions" class="toolbar-actions"></div></div>
         <progress id="groupBar" aria-labelledby="groupTitle"></progress>
         <p class="muted" id="groupText"></p>
         <div class="scroll"><table>
@@ -903,21 +903,40 @@
   <form id="hardwareForm">
     <header>
       <div><h2 id="hardwareTitle">Add servers</h2><p class="muted">One command for all of them. Each server finds out by itself what it is and what it can offer.</p></div>
-      <ol id="addSteps" class="stepBar"><li>How many</li><li>Run the command</li><li>Check</li><li>Price and sharing</li></ol>
+      <ol id="addSteps" class="stepBar"><li>Your servers</li><li>Run the command</li><li>Check</li><li>Price and sharing</li><li>Network</li></ol>
     </header>
     <div class="body">
       <section><h3>How many servers?</h3>
-        <div class="stepper"><button type="button" class="ghost" id="fewer" aria-label="One less">−</button><input name="count" type="number" min="1" max="50" value="1" aria-label="Number of servers"><button type="button" class="ghost" id="more" aria-label="One more">+</button><span class="muted">With the same choices for each. You can add others later.</span></div>
+        <div class="stepper"><button type="button" class="ghost" id="countLess" aria-label="One less">−</button><input name="count" type="number" min="1" max="50" value="1" required aria-label="Number of servers"><button type="button" class="ghost" id="countMore" aria-label="One more">+</button><span class="muted">With the same choices for each. You can add others later.</span></div>
+        <h3>What are they?</h3>
+        <div class="cards two">
+          <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Server or computer <em class="badge">Recommended</em></strong><span>It finds out by itself what it can do</span></label>
+          <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>One kubectl command, for any cluster</span></label>
+          <label class="choice"><input type="radio" name="kind" value="container"><strong>Agent in a container</strong><span>On a Docker host, without installing the agent on it</span></label>
+          <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Firecracker</strong><span>A microVM for each job. Linux with KVM, batch jobs only</span></label>
+        </div>
+        <p class="muted" id="needs"></p>
+        <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
+        <div class="pair">
+          <label>Group name (optional)<input name="group" maxlength="40" placeholder="Such as rack-1" autocomplete="off" list="groupNames"><small class="muted">For servers in one private network. An existing name adds them to that group.</small></label>
+          <label>Server type (optional)<input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"><small class="muted">Your own name for this size, or the one your cloud uses. Partners see it.</small></label>
+        </div>
+        <datalist id="groupNames"></datalist>
+        <h3>How much may each server share?</h3>
+        <div class="cards three">
+          <label class="choice"><input type="radio" name="amount" value="half" checked><strong>Half</strong><span>Half of its CPUs and memory. The rest stays for you</span></label>
+          <label class="choice"><input type="radio" name="amount" value="all"><strong>Everything</strong><span>All CPUs and memory, but 0.5 GB for the system</span></label>
+          <label class="choice"><input type="radio" name="amount" value="own"><strong>My own limit</strong><span>You say how much at most</span></label>
+        </div>
+        <div class="row" id="ownLimit" hidden>
+          <label>CPUs, at most<input name="cpu" type="number" min="1" step="1" placeholder="Half"></label>
+          <label>Memory, at most<span class="unit"><input name="mem" type="number" min="0.5" step="0.5" placeholder="Half"><em>GB</em></span></label>
+          <label>Disk, at most<span class="unit"><input name="disk" type="number" min="1" step="1" placeholder="Up to 50"><em>GB</em></span></label>
+        </div>
+        <p class="muted" id="amountNote"></p>
+        <label class="short">Hours to run (optional)<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7" title="Two full hours, such as 22-7"></label>
         <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
-        <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Install the ready-made AI job types</strong><small>With their models: a download of a few GB, the first time.</small></span></label>
-        <details><summary>Limit what each server shares (optional)</summary>
-          <p class="muted">Empty means automatic: half of the CPU and memory.</p>
-          <div class="row">
-            <label>Most CPUs<input name="cpu" type="number" min="1" placeholder="Automatic"></label>
-            <label>Most memory<input name="mem" type="number" min="256" placeholder="Automatic"></label>
-            <label>Hours to run<input name="schedule" pattern="([01]?[0-9]|2[0-3])-([01]?[0-9]|2[0-3])" placeholder="Always, or 22-7"></label>
-          </div>
-        </details>
+        <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Prepare the ready-made AI jobs</strong><small>Such as speech to text and reading documents. Each server downloads their programs and models once, a few GB. Without them it still runs jobs that bring their own container.</small></span></label>
       </section>
       <section hidden><h3 id="runWhere">Run this command on the server</h3>
         <pre id="command">Creating your command…</pre>
@@ -926,18 +945,7 @@
         <details id="loopStep" hidden><summary>Do it from your own computer over SSH</summary><p class="muted">Put in your servers' names. It answers yes to every question, and needs a user who may use sudo.</p><pre id="loopCommand"></pre></details>
         <p class="muted">The server needs outgoing HTTPS (TCP 443). No incoming port has to be open for this.</p>
         <p class="warn" id="localOnly" hidden>This server is only reachable from this computer. Other machines need ComputeMesh to be hosted.</p>
-        <p class="muted" id="needs"></p>
         <details id="winStep" hidden><summary>On Windows (early: jobs start slowly)</summary><p class="muted">Run in PowerShell. It installs the agent inside WSL2, Windows' built-in Linux.</p><pre id="winCommand"></pre></details>
-        <details id="ways"><summary>Kubernetes cluster, or another way to add it</summary>
-          <p class="muted">The command above changes with your choice.</p>
-          <div class="cards two">
-            <label class="choice"><input type="radio" name="kind" value="machine" checked><strong>Automatic <em class="badge">Recommended</em></strong><span>The machine finds out what it can do</span></label>
-            <label class="choice"><input type="radio" name="kind" value="k8s"><strong>Kubernetes cluster</strong><span>One kubectl command, for any cluster</span></label>
-            <label class="choice"><input type="radio" name="kind" value="container"><strong>Agent in a container</strong><span>On a Docker host, without installing the agent on it</span></label>
-            <label class="choice"><input type="radio" name="kind" value="firecracker"><strong>Firecracker</strong><span>A microVM for each job. Linux with KVM, batch jobs only</span></label>
-          </div>
-          <p class="muted" id="offerK8s" hidden>To let partners rent a whole cluster instead, add a Linux or Mac machine and switch on cluster rental.</p>
-        </details>
         <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
       </section>
       <section hidden><h3>They connect and check themselves</h3>
@@ -945,8 +953,13 @@
         <div id="connect" class="arrivals"></div>
         <p class="muted">You can close this window. The servers also appear under <strong>Hardware</strong>.</p>
       </section>
+      <section hidden><!-- price and sharing: its own window --></section>
+      <section hidden><h3>Can they be reached, and are they safe?</h3>
+        <p class="muted">Normal jobs need no open port. Only SSH and web apps in jobs do. ComputeMesh never changes your firewall: it shows you what to change.</p>
+        <div id="addNetworks" class="arrivals"></div>
+      </section>
     </div>
-    <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button><button type="button" class="ghost" id="addBack">Back</button><button id="addNext">Next</button><button type="button" id="connectShare" hidden></button></div></footer>
+    <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button><button type="button" class="ghost" id="addBack">Back</button><button type="button" class="ghost" id="addNetwork" hidden>Skip to network</button><button id="addNext">Next</button><button type="button" id="connectShare" hidden></button></div></footer>
   </form>
 </dialog>
 
@@ -957,6 +970,7 @@
     <label id="setupPrice">Price per hour, for each server<span class="unit"><input name="price" type="number" min="0" max="1000" step="0.0001" placeholder="As it is"><em>€</em></span></label>
     <label class="toggle" id="setupShare"><input type="checkbox" name="share"><span><strong>Share with partners</strong><small>Companies you accept can run jobs on them, and you earn.</small></span></label>
     <label>Country<select name="country"></select></label>
+    <label>Server type<input name="nodetype" maxlength="40" placeholder="As it is" autocomplete="off"></label>
     <label>Private network group<input name="group" maxlength="40" placeholder="None, or a name such as rack-1" autocomplete="off"><small class="muted">Only for servers that stand together in one private network. It is checked right after.</small></label>
     <p class="muted" id="setupNote" hidden></p>
     <p id="setupError" class="error" role="alert"></p>
@@ -1063,6 +1077,10 @@
       <div class="panel" data-panel="place">
         <section><h3>Energy</h3>
           <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>It runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. ComputeMesh does not check it: tick it only if you can show it, for example with your electricity contract.</small></span></label>
+        </section>
+        <section><h3>Server type</h3>
+          <label class="short">Name of this size (optional)<input name="nodetype" maxlength="40" placeholder="Such as gpu-large" autocomplete="off"></label>
+          <p class="muted">Your own name for it, or the one your cloud uses. Partners see it.</p>
         </section>
         <section><h3>Location</h3>
           <label class="short">Country<select name="country"></select></label>

@@ -62,7 +62,7 @@ func confidentialJobs(t *testing.T, st *store.Store, blobs *blob.Store, sched sc
 		return j
 	}
 	enroll := func() int {
-		must(t, st.CreateEnrollToken(ctx, store.User{}, api.Hash("secret-place"), 1))
+		must(t, st.CreateEnrollToken(ctx, store.User{}, api.Hash("secret-place"), 1, "", ""))
 		code, _ := call("", "POST", "/v1/nodes/enroll", map[string]any{"token": "secret-place", "owner": "s", "arch": "amd64", "cpu": 2, "mem_mb": 1024, "disk_mb": 1024, "isolated": true, "batch_only": true, "confidential": true})
 		return code
 	}
@@ -82,7 +82,7 @@ func confidentialJobs(t *testing.T, st *store.Store, blobs *blob.Store, sched sc
 	}
 	machine := func(token string, confidential bool) int64 {
 		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
-		must(t, st.CreateEnrollToken(ctx, store.User{}, "enroll-"+token, 1))
+		must(t, st.CreateEnrollToken(ctx, store.User{}, "enroll-"+token, 1, "", ""))
 		id, err := st.Redeem(ctx, "enroll-"+token, store.Node{Owner: token, Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true, BatchOnly: confidential, Confidential: confidential}, hash)
 		must(t, err)
 		return id

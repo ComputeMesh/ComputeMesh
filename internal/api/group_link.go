@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"unicode"
 
 	"computemesh/internal/store"
 )
@@ -37,6 +38,11 @@ func PrivateAddress(ip netip.Addr) bool {
 	return ip.IsPrivate() || shared.Contains(ip)
 }
 
+// shortName is a name that a provider gives to machines; "" is none.
+func shortName(name string) bool {
+	return len([]rune(name)) <= 40 && !strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
 // setGroup names the machines of a private network, or with none of them ends the group.
 func (s *Server) setGroup(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
@@ -47,7 +53,7 @@ func (s *Server) setGroup(w http.ResponseWriter, r *http.Request, u store.User) 
 		return
 	}
 	req.Name = strings.TrimSpace(req.Name)
-	if n := len([]rune(req.Name)); n < 1 || n > 40 || strings.ContainsFunc(req.Name, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+	if req.Name == "" || !shortName(req.Name) {
 		http.Error(w, "give the group a name of 1 to 40 characters", http.StatusBadRequest)
 		return
 	}

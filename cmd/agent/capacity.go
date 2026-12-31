@@ -52,12 +52,18 @@ func limit(name string, offered, actual int) int {
 }
 
 // By default a machine offers half of itself, so its owner can keep working.
-const maxAutoDiskMB = 50 * 1024
+const (
+	maxAutoDiskMB = 50 * 1024
+	everything    = -1 // all CPUs, or all memory but what the system needs
+)
 
 // realCapacity measures the machine. Values of 0 (GPUs: -1) are chosen
 // automatically; others are upper limits. It caps the offer. It guards against mistakes, not against an owner
 // who modifies the agent: that needs benchmarks run by the server.
 func realCapacity(dir string, cpu, mem, disk, gpus int) (int, int, int, int) {
+	if cpu == everything {
+		cpu = goruntime.NumCPU()
+	}
 	if cpu <= 0 {
 		cpu = max(goruntime.NumCPU()/2, 1)
 	}
@@ -65,6 +71,9 @@ func realCapacity(dir string, cpu, mem, disk, gpus int) (int, int, int, int) {
 	total := memoryMB()
 	if total == 0 {
 		log.Fatal("cannot read this machine's memory")
+	}
+	if mem == everything {
+		mem = max(total-reservedMB, 0)
 	}
 	if mem <= 0 {
 		mem = min(total/2, max(total-reservedMB, 0))
@@ -108,6 +117,12 @@ func detectRuntime() string {
 
 // clusterOffer offers half of the biggest node, or less if the owner says so.
 func clusterOffer(n runtime.Node, cpu, mem, disk int) (int, int, int) {
+	if cpu == everything {
+		cpu = n.CPU
+	}
+	if mem == everything {
+		mem = n.MemMB
+	}
 	if cpu <= 0 {
 		cpu = max(n.CPU/2, 1)
 	}

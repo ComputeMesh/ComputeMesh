@@ -37,7 +37,7 @@ func TestApproveMachine(t *testing.T) {
 		joined++
 		return st.Redeem(ctx, token, store.Node{Owner: "rack\n-1", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true, JoinCode: "482 913", JoinFrom: "192.0.2.7"}, fmt.Sprintf("node-%s-%d", token, joined))
 	}
-	must(t, st.CreateEnrollToken(ctx, owner, "two", 2))
+	must(t, st.CreateEnrollToken(ctx, owner, "two", 2, "", ""))
 	node, err := join("two")
 	must(t, err)
 	must(t, st.SetPrivate(ctx, owner, node, false))
@@ -100,8 +100,27 @@ func TestApproveMachine(t *testing.T) {
 		t.Fatal("the stranger is still in:", err)
 	}
 
+	// The group is joined with the approval, not before: its machines tell each
+	// other their private addresses.
+	must(t, st.CreateEnrollToken(ctx, owner, "rack", 2, "rack-1", "gpu-large"))
+	for range 2 {
+		id, err := join("rack")
+		must(t, err)
+		for _, group := range []string{"", "rack-1"} {
+			list, err := st.Nodes(ctx, owner)
+			must(t, err)
+			if n := list[len(list)-1]; n.ID != id || n.Group != group || n.NodeType != "gpu-large" {
+				t.Fatalf("machine %d in group %q of type %q, want group %q", n.ID, n.Group, n.NodeType, group)
+			}
+			if group == "" {
+				must(t, st.ApproveNode(ctx, owner, id))
+			}
+		}
+	}
+	must(t, st.CheckGroup(ctx, owner, "rack-1"))
+
 	// A cancelled command adds nothing, and only its own company can cancel it.
-	must(t, st.CreateEnrollToken(ctx, owner, "again", 5))
+	must(t, st.CreateEnrollToken(ctx, owner, "again", 5, "", ""))
 	if err := st.CancelEnrollToken(ctx, other, "again"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("cancelled by another company:", err)
 	}

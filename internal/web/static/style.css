@@ -936,6 +936,8 @@ td .diff{min-width:230px}
 .servers td .badge{justify-self:start}
 .nextStep button{margin:0}
 .nextStep .sub,.servers .sub.wide{white-space:normal;max-width:190px}
+#ownLimit{align-items:start}
+#ownLimit label{align-content:start}
 .stepper{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .stepper button{width:38px;padding:7px 0;font-size:16px}
 .stepper input{width:76px;text-align:center}

@@ -82,7 +82,7 @@ func TestTeam(t *testing.T) {
 	var ids []int64
 	for i := range 4 {
 		name := fmt.Sprintf("server-%d", i+1)
-		must(t, st.CreateEnrollToken(ctx, peter, api.Hash("enroll-"+name), 1))
+		must(t, st.CreateEnrollToken(ctx, peter, api.Hash("enroll-"+name), 1, "", ""))
 		if len(real) == 4 {
 			agent := func(args ...string) *exec.Cmd {
 				return exec.CommandContext(ctx, "docker", append([]string{"exec", "-i", real[i], "/agent", "-home", "/root/mesh"}, args...)...)

@@ -64,7 +64,7 @@ func TestPrivateNetwork(t *testing.T) {
 	}
 	for i := range 3 {
 		name := string(rune('a' + i))
-		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name, 1))
+		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name, 1, "", ""))
 		id, err := st.Redeem(ctx, "enroll-"+name, store.Node{Owner: name, Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, api.Hash("token-"+name))
 		must(t, err)
 		must(t, st.SetPrice(ctx, peter, id, euro/10))

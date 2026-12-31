@@ -810,7 +810,7 @@ func TestBilling(t *testing.T) {
 	must(t, err)
 	seller, err := st.SSOAccount(ctx, "user:peter", "peter")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller}, "enroll", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller}, "enroll", 1, "", ""))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "p", Arch: "amd64", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 
@@ -826,7 +826,7 @@ func TestBilling(t *testing.T) {
 		}
 		t.Fatalf("no machine added by %q: %+v", want, list)
 	}
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller, Name: adder.Name}, "older", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &seller, Name: adder.Name}, "older", 1, "", ""))
 	_, err = st.Redeem(ctx, "older", store.Node{Owner: "old", Arch: "amd64", CPU: 1, MemMB: 64, DiskMB: 64}, "node-older")
 	must(t, err)
 	addedBy("sam@example.com")
@@ -1087,7 +1087,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, err)
 	b, err := st.SSOAccount(ctx, "company:b", "b")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1, "", ""))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))
@@ -1155,7 +1155,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, st.Approve(ctx, b, true))
 	must(t, st.RequestPartner(ctx, b, "a", "buyer", 0))
 	must(t, st.AcceptPartner(ctx, b, "a", "owner"))
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll2", 1, "", ""))
 	soft, err := st.Redeem(ctx, "enroll2", store.Node{Owner: "b2", Arch: "arm64", CPU: 2, MemMB: 1024, DiskMB: 1024, Sandboxed: true}, "node2")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, soft, false, nil, 0))
@@ -1175,7 +1175,7 @@ func TestMarketplace(t *testing.T) {
 		t.Fatalf("offers: %v %+v", err, o)
 	}
 	// A microVM machine takes batch jobs only, even its owner's.
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll3", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll3", 1, "", ""))
 	micro, err := st.Redeem(ctx, "enroll3", store.Node{Owner: "b3", Arch: "mips", CPU: 2, MemMB: 1024, DiskMB: 1024, Isolated: true, BatchOnly: true}, "node3")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, micro, false, nil, 0))
@@ -1254,7 +1254,7 @@ func TestTerms(t *testing.T) {
 	must(t, err)
 	b, err := st.SSOAccount(ctx, "company:b", "b")
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1))
+	must(t, st.CreateEnrollToken(ctx, store.User{ID: &b}, "enroll", 1, "", ""))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "b", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))

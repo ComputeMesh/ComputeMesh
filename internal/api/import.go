@@ -122,13 +122,16 @@ func (s *Server) importCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	var limits []string
 	q := r.URL.Query()
-	for _, name := range []string{"cpu", "mem"} {
+	for _, name := range []string{"cpu", "mem", "disk"} {
 		if v := q.Get(name); digits.MatchString(v) {
 			limits = append(limits, "-"+name, v)
 		}
 	}
 	if v := q.Get("schedule"); scheduleArg.MatchString(v) {
 		limits = append(limits, "-schedule", v)
+	}
+	if q.Get("all") == "1" {
+		limits = append(limits, "-all")
 	}
 	if q.Get("green") == "1" {
 		limits = append(limits, "-green")

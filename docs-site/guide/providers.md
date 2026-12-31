@@ -47,15 +47,28 @@ Normal jobs need no incoming port. ComputeMesh does not use port 22, and never c
 
 ## Add servers
 
-Choose **Add servers**, say how many, and choose **Next**. Then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 4 hours. Keep it private. If it got into the wrong hands, choose **Cancel this command**. To add many at once, **Do it from your own computer over SSH** shows a loop.
+Choose **Add servers** and describe them. The choices are the same for all servers of one command:
+
+| Choice | What it does |
+|---|---|
+| How many | One command adds up to 50 servers |
+| What they are | A server or computer, a [Kubernetes cluster, an agent in a container or Firecracker](./platforms) |
+| Group name | Optional, for servers in one private network. They join the group when you approve them |
+| Server type | Optional, your own name for the size or the one your cloud uses. Partners see it. You can change it later under **Manage**, **Type and location** |
+| How much each may share | **Half** of its CPUs and memory, **Everything** but 0.5 GB of memory for the system, or **My own limit**. A server never offers more than it has |
+| Hours to run | Optional, for example `22-7` for the night |
+
+The amount is fixed when a server is added. To change it, remove the server and add it again.
+
+Choose **Next**. Then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 4 hours. Keep it private. If it got into the wrong hands, choose **Cancel this command**. To add many at once, **Do it from your own computer over SSH** shows a loop.
 
 **Approve each new server.** It shows a number of six digits on its own screen and waits. A company admin compares it with the number under **Hardware** and chooses **Approve**, for one server or for all that wait. Until then it gets no jobs, no data and no place in the marketplace. If you do not know a server, choose **Remove**: somebody else has your command. An access key cannot approve, so a leaked key is not enough either.
 
 ![The command is run on a server, the server waits and shows a number, an admin compares the number and approves it, and only then it gets jobs.](/approve.svg)
 
-Each server finds out by itself what it is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
+Each server finds out by itself what it is and which protection it can run, and reports its own size. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
 
-The next step follows them: connected, protection chosen, tested, network checked. You can close the window meanwhile. Then **Set price and share**, or **Set up all together** for several, gives them one price, country and private network group, and shares them. You can do the same later: tick servers in **Hardware** and choose **Set up together**.
+The next step follows them: connected, protection chosen, tested. You can close the window meanwhile. Then **Set price and share**, or **Set up all together** for several, gives them one price, country and private network group, and shares them. The last step, **Network**, shows what the network check found on each server and what to change in your firewall. You can do the same later: tick servers in **Hardware** and choose **Set up together**.
 
 **Hardware** shows for each server the one thing to do next, such as **Set a price** or **Open port 22001**.
 
@@ -115,11 +128,11 @@ Earnings are recorded, but automatic payouts are not built yet. Agree with the o
 
 ## Ready-made job images
 
-Leave **Install the ready-made AI job types** ticked when adding hardware. The machine builds the images, with their models inside, so jobs start without downloading them. This takes several minutes. The machine is online meanwhile and takes each kind of job as soon as its image is ready. You can also download your consumers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
+Leave **Prepare the ready-made AI jobs** ticked when adding servers. These are the jobs that consumers start from a form, such as speech to text or reading documents. A server without them still runs jobs that bring their own container. The machine builds the images, with their models inside, so jobs start without downloading them. This takes several minutes. The machine is online meanwhile and takes each kind of job as soon as its image is ready. You can also download your consumers' images ahead of time with the agent option `-preload`, followed by image names pinned by digest.
 
 ## Location and renewable power
 
-Open **Manage**, then **Energy and location**, to state a machine's country and whether it runs on renewable power. Consumers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
+Open **Manage**, then **Type and location**, to state a machine's country and whether it runs on renewable power. Consumers can choose machines by these. A machine on renewable power shows a green leaf. ComputeMesh does not check the statement, so tick it only if you can show it. Each machine also measures and shows its round trip to the ComputeMesh server.
 
 Consumers who can use your machine may have it time a connection to their public hosts, on port 443. It refuses private addresses. You can switch this off in the same place.
 

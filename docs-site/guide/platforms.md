@@ -1,6 +1,6 @@
 # Supported platforms
 
-You do not have to choose. The command in **Add servers** finds out what the machine is and takes the strongest protection it can run. Only a Kubernetes cluster, Firecracker and an agent inside a container are chosen by hand, under **Kubernetes cluster, or another way to add it**.
+You do not have to choose. The command in **Add servers** finds out what the machine is and takes the strongest protection it can run. Only a Kubernetes cluster, Firecracker and an agent inside a container are chosen by hand, under **What are they?**
 
 ## What can be shared
 
@@ -23,7 +23,7 @@ Without a virtual machine or gVisor, a machine runs only its owner's jobs.
 
 ## Firecracker
 
-In **Add servers**, open **Kubernetes cluster, or another way to add it** and choose **Firecracker**. Each job boots its own small virtual machine that has no network device.
+In **Add servers**, choose **Firecracker**. Each job boots its own small virtual machine that has no network device.
 
 - **Needs:** Linux with KVM (`/dev/kvm`), Docker to fetch job images, and `mkfs.ext4`. The installer downloads Firecracker and a guest kernel and checks both against known checksums.
 - **Runs:** batch jobs with your own image and command. It does not run notebooks, model endpoints, ready-made job types, rented clusters, GPU jobs or jobs that need a network.
@@ -50,4 +50,4 @@ The agent runs inside WSL2, the Linux that is built into Windows. In **Add serve
 
 A Linux machine with an NVIDIA card can offer it to partners at the **Standard** level, using Docker and gVisor. The agent offers the card only if a test container can really use it. It was tested on two cards, an NVIDIA Tesla T4 and an A10G.
 
-The GPU job types ask for 8 GB of memory, and a machine offers half of its own by default. On a machine with 16 GB or less, add `-mem 12000` to the install command. The offer is fixed when the machine is added, so to change it later, remove the machine and add it again.
+The GPU job types ask for 8 GB of memory, and a machine offers half of its own by default. On a machine with 16 GB or less, choose **My own limit** in **Add servers** and enter 12 GB of memory. The offer is fixed when the machine is added, so to change it later, remove the machine and add it again.

@@ -53,7 +53,7 @@ func TestBookingGroup(t *testing.T) {
 		if name == "big" {
 			n.CPU = 8
 		}
-		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name, 1))
+		must(t, st.CreateEnrollToken(ctx, peter, "enroll-"+name, 1, "", ""))
 		id, err := st.Redeem(ctx, "enroll-"+name, n, "token-"+name)
 		must(t, err)
 		must(t, st.SetPrice(ctx, peter, id, euro/10))

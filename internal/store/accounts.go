@@ -54,9 +54,9 @@ const MaxEnroll = 50
 
 // CreateEnrollToken allows count machines to join the user's account: one
 // within an hour, several within a day.
-func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string, count int) error {
-	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, uses, expiry)
-		VALUES ($1,$2,$3,$4, now() + CASE WHEN $4 > 1 THEN interval '4 hours' ELSE interval '1 hour' END)`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name), count)
+func (s *Store) CreateEnrollToken(ctx context.Context, u User, tokenHash string, count int, group, nodeType string) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO enroll_tokens (token_hash, account_id, created_by, uses, pool, node_type, expiry)
+		VALUES ($1,$2,$3,$4,$5,$6, now() + CASE WHEN $4 > 1 THEN interval '4 hours' ELSE interval '1 hour' END)`, tokenHash, u.ID, cmp.Or(u.FullName, u.Name), count, group, nodeType)
 	return err
 }
 
@@ -73,8 +73,22 @@ func (s *Store) ApproveNode(ctx context.Context, u User, node int64) error {
 	if !manages(u) {
 		return ErrNotFound
 	}
-	return s.changed(ctx, `UPDATE nodes SET join_code='', join_from='', blocked=CASE WHEN blocked=$3 THEN '' ELSE blocked END
-		WHERE id=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND join_code <> ''`, node, u.ID, notApproved)
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var group string
+		err := tx.QueryRow(ctx, `UPDATE nodes SET join_code='', join_from='', blocked=CASE WHEN blocked=$3 THEN '' ELSE blocked END
+			WHERE id=$1 AND account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND join_code <> '' RETURNING join_pool`, node, u.ID, notApproved).Scan(&group)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil || group == "" {
+			return err
+		}
+		// A full group stays as it is. Otherwise its earlier check no longer holds.
+		_, err = tx.Exec(ctx, `UPDATE nodes SET pool=$3, join_pool='', links=NULL, link_asked=NULL, link_word='', link_addresses=NULL
+			WHERE account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND (id=$1 OR pool=$3)
+			AND (SELECT count(*) FROM nodes WHERE account_id IS NOT DISTINCT FROM $2::bigint AND NOT removed AND pool=$3) < $4`, node, u.ID, group, MaxGroup)
+		return err
+	})
 }
 
 // printable is a name that a machine chose for itself, fit for a message.
@@ -103,9 +117,9 @@ func (s *Store) NameAdder(ctx context.Context, u User) error {
 func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash string) (id int64, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var account *int64
-		var by string
+		var by, group, nodeType string
 		err := tx.QueryRow(ctx, `UPDATE enroll_tokens SET uses=uses-1 WHERE token_hash=$1 AND expiry > now() AND uses > 0
-			RETURNING account_id, created_by`, enrollHash).Scan(&account, &by)
+			RETURNING account_id, created_by, pool, node_type`, enrollHash).Scan(&account, &by, &group, &nodeType)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -115,12 +129,12 @@ func (s *Store) Redeem(ctx context.Context, enrollHash string, n Node, nodeHash 
 		if _, err := tx.Exec(ctx, `DELETE FROM enroll_tokens WHERE uses < 1 OR expiry < now()`); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green, reach_ask, reach_asked, join_code, join_from, blocked)
+		if err := tx.QueryRow(ctx, `INSERT INTO nodes (owner, token_hash, arch, cpu, mem_mb, disk_mb, schedule, account_id, gpus, isolated, added_by, sandboxed, batch_only, private, confidential, green, reach_ask, reach_asked, join_code, join_from, blocked, join_pool, node_type)
 			-- with billing on, a company's machine is shared only once its owner says so, with a price
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
 			-- its network is checked once by itself, if it comes online within the hour
-			22001, now() + interval '1 hour', $17, $18, CASE WHEN $17='' THEN '' ELSE $19 END) RETURNING id`,
-			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil, n.Confidential, n.Green, n.JoinCode, n.JoinFrom, notApproved).Scan(&id); err != nil || n.JoinCode == "" || account == nil {
+			22001, now() + interval '1 hour', $17, $18, CASE WHEN $17='' THEN '' ELSE $19 END, $20, $21) RETURNING id`,
+			n.Owner, nodeHash, n.Arch, n.CPU, n.MemMB, n.DiskMB, n.Schedule, account, n.GPUs, n.Isolated, by, n.Sandboxed, n.BatchOnly, account != nil && s.Pricing != nil, n.Confidential, n.Green, n.JoinCode, n.JoinFrom, notApproved, group, nodeType).Scan(&id); err != nil || n.JoinCode == "" || account == nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO notices (account_id, node_id, kind, title, text, mailed) VALUES ($1, $2, 'join', $3, $4, false)`, account, id,

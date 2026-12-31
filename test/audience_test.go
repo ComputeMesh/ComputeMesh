@@ -34,7 +34,7 @@ func TestAudience(t *testing.T) {
 	owner, friend, other := company("it"), company("research"), company("sales")
 	person, err := st.SSOAccount(ctx, "someone", "research") // not the company of that name
 	must(t, err)
-	must(t, st.CreateEnrollToken(ctx, owner, "enroll", 1))
+	must(t, st.CreateEnrollToken(ctx, owner, "enroll", 1, "", ""))
 	node, err := st.Redeem(ctx, "enroll", store.Node{Owner: "it", Arch: "amd64", CPU: 4, MemMB: 2048, DiskMB: 1024, Isolated: true}, "node")
 	must(t, err)
 	must(t, st.Heartbeat(ctx, node, false, nil, 0))

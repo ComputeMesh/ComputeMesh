@@ -61,7 +61,7 @@ func agentTLS(t *testing.T, st *store.Store, blobs *blob.Store, sched scheduler.
 		const once = "enroll-once"
 		_, err := st.DB.Exec(ctx, `DELETE FROM enroll_tokens WHERE token_hash=$1`, api.Hash(once))
 		must(t, err)
-		must(t, st.CreateEnrollToken(ctx, store.User{Name: "Operator"}, api.Hash(once), 1))
+		must(t, st.CreateEnrollToken(ctx, store.User{Name: "Operator"}, api.Hash(once), 1, "", ""))
 		csr, key, err := pki.Request()
 		must(t, err)
 		agent.Secure(pki.Pinned(ca.Hash()))
