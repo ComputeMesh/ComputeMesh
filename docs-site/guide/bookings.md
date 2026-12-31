@@ -91,7 +91,7 @@ Open **Hardware**, **Manage**, and find **Bookings**. For each shared machine yo
 - a **start price** per day, which partners see
 - a **lowest price** per day, which only you see. Lower offers are refused without asking you
 
-You can set both prices for 1, 3 and 7 days or more. For example:
+You can set both prices for 1, 3 and 7 days or more. An example with invented prices:
 
 | Booking of | Start price per day | Lowest price per day |
 |---|---|---|

@@ -35,7 +35,7 @@ The job's page shows its state, the machine and the cost. The text is saved to y
 
 ## What it costs
 
-At €0.60 per hour:
+Each provider sets its own price. In this invented example, it is €0.60 per hour:
 
 | Running time | Cost |
 |---|---|

@@ -18,7 +18,7 @@ Jobs and pods both run on a booked machine too, and cost nothing more there.
 
 ## What it costs: an example
 
-The prices are invented. The machine costs €0.60 per hour.
+These prices are invented. On ComputeMesh, each provider sets its own. Say that a machine costs €0.60 per hour:
 
 | You need | Choose | Cost |
 |---|---|---|
