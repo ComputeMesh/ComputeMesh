@@ -76,7 +76,8 @@ nav a[aria-current=page]{background:var(--accent);color:#fff}
 .avatar.big{width:56px;height:56px;font-size:18px}
 .person{display:flex;gap:16px;align-items:center}
 #page-settings{max-width:720px}
-#page-settings .toolbar-actions{margin-top:12px}
+#page-ssh{max-width:900px}
+#page-settings .toolbar-actions,#page-ssh .toolbar-actions{margin-top:12px}
 label.short{max-width:260px;margin-top:12px}
 main{max-width:none;margin:0;padding:24px 28px;display:block}
 section{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}

@@ -139,6 +139,7 @@
       <a href="#/market" data-page="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l2-5h12l2 5M5 9v11h14V9M4 9h16M10 20v-6h4v6"/></svg>Marketplace <span class="tally"><span id="nPartners" class="alert" hidden></span><span id="nReviews" class="alert" hidden></span></span></a>
       <a href="#/partners" data-page="partners"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10a3 3 0 100-6 3 3 0 000 6zM17 10a3 3 0 100-6 3 3 0 000 6zM2 20c0-3.5 2-6 5-6s5 2.5 5 6M12 20c0-3.5 2-6 5-6s5 2.5 5 6"/></svg>Partners <span class="tally"><span id="nRequests" class="alert" hidden></span><span id="nNews" class="alert" hidden></span></span></a>
       <a href="#/storage" data-page="storage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Storage</a>
+      <a href="#/ssh" data-page="ssh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l8-8M16 7l3 3M13 10l2 2"/></svg>SSH keys</a>
       </div>
       <div class="navgroup"><p>Connect</p>
       <a href="#/ci" data-page="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 01-9 9M6 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6z"/></svg>CI/CD</a>
@@ -500,6 +501,21 @@
         <div class="scroll"><table class="people"><thead><tr><th>Name</th><th class="right">Size</th><th></th></tr></thead><tbody id="files"></tbody></table></div>
         <div class="pager" id="filePager" hidden></div></div>
     </section>
+    <section id="page-ssh" hidden>
+      <div class="head pageHead"><div><h1>SSH keys</h1><p class="muted">Save your public key once, then choose it whenever you deploy a job you want to open with <code>ssh</code>. It opens only the jobs you choose it for, never a provider's machine. Only you see your keys.</p></div></div>
+      <div class="card">
+        <h2>Your keys</h2>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Fingerprint</th><th>Added</th><th></th></tr></thead><tbody id="sshList"></tbody></table></div>
+      </div>
+      <form class="card" id="sshForm">
+        <h2>Add a key</h2>
+        <label class="short">Name<input name="name" maxlength="60" required placeholder="Work laptop"></label>
+        <label>Public key<input name="key" class="mono" maxlength="4096" required autocomplete="off" placeholder="ssh-ed25519 AAAA…"></label>
+        <p class="muted">Show it with <code>cat ~/.ssh/id_ed25519.pub</code>. No key yet? Make one with <code>ssh-keygen -t ed25519</code>. Never paste the file without <code>.pub</code>: that is your private key.</p>
+        <p id="sshMessage" role="status"></p>
+        <div class="toolbar-actions"><button>Save key</button></div>
+      </form>
+    </section>
     <section id="page-settings" hidden>
       <div class="head pageHead"><div><h1>Settings</h1><p class="muted">Your account, notifications and company activity.</p></div></div>
       <div class="tabs" id="setTabs"></div>
@@ -528,21 +544,6 @@
           <button type="button" id="signout" class="ghost">Sign out</button>
         </div>
       </div>
-      </div>
-      <div data-set="ssh">
-      <div class="card">
-        <h2>SSH keys</h2>
-        <p class="muted">Save your public key once, then choose it whenever you deploy a job you want to open with <code>ssh</code>. It opens only the jobs you choose it for, never a provider's machine. Only you see your keys.</p>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Fingerprint</th><th>Added</th><th></th></tr></thead><tbody id="sshList"></tbody></table></div>
-      </div>
-      <form class="card" id="sshForm">
-        <h2>Add a key</h2>
-        <label class="short">Name<input name="name" maxlength="60" required placeholder="Work laptop"></label>
-        <label>Public key<input name="key" class="mono" maxlength="4096" required autocomplete="off" placeholder="ssh-ed25519 AAAA…"></label>
-        <p class="muted">Show it with <code>cat ~/.ssh/id_ed25519.pub</code>. No key yet? Make one with <code>ssh-keygen -t ed25519</code>. Never paste the file without <code>.pub</code>: that is your private key.</p>
-        <p id="sshMessage" role="status"></p>
-        <div class="toolbar-actions"><button>Save key</button></div>
-      </form>
       </div>
       <div data-set="notifications">
       <div class="card">

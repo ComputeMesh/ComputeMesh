@@ -6,6 +6,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 
 **Changed**
 - Time is billed per started minute, before per second. Jobs deployed earlier keep the old rule. The operator can set [the billing rules](./pricing#billing-rules): the platform fee, the unit of time and the shortest time charged.
+- **SSH keys** moved from **Settings** to the menu, next to jobs and storage. The keys are still yours alone.
 - Each person can [choose which emails they get](./operations#choose-your-emails), one kind at a time.
 - Providers can [invite a company that is not on ComputeMesh yet](./provider-offer#invite-companies), by email or with a link. **Invite a company** now opens on the **Partners** page.
 - **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.

@@ -2282,11 +2282,10 @@ function drawSettings() {
   const boss = canStorage();
   $("hookForm").hidden = $("activityCard").hidden = !boss;
   $("exportCard").hidden = !boss || me.admin;
-  if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); run(loadSSHKeys); }
-  tabs($("setTabs"), [["profile", "Profile and security"], ...(me.consumer && !me.key_role ? [["ssh", "SSH keys"]] : []), ["notifications", "Notifications"], ...(boss ? [["activity", "Activity and data"]] : []), ["appearance", "Appearance"]],
+  if (!settingsShown) { settingsShown = true; run(loadMail); if (boss) run(loadOps); }
+  tabs($("setTabs"), [["profile", "Profile and security"], ["notifications", "Notifications"], ...(boss ? [["activity", "Activity and data"]] : []), ["appearance", "Appearance"]],
     settingsTab, t => { settingsTab = t; drawSettings(); });
   document.querySelectorAll("[data-set]").forEach(p => p.hidden = p.dataset.set !== settingsTab);
-  if (settingsTab === "ssh") drawSSHKeys();
   $("sInitials").textContent = initials();
   $("sName").textContent = displayName();
   $("sEmail").textContent = me.email || "";
@@ -4113,7 +4112,7 @@ $("signupForm").onsubmit = async e => {
 function route() {
   const [, page = "overview", id] = location.hash.split("/");
   if (page === "jobs" && +id && me.consumer) return { page: "job", id: +id };
-  const allowed = ["overview", "notifications", me.consumer && "jobs", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", me.company && !me.admin && "partners", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
+  const allowed = ["overview", "notifications", me.consumer && "jobs", me.consumer && !me.key_role && "ssh", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", me.company && !me.admin && "partners", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
   return { page: allowed.includes(page) ? page : "overview" };
 }
 
@@ -4121,7 +4120,7 @@ function draw() {
   if (!key) return;
   if (location.hash === "#/market/partners") return location.replace("#/partners"); // its address in old emails
   const { page, id } = route();
-  for (const p of ["overview", "notifications", "jobs", "job", "hardware", "billing", "market", "partners", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
+  for (const p of ["overview", "notifications", "jobs", "job", "hardware", "billing", "market", "partners", "ci", "ai", "team", "admin", "storage", "ssh", "settings"]) $("page-" + p).hidden = p !== page;
   document.querySelectorAll("nav a").forEach(a =>
     a.ariaCurrent = a.dataset.page === (page === "job" ? "jobs" : page === "team" && me.admin ? "admin" : page) ? "page" : "false");
   if (page === "overview") drawOverview();
@@ -4146,6 +4145,7 @@ function draw() {
   if (page === "partners" && shownPage !== location.hash) run(loadInvites);
   if (page === "admin" && shownPage !== location.hash) run(drawAdmin);
   if (page === "storage" && shownPage !== location.hash) run(loadStorage);
+  if (page === "ssh" && shownPage !== location.hash) run(loadSSHKeys);
   shownPage = location.hash;
   if (page === "job") run(() => drawJob(id));
 }
@@ -4196,6 +4196,7 @@ async function refresh(regular = false) {
   // Show each person only what their role allows. The API enforces the same.
   document.querySelector('nav a[data-page="jobs"]').hidden = !me.consumer;
   document.querySelector('nav a[data-page="storage"]').hidden = !me.consumer;
+  document.querySelector('nav a[data-page="ssh"]').hidden = !me.consumer || !!me.key_role;
   document.querySelector('nav a[data-page="hardware"]').hidden = !me.provider;
   document.querySelectorAll("[data-deploy]").forEach(b => b.hidden = !me.consumer);
   $("recentCard").hidden = !me.consumer;
