@@ -11,6 +11,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - **Add servers** now recommends sharing everything, asks for a start and an end time, and says [what consumers see](./providers#add-servers). At least 1 GB of memory stays for the server's own system.
 - Consumers see which machines are connected in one private network, and can [book them together](./bookings#book-several-machines-together). The provider's name for the group stays private.
 - **Hardware** says where a machine is shared: in the marketplace, or with your partners only. Open ports that need a look are shown as **to check**.
+- The number of a new server is easier to find: large and on its own line, in **Hardware** and on the server's screen. Servers that wait for approval come first in the list.
 - Much faster with many servers: in a test with 250 servers and 100 open browsers, requests are usually answered in under a tenth of a second.
 - **Deploy job** shows the later steps only after you say what you want to do.
 - The form, the error message and the documentation now say [how to find an image's digest](./run-jobs#find-an-image-s-digest).

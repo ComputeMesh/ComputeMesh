@@ -206,7 +206,7 @@ func main() {
 		}
 		log.Printf("connected: offering %d CPUs, %d MB memory, %d MB disk, %d GPUs; %s", *cpu, *mem, *disk, *gpus, access)
 		if cfg.JoinCode != "" {
-			log.Printf("ONE STEP IS LEFT: open Hardware in the web app and approve this machine. Its number is %s", cfg.JoinCode)
+			log.Printf("ONE STEP IS LEFT: open Hardware in the web app and approve this machine if it shows the same number:\n\n    +-----------+\n    |  %s  |\n    +-----------+\n\n", cfg.JoinCode)
 			cfg.JoinCode = ""
 		}
 		data, _ := json.Marshal(cfg)

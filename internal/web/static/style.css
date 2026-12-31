@@ -1006,7 +1006,8 @@ td .diff{min-width:230px}
 #hardware header { flex-wrap: wrap; }
 .badge.waiting { color: var(--warn); }
 .nextStep .row-actions, .arrival .row-actions { justify-content: flex-start; margin-top: 6px; }
-.joinCode { display: block; font-size: 13px; }
+.joinNumber { color: var(--muted); font-size: 12px; }
+.joinNumber strong { display: block; color: var(--text); font: 700 20px/1.3 ui-monospace, monospace; white-space: nowrap; }
 .seen{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
 .seen.all{color:var(--accent)}
 .seenBox{display:grid;gap:8px;margin-top:16px;padding:14px 16px;border:1px solid var(--line);border-radius:8px}

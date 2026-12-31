@@ -1647,7 +1647,7 @@ function drawHardware() {
   $("pickAll").onchange = e => { picked.clear(); if (e.target.checked) mayPick.forEach(n => picked.add(n.id)); drawHardware(); };
   $("pickBar").hidden = !picked.size;
   $("pickCount").textContent = `${plural(picked.size, "server")} chosen`;
-  rows($("nodes"), paged("nodePager", "nodes", nodes, 25, drawHardware), n => {
+  rows($("nodes"), paged("nodePager", "nodes", [...nodes].sort((a, b) => !!b.join_code - !!a.join_code), 25, drawHardware), n => {
     const name = el("td", "", "name"), l = leaving(n), manage = ownMachine(n) && canManage(), pick = el("input");
     Object.assign(pick, { type: "checkbox", checked: picked.has(n.id), disabled: !mayPick.includes(n), ariaLabel: `Choose ${short(n.owner)} #${n.id}` });
     pick.onchange = () => { pick.checked ? picked.add(n.id) : picked.delete(n.id); drawHardware(); };
@@ -1710,8 +1710,10 @@ function nextStep(n, manage) {
   const s = sharingState(n), say = (text, why = "") => { const d = el("div", text, "nextStep"); if (why) d.append(el("span", why, "sub wide")); return d; };
   const act = (label, tab, why) => { if (!manage) return say(label, why); const d = say(""); d.append(button(label, () => openShare(n.id, tab), "")); if (why) d.append(el("span", why, "sub wide")); return d; };
   if (n.join_code) {
-    const d = say(`Its number is ${n.join_code}`, `Compare it with the server's screen. It joined from ${n.join_from || "an unknown address"}${n.added_by ? `, command by ${n.added_by}` : ""}.`);
+    const d = el("div", "", "nextStep");
+    d.append(joinNumber(n.join_code), el("span", "Is it the same on the server's screen?", "sub wide"));
     if (mayApprove() && ownMachine(n)) d.append(actionsRow(button("Approve", () => approveNode(n), ""), button("Remove", () => turnAway(n), "ghost danger")));
+    d.append(el("span", `Joined from ${n.join_from || "an unknown address"}${n.added_by ? `, command by ${n.added_by}` : ""}.`, "sub wide"));
     return d;
   }
   if (n.blocked) return say("Blocked by the operator", n.blocked);
@@ -1731,6 +1733,7 @@ function nextStep(n, manage) {
 
 // ---- a new server waits for its company ----
 const mayApprove = () => !me.company || me.company_admin;
+const joinNumber = code => { const box = el("div", "Number", "joinNumber"); box.append(el("strong", code)); return box; };
 async function approveNode(n) {
   const all = nodes.filter(m => m.join_code && ownMachine(m)), name = m => `${short(m.owner)} #${m.id}`;
   const which = await ask({ title: `Approve ${name(n)}?`, text: `Its number is ${n.join_code}.`,
@@ -4790,7 +4793,7 @@ function watchConnect() {
     top.append(el("strong", s.name), el("span", s.sub, "sub"));
     chips.append(...s.steps.map(([text, tone]) => chip(text, tone)));
     const node = nodes.find(n => n.id === s.id);
-    box.append(top, chips, ...s.code ? [words("joinCode", "Its number is ", el("strong", s.code), `. Is the same number on the server's screen? It joined from ${s.from || "an unknown address"}.`)] : [], ...s.why.map(w => el("p", w, "muted")), ...s.code ? mayApprove() ? [actionsRow(button("Approve", () => approveNode(node), ""), button("Remove", () => turnAway(node), "ghost danger"))] : [el("p", "Your company admin approves it.", "muted")] : !canManage() ? [] : [button("Open", () => openShare(s.id, "network"))]);
+    box.append(top, chips, ...s.code ? [joinNumber(s.code), el("p", `Is it the same on the server's screen? It joined from ${s.from || "an unknown address"}.`, "muted")] : [], ...s.why.map(w => el("p", w, "muted")), ...s.code ? mayApprove() ? [actionsRow(button("Approve", () => approveNode(node), ""), button("Remove", () => turnAway(node), "ghost danger"))] : [el("p", "Your company admin approves it.", "muted")] : !canManage() ? [] : [button("Open", () => openShare(s.id, "network"))]);
     return box;
   }), ...waiting > 0 ? [el("article", `Waiting for ${waiting} ${fresh.length ? "more" : waiting === 1 ? "server" : "servers"}…`, "arrival waits")] : []);
 }
