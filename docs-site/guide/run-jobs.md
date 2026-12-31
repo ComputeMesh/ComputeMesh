@@ -43,7 +43,7 @@ An [operator](./hosting#on-demand-jobs) can also switch on **On demand** jobs. Y
 
 **Warning the program.** At the start of the countdown, the job is sent `SIGTERM`. This works on container machines and Mac virtual machines, not on Firecracker or Kubernetes machines. A program that does not handle the signal carries on until the end.
 
-**Afterwards.** You pay nothing for a run that was cut short.
+**Afterwards.** You pay nothing for a run that was cut short. The same happens when a provider pauses or stops sharing with your company and does not let running jobs finish.
 
 - After a countdown, the job goes to another approved machine that fits, within your price limit, even if you had chosen one machine. If there is none, it waits.
 - After a failure, ComputeMesh notices within about a minute. The job is tried again, up to three times in all. An On demand job for which you chose one machine waits for that machine: clone it to choose another.

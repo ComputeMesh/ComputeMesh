@@ -5,6 +5,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 ## December 2026
 
 **Changed**
+- **Partners** has its own page in the menu. Providers can [pause a company or stop sharing](./provider-offer#pause-or-stop-sharing) there, and choose whether its running jobs finish or stop after 2 minutes.
+- **Add servers** goes step by step, with **Next** and **Back**.
 - Your own price for a booking can be tried once in 24 hours for a type of machine, no longer for each machine.
 - Bookings have one round: an offer is accepted or not, with no counter-offers. Providers set a start price and a lowest price for each length, for one machine or all of one type, and can accept automatically. Earlier **Book now** prices were kept as start prices.
 - In the API, `POST /v1/bookings/{id}/offer` is gone, and `POST /v1/nodes/{id}/booking` takes `auto` and `prices` instead of `book_day` and `book_min`.
@@ -13,7 +15,6 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - A machine starts its next waiting job at once, instead of up to 10 seconds later.
 - A home page and documentation that explain the marketplace, its three roles and who pays whom.
 - A clearer web app: Overview shows what needs your attention first, Notifications has its own page, Storage opens folders, and Billing names each of your jobs.
-- The marketplace has three parts: find capacity, your offer, and partners.
 - A job whose own program fails is now charged for the time it used, and runs only once. Runs that fail because of the machine stay free.
 - New access keys end after 90 days unless you choose another period. Existing keys are unchanged.
 - Removing a person also revokes keys that were made with their keys.

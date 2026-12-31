@@ -137,6 +137,7 @@
       <a href="#/jobs" data-page="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z"/></svg>Jobs <span id="nJobs" class="count"></span></a>
       <a href="#/hardware" data-page="hardware"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"/></svg>Hardware <span id="nNodes" class="count"></span></a>
       <a href="#/market" data-page="market"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l2-5h12l2 5M5 9v11h14V9M4 9h16M10 20v-6h4v6"/></svg>Marketplace <span class="tally"><span id="nPartners" class="alert" hidden></span><span id="nReviews" class="alert" hidden></span></span></a>
+      <a href="#/partners" data-page="partners"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10a3 3 0 100-6 3 3 0 000 6zM17 10a3 3 0 100-6 3 3 0 000 6zM2 20c0-3.5 2-6 5-6s5 2.5 5 6M12 20c0-3.5 2-6 5-6s5 2.5 5 6"/></svg>Partners <span class="tally"><span id="nRequests" class="alert" hidden></span><span id="nNews" class="alert" hidden></span></span></a>
       <a href="#/storage" data-page="storage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Storage</a>
       </div>
       <div class="navgroup"><p>Connect</p>
@@ -415,8 +416,12 @@
           <div class="pager" id="offeredPager" hidden></div>
         </div>
       </div>
-      <div id="partnersBox" hidden></div>
       <div id="bookingsBox" hidden><div id="bookingsList"></div><div class="pager" id="bookingPager" hidden></div></div>
+    </section>
+    <section id="page-partners" hidden>
+      <div class="head pageHead"><div><h1>Partners</h1><p class="muted" id="partnersSub"></p></div><button type="button" id="invitePartner" hidden>Invite a company</button></div>
+      <p class="done" id="pNote" role="status" hidden></p>
+      <div id="partnersBox"></div>
     </section>
     <section id="page-team" hidden>
       <p class="crumbs" id="teamBack" hidden><a href="#/admin">Administration</a> / <span></span></p>
@@ -898,9 +903,10 @@
   <form id="hardwareForm">
     <header>
       <div><h2 id="hardwareTitle">Add servers</h2><p class="muted">One command for all of them. Each server finds out by itself what it is and what it can offer.</p></div>
+      <ol id="addSteps" class="stepBar"><li>How many</li><li>Run the command</li><li>Check</li><li>Price and sharing</li></ol>
     </header>
     <div class="body">
-      <section><h3><b>1</b> How many servers?</h3>
+      <section><h3>How many servers?</h3>
         <div class="stepper"><button type="button" class="ghost" id="fewer" aria-label="One less">−</button><input name="count" type="number" min="1" max="50" value="1" aria-label="Number of servers"><button type="button" class="ghost" id="more" aria-label="One more">+</button><span class="muted">With the same choices for each. You can add others later.</span></div>
         <label class="toggle greenToggle"><input type="checkbox" name="green"><span><strong>Runs on renewable energy</strong><small>Consumers see a green leaf and can prefer it. Tick it only if you can show it, for example with your electricity contract.</small></span></label>
         <label class="toggle" id="jobTypesBox"><input type="checkbox" name="jobtypes" checked><span><strong>Install the ready-made AI job types</strong><small>With their models: a download of a few GB, the first time.</small></span></label>
@@ -913,7 +919,7 @@
           </div>
         </details>
       </section>
-      <section><h3><b>2</b> <span id="runWhere">Run this command on the server</span></h3>
+      <section hidden><h3 id="runWhere">Run this command on the server</h3>
         <pre id="command">Creating your command…</pre>
         <div class="toolbar-actions"><button type="button" id="copyCommand">Copy command</button><span class="muted" id="commandLife">Works once, for 1 hour.</span></div>
         <details id="loopStep" hidden><summary>Do it from your own computer over SSH</summary><p class="muted">Put in your servers' names. It answers yes to every question, and needs a user who may use sudo.</p><pre id="loopCommand"></pre></details>
@@ -933,13 +939,13 @@
         </details>
         <div id="gvisorStep" hidden><p class="muted">Optional, run once on the host to allow sharing (needs sudo):</p><pre id="gvisorCommand"></pre></div>
       </section>
-      <section><h3><b>3</b> Follow them here</h3>
+      <section hidden><h3>They connect and check themselves</h3>
         <p class="muted" id="connectCount" role="status"></p>
         <div id="connect" class="arrivals"></div>
-        <div><button type="button" id="connectShare" hidden></button></div>
+        <p class="muted">You can close this window. The servers also appear under <strong>Hardware</strong>.</p>
       </section>
     </div>
-    <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button></div></footer>
+    <footer><p id="hardwareError" class="error" role="alert"></p><div class="actions"><button type="button" class="ghost" data-close>Close</button><button type="button" class="ghost" id="addBack">Back</button><button id="addNext">Next</button><button type="button" id="connectShare" hidden></button></div></footer>
   </form>
 </dialog>
 
@@ -1254,6 +1260,7 @@
   <form method="dialog">
     <div class="askHead"><span class="avatar big" id="askIcon"></span><div><h2 id="askTitle"></h2><p class="muted" id="askText"></p></div></div>
     <ul id="askPoints"></ul>
+    <fieldset id="askChoice"></fieldset>
     <label class="check consent" id="askConsent"><input type="checkbox" id="askAccept"> <span id="askConsentText"></span></label>
     <div class="actions"><button type="button" class="ghost" id="askCancel">Cancel</button><button value="ok" id="askOk"></button></div>
   </form>

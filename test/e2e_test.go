@@ -1134,7 +1134,7 @@ func TestMarketplace(t *testing.T) {
 	must(t, err)
 	// Changing the description hides the company until it is approved again.
 	must(t, st.SetListing(ctx, b, "something else", true, nil))
-	must(t, st.EndPartner(ctx, b, "a"))
+	must(t, st.EndPartner(ctx, b, "a", false))
 	if len(seen()) != 0 {
 		t.Fatalf("still listed: %+v", seen())
 	}

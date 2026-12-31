@@ -95,14 +95,22 @@ function signOut(message = "") {
   $("loginError").textContent = message;
 }
 
-// ask shows our own confirmation dialog and resolves to true if accepted.
-function ask({ title, text = "", points = [], consent = "", ok = "Confirm", danger = false }) {
+// ask shows our own confirmation dialog and resolves to true if accepted, or to
+// the value of the choice that was made. choices: [value, name, explanation].
+function ask({ title, text = "", points = [], choices = [], consent = "", ok = "Confirm", danger = false }) {
   $("askTitle").textContent = title;
   $("askText").textContent = text;
   $("askIcon").textContent = danger ? "!" : "✓";
   $("askIcon").classList.toggle("danger", danger);
   $("askPoints").replaceChildren(...points.map(p => el("li", p)));
   $("askPoints").hidden = !points.length;
+  $("askChoice").hidden = !choices.length;
+  $("askChoice").replaceChildren(...choices.map(([value, name, sub], i) => {
+    const label = el("label", "", "choice"), input = el("input");
+    Object.assign(input, { type: "radio", name: "choice", value, checked: !i });
+    label.append(input, el("strong", name), el("span", sub));
+    return label;
+  }));
   $("askConsent").hidden = !consent;
   $("askConsentText").textContent = consent;
   $("askAccept").checked = false;
@@ -112,7 +120,7 @@ function ask({ title, text = "", points = [], consent = "", ok = "Confirm", dang
   const d = $("ask");
   d.returnValue = "";
   d.showModal();
-  return new Promise(done => d.addEventListener("close", () => done(d.returnValue === "ok"), { once: true }));
+  return new Promise(done => d.addEventListener("close", () => done(d.returnValue === "ok" && ($("askChoice").querySelector(":checked")?.value ?? true)), { once: true }));
 }
 $("askCancel").onclick = () => $("ask").close();
 
@@ -848,9 +856,9 @@ function toDo() {
   const list = [], prices = inbox.prices ?? [];
   const asked = me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted) : [];
   const reviews = me.admin ? (market.reviews ?? []).filter(r => !r.approved) : [];
-  if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/market/partners"]);
+  if (asked.length) list.push([asked.length === 1 ? `${org(asked[0].company)} asks to use your machines` : `${asked.map(r => org(r.company)).join(", ")} ask to use your machines`, "It can start jobs only after you accept.", "Answer", "#/partners"]);
   const invited = me.company_admin ? invitations() : [];
-  if (invited.length) list.push([`${invited.map(c => org(c.name)).join(", ")} ${invited.length === 1 ? "invites" : "invite"} you to use their machines`, "Read the conditions, then accept or decline.", "Answer", "#/market/partners"]);
+  if (invited.length) list.push([`${invited.map(c => org(c.name)).join(", ")} ${invited.length === 1 ? "invites" : "invite"} you to use their machines`, "Read the conditions, then accept or decline.", "Answer", "#/partners"]);
   if (toAnswer()) { const b = together(bookings).find(b => b.my_turn && !lastOffer(b).refused), o = lastOffer(b); list.push([toAnswer() === 1 ? `${org(b.company)} offers ${eur(o.price)} for ${plural(o.days, "day")} of ${b.all ? `${b.all.length} machines` : `machine #${b.node_id}`}` : `${toAnswer()} booking offers to answer`, "Accept or decline.", "Answer", "#/market/bookings"]); }
   if (prices.length) list.push([`${plural(prices.length, "price change")} to answer`, "You pay the old price until you accept.", "Review", "#/notifications"]);
   if (me.admin && market.logos?.length) list.push([`${plural(market.logos.length, "new logo")} to approve`, "Others see it after you approve it.", "Review", "#/market"]);
@@ -1142,7 +1150,7 @@ function drawShare() {
     const row = el("div", "", "request");
     row.append(el("strong", org(r.company)), badge("requested"));
     return row;
-  }), ...asked.length ? [button("Answer requests", () => { $("share").close(); location.hash = "#/market/partners"; })] : []);
+  }), ...asked.length ? [button("Answer requests", () => { $("share").close(); location.hash = "#/partners"; })] : []);
 }
 
 // Services that are rarely meant for the internet.
@@ -1438,7 +1446,7 @@ async function askReclaim(n) {
 
 // ---- notifications ----
 const NOTICE_KINDS = { invite: ["Invitation", "+"], partner: ["Partner", "+"], check: ["Machine check", "!"], maintenance: ["Maintenance", "⚒"], free: ["Machine free", "✓"], credit: ["Low credit", "€"], certificate: ["Certificate", "◆"], profile: ["Company profile", "◆"],  logo: ["Logo", "◆"], booking: ["Booking", "▦"], sshkey: ["SSH key added", "+"], price: ["Price change", "€"], stopped: ["Job stopped", "!"], ending: ["Machine leaving", "↩"], reclaimed: ["Machine taken back", "↩"] };
-const NOTICE_PAGES = { invite: ["Open partners", "#/market/partners"], partner: ["Open partners", "#/market/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
+const NOTICE_PAGES = { invite: ["Open partners", "#/partners"], partner: ["Open partners", "#/partners"], booking: ["Open bookings", "#/market/bookings"], free: ["Open marketplace", "#/market"], credit: ["Open billing", "#/billing"], certificate: ["Open your offer", "#/market/offer"], check: ["Open hardware", "#/hardware"] };
 let noticeTab = "all";
 function drawNotices() {
   const list = inbox.notices ?? [], prices = inbox.prices ?? [], unread = list.filter(n => !n.read);
@@ -2362,8 +2370,31 @@ const acceptPartner = async company => await ask({ title: `Accept ${org(company)
     `You set each machine's hourly price and receive ${100 - (me.pricing?.fee_percent ?? 15)}%, billed per second with a 1-minute minimum.`,
     "Your machine is released when each job ends.", "Either side can end the partnership at any time."],
   consent: "I accept these terms for my company", ok: "Accept partner" }) && send("incoming", { company, accept: true, terms: true });
-const endUse = async company => await ask({ title: `Stop sharing with ${org(company)}?`, text: "Their new jobs will no longer run on your machines, and an invitation you sent them ends.",
-  ok: "End partnership", danger: true }) && send("incoming", { company });
+// What happens to a partner's jobs that run now; asked only when there are some.
+const jobsNow = r => r.running ? [["", `Let ${r.running === 1 ? "the running job" : `the ${r.running} running jobs`} finish`, me.pricing ? "You are paid until the end" : "Nothing changes for them"],
+  ["stop", `Stop ${r.running === 1 ? "it" : "them"} in 2 minutes`, `They see a countdown to save their files, then ${r.running === 1 ? "the job starts" : "the jobs start"} again elsewhere.${me.pricing ? ` You earn nothing for ${r.running === 1 ? "this run" : "these runs"}.` : ""}`]] : [];
+async function endUse(r) {
+  const name = org(r.company);
+  if (r.booked) {
+    if (await ask({ title: `${name} has ${plural(r.booked, "booking")} with you`, text: "Sharing can stop after the booking is over, or after you end it.", ok: "Open bookings",
+      points: r.paused ? [] : ["Until then you can pause: no new jobs start, and only the booking goes on."] })) location.hash = "#/market/bookings";
+    return;
+  }
+  const how = await ask({ title: `Stop sharing with ${name}?`, text: r.running ? `${plural(r.running, "job")} of theirs ${r.running === 1 ? "runs" : "run"} on your machines now.` : "None of their jobs runs on your machines now.",
+    points: ["No new jobs of theirs start on your machines.", "The partnership ends, and so does an invitation you sent them. They are told.", "To stop only for a while, choose Pause instead."], choices: jobsNow(r), ok: "Stop sharing", danger: true });
+  if (how === false) return;
+  await send("incoming", { company: r.company, stop_jobs: how === "stop" });
+  marketNote(`You no longer share with ${name}.${how === "stop" ? " Their jobs stop in 2 minutes." : r.running ? " Their running jobs finish." : ""}`);
+}
+async function pausePartner(r) {
+  const name = org(r.company);
+  const how = await ask({ title: `Pause ${name}?`, text: r.running ? `${plural(r.running, "job")} of theirs ${r.running === 1 ? "runs" : "run"} on your machines now.` : "No new jobs of theirs start until you resume.",
+    points: ["No new jobs or bookings of theirs start on your machines.", "You stay partners, and the conditions stay.", ...r.booked ? ["Bookings you agreed go on."] : [], "They are told. You can resume at any time."], choices: jobsNow(r), ok: "Pause" });
+  if (how === false) return;
+  await send("incoming", { company: r.company, paused: true, stop_jobs: how === "stop" });
+  marketNote(`${name} is paused.${how === "stop" ? " Their jobs stop in 2 minutes." : r.running ? " Their running jobs finish." : ""}`);
+}
+const resumePartner = async r => { await send("incoming", { company: r.company, paused: false }); marketNote(`${org(r.company)} can start jobs on your machines again.`); };
 const actions = (...buttons) => { const td = el("td", "", "right"); td.append(...buttons); return td; };
 // What a company states about itself, or nothing.
 const townText = p => [p.location, countryName(p.country)].filter(Boolean).join(", ");
@@ -2398,7 +2429,7 @@ const runnable = c => offers.filter(o => o.partner && o.company === c.name && ta
 function runWith(c) {
   const b = button("Run a job", () => openDeploy(0, runnable(c)[0].id), "");
   b.disabled = !runnable(c).length;
-  if (b.disabled) b.title = "None of their machines is available right now.";
+  if (b.disabled) b.title = c.paused ? "They paused sharing with you." : "None of their machines is available right now.";
   return b;
 }
 
@@ -2421,6 +2452,7 @@ function companyCard(c, preview = false) {
   name.append(el("strong", org(c.name)), el("small", places || townText(c.profile) || "Location not stated", "muted"));
   head.append(avatar(c.name, "avatar", preview ? market.logo_new || market.logo : c.logo), name);
   if (c.invited) head.append(chip("Invites you", "blue"));
+  else if (c.paused) head.append(chip("Paused", "amber"));
   else if (c.status) head.append(chip(c.status === "partner" ? "Partner" : "Request sent", c.status === "partner" ? "green" : "amber"));
 
   // Only machines that are on now count, so say that instead of "no GPU".
@@ -2512,18 +2544,17 @@ function drawMarket() {
         : actions(button("Remove badge", () => answer({ id: c.id, revoke: true }), "ghost danger"))], "");
   }
   if (me.admin) {
-    for (const id of ["tryCard", "watchCard", "mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "partnersBox", "bookingsBox"]) $(id).hidden = true;
+    for (const id of ["tryCard", "watchCard", "mTabs", "mView", "mPath", "directoryCard", "mAvailableCard", "offerBox", "bookingsBox"]) $(id).hidden = true;
     return;
   }
   // Each view has its own address, so links and the Back button work.
-  const asked = (m.incoming ?? []).filter(r => !r.accepted), selling = me.provider;
+  const selling = me.provider;
   const mayOffer = selling || me.company_admin;
   const wanted = location.hash.split("/")[2] || "companies";
-  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "partners", "bookings"].includes(wanted) ? "companies" : wanted;
+  const view = (wanted === "offer" && !mayOffer) || (wanted === "machines" && !me.consumer) || (wanted === "bookings" && !me.pricing) || !["companies", "machines", "offer", "bookings"].includes(wanted) ? "companies" : wanted;
   const go = v => { $("mNote").hidden = true; location.hash = v === "companies" ? "#/market" : "#/market/" + v; };
   const finding = view === "companies" || view === "machines";
   tabs($("mTabs"), [["companies", "Find capacity"], ...mayOffer ? [["offer", selling ? "Your offer" : "Company profile"]] : [],
-    ["partners", asked.length + invitations().length && me.company_admin ? `Partners · ${asked.length + invitations().length} to answer` : "Partners"],
     ...me.pricing ? [["bookings", toAnswer() ? `Bookings · ${toAnswer()} to answer` : "Bookings"]] : []], finding ? "companies" : view, go);
   const usable = offers.filter(o => o.partner), own = me.consumer ? deployable() : [];
   $("mView").hidden = !finding || !me.consumer;
@@ -2536,16 +2567,14 @@ function drawMarket() {
   $("directoryCard").hidden = view !== "companies";
   $("mAvailableCard").hidden = view !== "machines";
   $("offerBox").hidden = view !== "offer";
-  $("partnersBox").hidden = view !== "partners";
   $("bookingsBox").hidden = view !== "bookings";
   if (view === "companies") drawCompanies();
   if (view === "machines") drawAvailable($("mAvailable"));
   if (view === "offer") drawOffer();
-  if (view === "partners") drawPartners();
   if (view === "bookings") drawBookings();
 }
 const toAnswer = () => canManage() ? together(bookings).filter(b => b.my_turn && !lastOffer(b).refused).length : 0;
-const marketNote = text => { $("mNote").textContent = text; $("mNote").hidden = false; };
+const marketNote = text => { const note = $(route().page === "partners" ? "pNote" : "mNote"); note.textContent = text; note.hidden = false; };
 
 // ---- free tests of partners' machines ----
 let trials = [];
@@ -3125,6 +3154,8 @@ function drawPartners() {
   const m = market, admin = me.company_admin, asked = (m.incoming ?? []).filter(r => !r.accepted), using = (m.incoming ?? []).filter(r => r.accepted);
   const theirs = (m.companies ?? []).filter(c => c.status === "partner"), sent = (m.companies ?? []).filter(c => c.status === "requested" && !c.invited);
   const block = tableCard;
+  $("partnersSub").textContent = me.provider ? "Who may use your machines, and whose machines you may use." : "The companies whose machines you may use.";
+  $("invitePartner").hidden = !admin || !me.provider;
   const does = (...buttons) => { const box = el("div", "", "row-actions"); box.append(...buttons); return cell(box, "right"); };
   const shown = [
     ...block("Waiting for your answer", "Nothing of theirs runs on your machines until you accept.", asked,
@@ -3134,22 +3165,25 @@ function drawPartners() {
     ...block("Invitations for you", "Accept their conditions and you can run jobs at once.", invitations(),
       c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${me.pricing && c.price_from ? ` · from ${price2(c.price_from)} per hour` : ""}`),
         does(...admin ? [button("Decline", () => declineInvite(c)), button("Accept", () => joinInvited(c), "")] : [el("span", "Your company admin answers", "muted")])], "urgent"),
+    ...block("Companies that use your machines", "Pause a company for a while, or stop sharing with it.", using, r => [partnerCell(r.company, r, r.accepted_at ? `Partner since ${onDate(r.accepted_at)}` : "Partner"),
+      badges([...r.paused ? [chip("Paused", "amber")] : [], chip(r.running ? `${plural(r.running, "job")} running` : "No jobs running", r.running ? "green" : ""), ...r.booked ? [chip(plural(r.booked, "booking"), "blue")] : [],
+        ...me.pricing ? [chip(`${eur(r.earned)} earned in 30 days`)] : []]),
+      ...admin ? [does(r.paused ? button("Resume", () => resumePartner(r), "") : button("Pause", () => pausePartner(r)), button("Stop sharing", () => endUse(r), "ghost danger"))] : []]),
     ...block("Companies whose machines you use", "", theirs, c => [partnerCell(c.name, c, `${c.online ? plural(c.online, "machine") + " online" : "No machine online"}${c.accepted_at ? ` · partner since ${onDate(c.accepted_at)}` : ""}`),
-      ...me.consumer ? [does(runWith(c))] : [],
-      ...admin ? [dots(org(c.name), () => [["End partnership", () => endAccess(c), { danger: true }]])] : []]),
-    ...block("Companies that use your machines", "", using, r => [partnerCell(r.company, r, r.accepted_at ? `Partner since ${onDate(r.accepted_at)}` : "Partner"),
-      ...admin ? [dots(org(r.company), () => [["Stop sharing with them", () => endUse(r.company), { danger: true }]])] : []]),
+      badges(c.paused ? [chip("They paused sharing with you", "amber")] : []),
+      ...me.consumer || admin ? [does(...me.consumer ? [runWith(c)] : [], ...admin ? [button("End partnership", () => endAccess(c), "ghost danger")] : [])] : []]),
     ...block("Requests you sent", "You get an email when they answer.", sent, c => [partnerCell(c.name, c, "Waiting for their answer"),
       ...admin ? [does(button("Withdraw", () => endAccess(c)))] : []]),
   ];
   if (!shown.length) {
     const none = el("div", "", "card empty");
-    none.append(el("h2", "No partners yet"), el("p", me.provider ? "Request access to a company, or complete your offer so others can find you." : "Request access to a company to run jobs on its machines.", "muted"),
+    none.append(el("h2", "No partners yet"), el("p", me.provider ? "Invite a company to use your machines, or request access to theirs." : "Request access to a company to run jobs on its machines.", "muted"),
       button("Find capacity", () => { location.hash = "#/market"; }, ""));
     shown.push(none);
   }
   $("partnersBox").replaceChildren(...shown);
 }
+$("invitePartner").onclick = () => { location.hash = "#/market/offer"; requestAnimationFrame(() => { $("audienceName").scrollIntoView({ block: "center" }); $("audienceName").focus(); }); };
 
 for (const name of ["from", "to"]) $("offerForm").elements[name].replaceChildren(...Array.from({ length: name === "to" ? 25 : 24 }, (_, h) =>
   new Option(`${String(h).padStart(2, "0")}:00`, h)));
@@ -3763,14 +3797,15 @@ $("signupForm").onsubmit = async e => {
 function route() {
   const [, page = "overview", id] = location.hash.split("/");
   if (page === "jobs" && +id && me.consumer) return { page: "job", id: +id };
-  const allowed = ["overview", "notifications", me.consumer && "jobs", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
+  const allowed = ["overview", "notifications", me.consumer && "jobs", me.provider && "hardware", me.pricing && "billing", canTeam() && "team", canAdmin() && "admin", (me.company || me.admin) && "market", me.company && !me.admin && "partners", canCI() && "ci", (me.consumer || me.provider) && "ai", me.consumer && "storage", "settings"];
   return { page: allowed.includes(page) ? page : "overview" };
 }
 
 function draw() {
   if (!key) return;
+  if (location.hash === "#/market/partners") return location.replace("#/partners"); // its address in old emails
   const { page, id } = route();
-  for (const p of ["overview", "notifications", "jobs", "job", "hardware", "billing", "market", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
+  for (const p of ["overview", "notifications", "jobs", "job", "hardware", "billing", "market", "partners", "ci", "ai", "team", "admin", "storage", "settings"]) $("page-" + p).hidden = p !== page;
   document.querySelectorAll("nav a").forEach(a =>
     a.ariaCurrent = a.dataset.page === (page === "job" ? "jobs" : page === "team" && me.admin ? "admin" : page) ? "page" : "false");
   if (page === "overview") drawOverview();
@@ -3778,6 +3813,7 @@ function draw() {
   if (page === "hardware") drawHardware();
   if (page === "billing") run(drawBilling);
   if (page === "market") drawMarket();
+  if (page === "partners") drawPartners();
   if (page === "market" && shownPage !== location.hash && me.consumer) run(async () => {
     if (me.company) watches = await (await api("/v1/watches")).json() ?? [];
     await loadTrials();
@@ -3797,7 +3833,7 @@ function draw() {
   if (page === "job") run(() => drawJob(id));
 }
 addEventListener("hashchange", () => {
-  closeMenu(); $("banner").textContent = ""; draw();
+  closeMenu(); $("banner").textContent = ""; $("pNote").hidden = true; draw();
   if (me.consumer && route().page === "jobs") run(loadJobs);
 });
 
@@ -3848,6 +3884,7 @@ async function refresh() {
   document.querySelector('nav a[data-page="ci"]').hidden = !canCI();
   document.querySelector('nav a[data-page="ai"]').hidden = !(me.consumer || me.provider);
   document.querySelector('nav a[data-page="market"]').hidden = !(me.company || me.admin);
+  document.querySelector('nav a[data-page="partners"]').hidden = !me.company || me.admin;
   $("publicBox").hidden = !me.community;
   $("networkBox").hidden = !canManage();
   document.querySelector('nav a[data-page="billing"]').hidden = !me.pricing;
@@ -3863,22 +3900,17 @@ async function refresh() {
     $(id).title = plural(n, what) + " waiting for your answer";
     return n;
   };
-  const waiting = badgeOn("nPartners", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length + invitations().length + !!market.profile_new?.operator : 0, "partnership request")
-    + toAnswer()
+  const waiting = badgeOn("nRequests", me.company_admin ? (market.incoming ?? []).filter(r => !r.accepted).length + invitations().length : 0, "partnership request")
+    + badgeOn("nPartners", toAnswer() + !!(me.company_admin && market.profile_new?.operator), "offer or profile change")
     + badgeOn("nReviews", me.admin ? (market.reviews ?? []).filter(r => !r.approved).length + (market.profiles ?? []).filter(c => c.change && !c.change.operator).length + (market.logos ?? []).length + (market.certificates ?? []).length : 0, "profile, logo or certificate");
   // Requests of ours that were accepted since this browser last showed them.
   const partners = (market.companies ?? []).filter(c => c.status === "partner").map(c => c.name);
   const seenKey = "partners:" + me.account, stored = JSON.parse(localStorage.getItem(seenKey) || "null");
-  const onMarket = location.hash.startsWith("#/market");
-  if (!stored || onMarket) localStorage.setItem(seenKey, JSON.stringify(partners));
-  const news = stored && !onMarket ? partners.filter(p => !stored.includes(p)) : [];
-  $("nPartners").textContent = (+$("nPartners").textContent || 0) + toAnswer();
-  $("nPartners").hidden = !+$("nPartners").textContent;
-  if (toAnswer()) $("nPartners").title = "Requests and offers waiting for your answer";
-  const toSee = (+$("nReviews").textContent || 0) * !$("nReviews").hidden + news.length;
-  $("nReviews").textContent = toSee;
-  $("nReviews").hidden = !toSee;
-  if (news.length) $("nReviews").title = news.map(org).join(", ") + " accepted your request";
+  const looking = route().page === "partners" || route().page === "market";
+  if (!stored || looking) localStorage.setItem(seenKey, JSON.stringify(partners));
+  const news = stored && !looking ? partners.filter(p => !stored.includes(p)) : [];
+  badgeOn("nNews", news.length, "");
+  $("nNews").title = news.map(org).join(", ") + " accepted your request";
   const unseen = waiting + news.length + (inbox.notices ?? []).filter(n => !n.read).length;
   document.title = (unseen ? `(${unseen}) ` : "") + "ComputeMesh";
   $("nNodes").textContent = nodes.length;
@@ -4483,13 +4515,27 @@ function showCommand() {
   $("gvisorCommand").textContent = `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin} -gvisor-only`;
 }
 
+// Adding servers goes step by step; the last one, price and sharing, has its own window.
+let addStep = 0, arrived = 0;
+function showAddStep(n) {
+  addStep = n;
+  $("hardwareForm").querySelectorAll(".body > section").forEach((s, i) => s.hidden = i !== n);
+  [...$("addSteps").children].forEach((li, i) => { li.className = i < n ? "past" : ""; li.ariaCurrent = i === n ? "step" : null; li.hidden = i === 3 && !canManage(); });
+  $("addBack").hidden = !n;
+  $("addNext").hidden = n === 2;
+  $("hardwareForm").querySelector(".body").scrollTop = 0;
+}
+$("addBack").onclick = () => { showAddStep(addStep - 1); watchConnect(); };
+
 // Follows the new machines from the command until they are ready to share.
 let connectShown = "";
 function watchConnect() {
   const fresh = nodes.filter(n => ownMachine(n) && !knownNodes.has(n.id)), count = Math.max(+$("hardwareForm").elements.count.value || 1, fresh.length), waiting = count - fresh.length;
   $("connectCount").textContent = fresh.length ? `${fresh.length} of ${plural(count, "server")} connected.` : "Waiting for the first server. This page notices it by itself.";
   const ready = fresh.filter(n => n.private || (me.pricing && !n.price)).map(n => n.id);
-  $("connectShare").hidden = !ready.length || !canManage();
+  if (addStep === 1 && fresh.length > arrived && !waiting) showAddStep(2); // the last one has just come
+  arrived = fresh.length;
+  $("connectShare").hidden = addStep !== 2 || !ready.length || !canManage();
   $("connectShare").textContent = ready.length === 1 ? "Set price and share" : `Set up all ${ready.length} together`;
   $("connectShare").onclick = () => openSetup(ready);
   const steps = fresh.map(n => {
@@ -4545,15 +4591,17 @@ $("addNode").onclick = () => run(async () => {
   const f = $("hardwareForm").elements;
   knownNodes = new Set(nodes.map(n => n.id));
   connectShown = "";
+  arrived = 0;
   f.kind.value = "machine";
   f.count.value = 1;
   $("ways").open = false;
   $("localOnly").hidden = !["127.0.0.1", "localhost"].includes(location.hostname);
+  showAddStep(0);
   $("hardware").showModal();
   await makeCommand();
 });
 $("hardwareForm").oninput = e => e.target.name === "count" ? countChanged() : showCommand();
-$("hardwareForm").onsubmit = e => e.preventDefault();
+$("hardwareForm").onsubmit = e => { e.preventDefault(); if (addStep < 2) { showAddStep(addStep + 1); watchConnect(); } };
 $("copyCommand").onclick = () => run(async () => {
   await navigator.clipboard.writeText($("command").textContent);
   $("copyCommand").textContent = "Copied";

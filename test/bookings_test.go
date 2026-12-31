@@ -172,7 +172,7 @@ func TestBookings(t *testing.T) {
 	must(t, sched.Complete(ctx, l.ID, node, scheduler.Result{Success: true, Seconds: 9}, "out"))
 	near(balance(acme), 86*euro, "a job in a booking is free")
 	must(t, st.SetPrivate(ctx, peter, node, false))
-	want(st.EndPartner(ctx, *peter.ID, "acme"), store.ErrHasBooking, "ending the partnership under a booking")
+	want(st.EndPartner(ctx, *peter.ID, "acme", false), store.ErrHasBooking, "ending the partnership under a booking")
 
 	// A day offline in the first week is paid back when it is over.
 	exec(`UPDATE nodes SET last_heartbeat=now() - interval '1 hour' WHERE id=$1`, node)
@@ -397,7 +397,7 @@ func TestBookings(t *testing.T) {
 	must(t, st.SetBooking(ctx, peter, node, true, store.BookTerms{}, false))
 	id, _, err = askFor(acme, "ann", node, ask(10, 10))
 	must(t, err)
-	must(t, st.EndPartner(ctx, *peter.ID, "acme")) // ends the talks as well
+	must(t, st.EndPartner(ctx, *peter.ID, "acme", false)) // ends the talks as well
 	if b := get(acme, id); b.State != "declined" {
 		t.Fatalf("talks after the partnership: %+v", b)
 	}

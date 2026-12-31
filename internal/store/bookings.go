@@ -373,7 +373,7 @@ func lockBookable(ctx context.Context, tx pgx.Tx, node, consumer int64) (provide
 		WHERE n.id=$1 AND n.account_id <> $2 AND NOT n.removed AND n.remove_at IS NULL AND NOT n.private AND n.bookable AND n.blocked=''
 		  AND (n.isolated OR n.sandboxed) AND NOT o.suspended
 		  AND EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
-			WHERE p.accepted AND p.owner=n.account_id AND c.id=$2 AND NOT c.suspended)
+			WHERE p.accepted AND NOT p.paused AND p.owner=n.account_id AND c.id=$2 AND NOT c.suspended)
 		FOR UPDATE OF n`, node, consumer).Scan(&provider, &t.Prices, &t.Auto, &t.GroupFrom, &t.GroupOff, &schedule)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotBookable

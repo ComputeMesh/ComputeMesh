@@ -16,7 +16,7 @@ Choose **Request access**, read the terms and send the request.
 
 ![The terms to accept before a request is sent.](/example-request.png)
 
-They find it under **Marketplace, Partners** and accept or decline. Where the server sends email, both sides are told. You ask each company only once.
+They find it under **Partners** and accept or decline. Where the server sends email, both sides are told. You ask each company only once.
 
 ## 3. Run the job
 

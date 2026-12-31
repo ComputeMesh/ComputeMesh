@@ -37,6 +37,26 @@ For all others you do not appear: no profile, no machines, also not without your
 - **Partners keep their access**, and a company that has already asked still sees you until you answer.
 - A change works at once and needs no new approval by the operator.
 
+## Pause or stop sharing
+
+**Partners** in the menu shows the companies that use your machines, with their running jobs, their bookings and what you earned from them in the last 30 days. A company admin can pause a company or stop sharing with it.
+
+![Pause: no new jobs, you stay partners, resume at any time. Stop sharing: the partnership ends, and the company has to ask again.](/partner-stop.svg)
+
+If jobs of that company run at that moment, you choose what happens to them:
+
+- **Let them finish.** You are paid until they end.
+- **Stop them in 2 minutes.** The company sees a countdown to save its files. Then the jobs wait for another machine and start again there. You are not paid for these runs, and the company does not pay for them.
+
+What else to know:
+
+- **The company is told** in ComputeMesh, and by email if the server sends email.
+- **Bookings go on during a pause**, because you agreed to them. New ones are not possible. To stop sharing with a company that has a booking, the booking has to be over or [ended](./bookings) first.
+- **Resume** during the 2 minutes, and the jobs keep running.
+- A company you stopped sharing with can send a new request. You decide again.
+
+You can leave from the other side too: under **Companies whose machines you use**, choose **End partnership**.
+
 ## Changing a price
 
 - A **lower** price applies to the next job.

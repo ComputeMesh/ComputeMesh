@@ -34,6 +34,7 @@ type Company struct {
 	Logo        string       `json:"logo"`            // its hash; "" is none
 	Certificate *Certificate `json:"certificate"`     // of its data centre, checked by the operator; nil: none
 	Invited     bool         `json:"invited"`         // it invited the caller, who has not answered
+	Paused      bool         `json:"paused"`          // it takes no new jobs from the caller for now
 }
 
 // Card counts one kind of graphics card. The model is empty when unknown.
@@ -83,6 +84,10 @@ type Request struct {
 	AcceptedAt  *time.Time `json:"accepted_at"`
 	Profile     Profile    `json:"profile"`
 	Logo        string     `json:"logo"`
+	Paused      bool       `json:"paused"`  // it starts no new jobs here for now
+	Running     int        `json:"running"` // its jobs on the owner's machines now, without those of bookings
+	Booked      int        `json:"booked"`  // its bookings that go on or are agreed
+	Earned      int64      `json:"earned"`  // from it in the last 30 days, after the fee
 }
 
 // ErrTermsChanged means the provider changed its terms after they were read.
@@ -136,7 +141,7 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 		ARRAY(SELECT DISTINCT country FROM nodes n WHERE `+usable+` AND country <> '' ORDER BY 1),
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.state='ended' AND NOT b.broken)::int,
 		(SELECT count(*) FROM bookings b WHERE b.provider=a.id AND b.broken)::int, `+logoHash("a.logo")+`, `+validCert+`,
-		lower($2) = ANY(v.allowed) AND p.accepted IS NOT TRUE
+		lower($2) = ANY(v.allowed) AND p.accepted IS NOT TRUE, COALESCE(p.paused, false)
 		FROM accounts a JOIN listings v ON v.account_id=a.id
 		LEFT JOIN partners p ON p.owner=a.id AND p.company=$2
 		WHERE ((v.listed AND v.approved AND NOT hidden_from(a.id, $1)) OR p.owner IS NOT NULL) AND a.id IS DISTINCT FROM $1
@@ -165,7 +170,14 @@ func (s *Store) Market(ctx context.Context, u User) (m Market, err error) {
 	}
 	rows, err = s.DB.Query(ctx, `SELECT company, accepted, agreement, requested_at, accepted_at,
 		COALESCE((SELECT profile FROM accounts a WHERE a.external_id = 'company:' || p.company), '{}'),
-		COALESCE((SELECT encode(sha256(logo), 'hex') FROM accounts a WHERE a.external_id = 'company:' || p.company), '')
+		COALESCE((SELECT encode(sha256(logo), 'hex') FROM accounts a WHERE a.external_id = 'company:' || p.company), ''), paused,
+		(SELECT count(*) FROM leases l JOIN jobs j ON j.id=l.job_id JOIN nodes n ON n.id=l.node_id JOIN accounts c ON c.id=j.account_id
+			WHERE l.active AND n.account_id=p.owner AND c.external_id = 'company:' || p.company AND j.booking_id IS NULL)::int,
+		(SELECT count(*) FROM bookings b JOIN accounts c ON c.id=b.consumer
+			WHERE b.provider=p.owner AND c.external_id = 'company:' || p.company AND b.state='booked' AND b.ends_at > now())::int,
+		(SELECT COALESCE(sum(e.amount), 0) FROM ledger e LEFT JOIN jobs j ON j.id=e.job_id LEFT JOIN bookings b ON b.id=e.booking_id
+			JOIN accounts c ON c.id=COALESCE(j.account_id, b.consumer)
+			WHERE e.account_id=p.owner AND e.kind='earning' AND e.created_at > now() - interval '30 days' AND c.external_id = 'company:' || p.company)::bigint
 		FROM partners p WHERE owner=$1 ORDER BY accepted, company`, u.ID)
 	if err != nil {
 		return m, err
@@ -320,11 +332,17 @@ func (s *Store) AcceptPartner(ctx context.Context, owner int64, company, by stri
 }
 
 // EndPartner declines, withdraws or ends a partnership. An invitation ends with
-// it, or the company could come back by itself.
-func (s *Store) EndPartner(ctx context.Context, owner int64, company string) error {
+// it, or the company could come back by itself. Its running jobs finish, unless
+// stop is set: then they get the usual notice.
+func (s *Store) EndPartner(ctx context.Context, owner int64, company string, stop bool) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if err := leavePartner(ctx, tx, owner, company); err != nil {
 			return err
+		}
+		if stop {
+			if err := stopRuns(ctx, tx, owner, company); err != nil {
+				return err
+			}
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM partners WHERE owner=$1 AND company=$2`, owner, company)
 		if err == nil && tag.RowsAffected() == 0 {
@@ -335,6 +353,57 @@ func (s *Store) EndPartner(ctx context.Context, owner int64, company string) err
 		}
 		return err
 	})
+}
+
+// PausePartner lets no new jobs of a partner start on the owner's machines, or
+// lets them start again. Bookings are agreed, so they go on. stop also ends the
+// partner's running jobs after the usual notice; going on in time takes that back.
+func (s *Store) PausePartner(ctx context.Context, owner int64, company string, paused, stop bool) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var was bool
+		var name string
+		err := tx.QueryRow(ctx, `SELECT p.paused, a.name FROM partners p JOIN accounts a ON a.id=p.owner
+			WHERE p.owner=$1 AND p.company=$2 AND p.accepted FOR UPDATE OF p`, owner, company).Scan(&was, &name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if was != paused {
+			title, text := " paused sharing with you", "New jobs do not start on their machines for now. Bookings go on, and you stay partners."
+			if !paused {
+				title, text = " shares with you again", "Your jobs can run on their machines as before."
+			}
+			if _, err := tx.Exec(ctx, `WITH p AS (UPDATE partners SET paused=$3 WHERE owner=$1 AND company=$2)
+				INSERT INTO notices (account_id, node_id, kind, title, text, mailed)
+				SELECT id, 0, 'partner', $4, $5, false FROM accounts WHERE external_id='company:' || $2`, owner, company, paused, CompanyLabel(name)+title, text); err != nil {
+				return err
+			}
+		}
+		if paused && stop {
+			return stopRuns(ctx, tx, owner, company)
+		}
+		if !paused {
+			_, err = tx.Exec(ctx, `UPDATE leases l SET stop_at=NULL FROM jobs j, nodes n, accounts c
+				WHERE l.active AND l.stop_at > now() AND j.id=l.job_id AND n.id=l.node_id AND n.account_id=$1
+				  AND c.id=j.account_id AND c.external_id='company:' || $2`, owner, company)
+		}
+		return err
+	})
+}
+
+// stopRuns ends a company's running jobs on the owner's machines after the usual
+// notice, and says so. Those of a booking are paid for and stay.
+func stopRuns(ctx context.Context, tx pgx.Tx, owner int64, company string) error {
+	_, err := tx.Exec(ctx, `WITH hit AS (
+		UPDATE leases l SET stop_at=now() + $3::interval FROM jobs j, nodes n, accounts c
+		WHERE l.active AND l.stop_at IS NULL AND j.id=l.job_id AND n.id=l.node_id AND n.account_id=$1
+		  AND c.id=j.account_id AND c.external_id='company:' || $2 AND j.booking_id IS NULL AND j.trial_node IS NULL
+		RETURNING j.id AS job, j.account_id, l.node_id, l.stop_at)
+		INSERT INTO notices (account_id, node_id, kind, text)
+		SELECT account_id, node_id, 'ending', format('The owner of machine #%s stops sharing with you. Job #%s stops at %s UTC and moves to another machine.',
+			node_id, job, to_char(stop_at AT TIME ZONE 'UTC', 'HH24:MI:SS')) FROM hit`, owner, company, TakeBackNotice)
+	return err
 }
 
 // changed reports ErrNotFound when a statement touched nothing.

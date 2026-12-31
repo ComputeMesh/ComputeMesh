@@ -143,7 +143,7 @@ func TestAudience(t *testing.T) {
 	}
 	// Ending it ends the invitation too, or the company could come back by itself.
 	must(t, st.SetListing(ctx, *owner.ID, "servers", true, who("research")))
-	must(t, st.EndPartner(ctx, *owner.ID, "research"))
+	must(t, st.EndPartner(ctx, *owner.ID, "research", false))
 	if err := st.RequestPartner(ctx, *owner.ID, "research", "x", 0); !errors.Is(err, store.ErrNotFound) || sees(friend) {
 		t.Fatal("came back after the partnership ended: ", err)
 	}
@@ -156,7 +156,7 @@ func TestAudience(t *testing.T) {
 			t.Fatal(company, joined, err)
 		}
 	}
-	must(t, st.EndPartner(ctx, *owner.ID, "sales"))
+	must(t, st.EndPartner(ctx, *owner.ID, "sales", false))
 
 	// Opening it to all shows it, and its machine takes public jobs again.
 	must(t, st.SetListing(ctx, *owner.ID, "servers", true, &store.Audience{}))

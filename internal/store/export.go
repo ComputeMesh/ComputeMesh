@@ -16,7 +16,7 @@ var exported = []struct{ name, sql string }{
 	{"offer", `SELECT about, listed, approved, terms, terms_version, restricted, allowed AS visible_to FROM listings WHERE account_id=$1 AND $2::text IS NOT NULL`},
 	{"providers", `SELECT a.name AS company, p.accepted, p.agreement, p.requested_by, p.requested_at, p.accepted_at
 		FROM partners p JOIN accounts a ON a.id=p.owner WHERE p.company=$2 AND p.owner<>$1 ORDER BY a.name`},
-	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at
+	{"consumers", `SELECT company, accepted, agreement, requested_at, accepted_by, accepted_at, paused
 		FROM partners WHERE owner=$1 AND $2::text IS NOT NULL ORDER BY company`},
 	{"machines", `SELECT id, owner AS name, added_by, removed, arch, cpu, mem_mb, disk_mb, gpus, gpu_model, gpu_mem_mb, isolated, sandboxed, spot_only, trials, public_ip,
 		private, price, spot_price, bookable, book_auto, book_prices, book_many, book_off, pool AS group_name, schedule, country, green, verified, ssh_host, ssh_port, checked, checked_at, maint_from, maint_to, maint_note

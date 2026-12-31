@@ -245,6 +245,8 @@ label.check input{width:auto}
 .avatar.danger,button.danger-fill{background:var(--bad);border-color:var(--bad);color:#fff}
 #askPoints{margin:0;padding:12px 12px 12px 30px;background:var(--bg);border-radius:10px;font-size:13px}
 #ask .consent{margin:0}
+#askChoice{border:0;margin:0;padding:0;display:grid;gap:8px}
+#askChoice[hidden]{display:none}
 #ask:has(#askAccept:required:invalid) #askOk{opacity:.5}
 .busy{color:var(--warn)}
 #mAvailableCard{margin-bottom:16px}
@@ -978,3 +980,21 @@ td .diff{min-width:230px}
 #own .lead{max-width:720px;margin:0 auto 24px;text-align:center;color:var(--muted)}
 #own .more{margin:20px 0 0;text-align:center}
 #own .more a{color:var(--accent)}
+
+/* Partners on a phone: name, numbers and buttons under each other */
+@media (max-width: 700px) {
+  #partnersBox tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  #partnersBox tr:last-child { border-bottom: 0; }
+  #partnersBox td { border: 0; flex-basis: 100%; white-space: normal; text-align: left; }
+  #partnersBox .row-actions { justify-content: flex-start; }
+}
+
+/* Where one is in a window with several steps */
+.stepBar { list-style: none; counter-reset: step; display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; flex-basis: 100%; font-size: 13px; color: var(--muted); }
+.stepBar li { counter-increment: step; display: flex; align-items: center; gap: 8px; }
+.stepBar li[hidden] { display: none; }
+.stepBar li::before { content: counter(step); width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; font-size: 12px; font-weight: 700; }
+.stepBar li.past::before { content: "✓"; border-color: var(--ok); color: var(--ok); }
+.stepBar li[aria-current] { color: var(--text); font-weight: 600; }
+.stepBar li[aria-current]::before { background: var(--accent); border-color: var(--accent); color: #fff; }
+#hardware header { flex-wrap: wrap; }

@@ -768,6 +768,9 @@ def simple():
         ("window", "Demo", "no setup", SLATE, ("Needs Go", "Jobs are simulated", "Nothing is kept")),
         ("box", "On your computer", "several minutes", BLUE, ("Needs Docker", "Real jobs, one account", "Only you can reach it")),
         ("globe", "Your own server", "for companies", TEAL, ("Needs a domain", "HTTPS and sign-in", "Several companies"))))
+    columns("partner-stop", "Pause a company or stop sharing with it", (
+        ("schedule", "Pause", "for a while", BLUE, ("No new jobs or bookings", "Agreed bookings go on", "You stay partners", "Resume at any time")),
+        ("lock", "Stop sharing", "for good", SLATE, ("No new jobs or bookings", "Any booking must be over first", "The partnership ends", "The company has to ask again"))), "Either way you choose: running jobs finish, or stop after 2 minutes.")
     columns("fits", "What fits ComputeMesh and what does not", (
         ("policy", "A good fit", "work with a beginning and an end", TEAL, ("Documents, data, audio, video", "Prompts and fine-tuning", "Your own scripts and containers", "Work by hand, for hours")),
         ("filter", "Not today", "use something else", SLATE, ("Websites that must stay up", "Databases that keep data", "Highly sensitive data", "Training large models from scratch"))))

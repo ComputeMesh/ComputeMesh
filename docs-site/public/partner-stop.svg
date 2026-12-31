@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 226" width="760" height="226" role="img" aria-label="Pause a company or stop sharing with it" font-family="Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"><title>Pause a company or stop sharing with it</title><rect width="760" height="226" fill="#fff"/>
+<rect x="14.0" y="14" width="359.0" height="178" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="14.0" y="14" width="359.0" height="4" rx="2" fill="#1257d6" stroke="#1257d6" stroke-width="1.2"/>
+<rect x="387.0" y="14" width="359.0" height="178" rx="8" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="387.0" y="14" width="359.0" height="4" rx="2" fill="#475569" stroke="#475569" stroke-width="1.2"/>
+<rect x="28.0" y="32" width="38" height="38" rx="6.1" fill="#1257d6"/><path transform="translate(36.0 40.0) scale(0.918)" d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="76.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Pause</text>
+<text x="76.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">for a while</text>
+<circle cx="33.0" cy="97.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">No new jobs or bookings</text>
+<circle cx="33.0" cy="122.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Agreed bookings go on</text>
+<circle cx="33.0" cy="147.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">You stay partners</text>
+<circle cx="33.0" cy="172.5" r="3" fill="#1257d6"/>
+<text x="48.0" y="177" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Resume at any time</text>
+<rect x="401.0" y="32" width="38" height="38" rx="6.1" fill="#475569"/><path transform="translate(409.0 40.0) scale(0.918)" d="M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="449.0" y="48" font-size="14.5" fill="#0f172a" font-weight="650" text-anchor="start">Stop sharing</text>
+<text x="449.0" y="66" font-size="12" fill="#526077" font-weight="400" text-anchor="start">for good</text>
+<circle cx="406.0" cy="97.5" r="3" fill="#475569"/>
+<text x="421.0" y="102" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">No new jobs or bookings</text>
+<circle cx="406.0" cy="122.5" r="3" fill="#475569"/>
+<text x="421.0" y="127" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">Any booking must be over first</text>
+<circle cx="406.0" cy="147.5" r="3" fill="#475569"/>
+<text x="421.0" y="152" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">The partnership ends</text>
+<circle cx="406.0" cy="172.5" r="3" fill="#475569"/>
+<text x="421.0" y="177" font-size="12.5" fill="#0f172a" font-weight="400" text-anchor="start">The company has to ask again</text>
+<text x="380.0" y="214" font-size="12.5" fill="#526077" font-weight="400" text-anchor="middle">Either way you choose: running jobs finish, or stop after 2 minutes.</text>
+</svg>

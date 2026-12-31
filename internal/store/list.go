@@ -261,6 +261,7 @@ func (s *Store) Offers(ctx context.Context, u User) ([]Offer, error) {
 		FROM nodes n WHERE NOT removed AND (remove_at IS NULL OR remove_at > now())
 		AND (reclaim_at IS NULL OR reclaim_at > now() OR EXISTS (SELECT 1 FROM leases l JOIN jobs j ON j.id=l.job_id WHERE l.node_id=n.id AND l.active AND j.account_id=$1)) AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id = n.account_id AND x.suspended) AND (isolated OR sandboxed) AND (NOT private OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now())) AND NOT paused AND blocked='' AND last_heartbeat > now() - interval '30 seconds'
 		AND account_id IS DISTINCT FROM $1 AND (NOT $2 OR price > 0)
+		AND (NOT paused_for(n.account_id, $1) OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.starts_at <= now() AND b.ends_at > now()))
 		AND (NOT hidden_from(n.account_id, $1) OR EXISTS (SELECT 1 FROM bookings b WHERE b.node_id=n.id AND b.consumer=$1 AND b.state='booked' AND b.ends_at > now())) ORDER BY cpu DESC, mem_mb DESC`, u.ID, s.Pricing != nil)
 	if err != nil {
 		return nil, err
@@ -386,7 +387,7 @@ func (s *Store) RemovePartner(ctx context.Context, u User, node int64, company s
 	} else if err != nil {
 		return err
 	}
-	return s.EndPartner(ctx, owner, company)
+	return s.EndPartner(ctx, owner, company, false)
 }
 
 // BlockNode stops a machine from taking jobs, for the reason given, or lets it
@@ -419,7 +420,8 @@ func manages(u User) bool { return u.Admin() || !u.Company || u.CompanyAdmin }
 // machine stops every job; taking it back, only other companies' interruptible ones.
 // A job of a booking ends with it, and any other gives way when a booking starts;
 // both are known two minutes before. So is maintenance, which stops every job.
-const EndsAt = `LEAST(n.remove_at, CASE WHEN n.maint_to > now() AND n.maint_from <= now() + interval '2 minutes' THEN n.maint_from END, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END,
+// The owner can also stop one company's runs (l).
+const EndsAt = `LEAST(n.remove_at, l.stop_at, CASE WHEN n.maint_to > now() AND n.maint_from <= now() + interval '2 minutes' THEN n.maint_from END, CASE WHEN j.interruptible AND j.account_id IS DISTINCT FROM n.account_id THEN n.reclaim_at END,
 	CASE WHEN j.booking_id IS NOT NULL THEN (SELECT b.ends_at FROM bookings b WHERE b.id=j.booking_id AND b.ends_at <= now() + interval '2 minutes'
 		-- unless the consumer has booked the days that follow
 		AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.node_id=b.node_id AND x.consumer=b.consumer AND x.state='booked' AND x.starts_at=b.ends_at AND x.id<>b.id))

@@ -21,6 +21,7 @@ type candidate struct {
 	oldAgent, needsList                        bool // about the addresses that may connect
 	spotOnly, taken, leaving                   bool // the owner's choice for the machine
 	underWork                                  bool
+	hold                                       bool   // the owner paused the job's company
 	booking, spread, bookedOut                 bool   // the job's own booking; somebody else's
 	breach                                     string // of the agreement with the machine's owner
 }
@@ -64,7 +65,8 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 		COALESCE(n.remove_at IS NOT NULL, false),
 		COALESCE(j.allow_ips <> '{}' AND NOT n.firewall, false),
 		COALESCE(n.require_allow AND j.allow_ips = '{}' AND (j.ssh_key <> '' OR j.web_port > 0), false),
-		j.booking_id IS NOT NULL, j.spread, COALESCE(`+bookedOut+`, false), COALESCE(`+underWork+`, false)
+		j.booking_id IS NOT NULL, j.spread, COALESCE(`+bookedOut+`, false), COALESCE(`+underWork+`, false),
+		COALESCE(paused_for(n.account_id, j.account_id), false)
 		FROM jobs j LEFT JOIN nodes n ON n.id = j.target_node OR (j.target_node IS NULL AND NOT n.removed)
 		WHERE j.state = 'pending' AND j.id = ANY($1)`, jobs, s.Share, s.Community, s.Pricing != nil)
 	if err != nil {
@@ -73,11 +75,11 @@ func (s Scheduler) Waiting(ctx context.Context, jobs []int64) (map[int64]string,
 	found := map[int64][]candidate{}
 	var c candidate
 	_, err = pgx.ForEachRow(rows, []any{&c.job, &c.target, &c.node, &c.cpu, &c.mem, &c.disk, &c.gpus, &c.arch,
-		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving, &c.oldAgent, &c.needsList, &c.booking, &c.spread, &c.bookedOut, &c.underWork},
+		&c.removed, &c.private, &c.partner, &c.isolation, &c.fits, &c.priced, &c.price, &c.online, &c.paused, &c.busy, &c.first, &c.same, &c.missing, &c.elsewhere, &c.holding, &c.far, &c.breach, &c.noSSH, &c.spotOnly, &c.taken, &c.leaving, &c.oldAgent, &c.needsList, &c.booking, &c.spread, &c.bookedOut, &c.underWork, &c.hold},
 		func() error {
 			if c.booking { // agreed with the owner, whatever else they set
 				c.partner, c.priced, c.price = true, true, true
-				c.private, c.spotOnly, c.taken, c.breach = false, false, false, ""
+				c.private, c.spotOnly, c.taken, c.hold, c.breach = false, false, false, false, ""
 			}
 			found[c.job] = append(found[c.job], c)
 			return nil
@@ -119,6 +121,8 @@ func reason(list []candidate) string {
 			return m + "is limited to its owner." + again
 		case !c.partner:
 			return m + "is no longer shared with you. Check Marketplace."
+		case c.hold:
+			return m + "takes no new jobs from your company for now: its owner paused sharing. The job starts when they go on." + again
 		case c.spotOnly:
 			return m + "takes Spot jobs only." + again
 		case c.taken:
@@ -160,6 +164,7 @@ func reason(list []candidate) string {
 		none string
 	}{
 		{func(c candidate) bool { return !c.removed && !c.private && c.partner }, "No machine is available to you. Add your own, or find a partner in Marketplace."},
+		{func(c candidate) bool { return !c.hold }, "The partners whose machines you use paused sharing with your company. The job starts when they go on, or on another machine."},
 		{func(c candidate) bool { return !c.spotOnly }, "The machines available to you take Spot jobs only. Clone the job and choose Spot."},
 		{func(c candidate) bool { return c.isolation }, "No machine available to you offers the isolation level this job requires."},
 		{func(c candidate) bool { return !c.noSSH }, "No machine available to you offers SSH and web apps."},

@@ -741,3 +741,13 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS profile_new jsonb;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS trials boolean NOT NULL DEFAULT false;
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS trial_node bigint;
 CREATE INDEX IF NOT EXISTS jobs_trials ON jobs (account_id, trial_node) WHERE trial_node IS NOT NULL;
+
+-- A provider can pause a partner: the partnership and its terms stay, but no new
+-- job of that company starts on the provider's machines. Bookings go on.
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false;
+CREATE OR REPLACE FUNCTION paused_for(owner bigint, viewer bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company
+    WHERE p.owner = $1 AND p.paused AND c.id = $2)
+$$;
+-- The provider stops this one run then, because it pauses or leaves the company.
+ALTER TABLE leases ADD COLUMN IF NOT EXISTS stop_at timestamptz;

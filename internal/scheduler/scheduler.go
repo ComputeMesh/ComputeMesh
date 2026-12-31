@@ -133,6 +133,7 @@ func (s Scheduler) Claim(ctx context.Context, node int64) (store.Lease, error) {
 			  AND NOT `+bookedOut+` AND NOT `+underWork+` AND (j.booking_id IS NULL OR `+inBooking+`) AND NOT ($4 AND `+unpaid+`)
 			  AND ((j.booking_id IS NOT NULL AND (n.isolated OR (n.sandboxed AND j.allow_standard))) OR ($2 AND (n.isolated OR (n.sandboxed AND j.allow_standard)) AND NOT n.private AND ((j.public AND $3 AND NOT hidden_from(n.account_id, j.account_id)) OR (n.account_id IS NULL OR EXISTS (SELECT 1 FROM partners p JOIN accounts c ON c.external_id = 'company:' || p.company WHERE p.accepted AND p.owner = n.account_id AND c.id = j.account_id
 				AND terms_breach(p.agreement, now(), j.timeout_s, price_for(n.id, j.account_id, false), n.country, n.isolated) = '')))) OR j.account_id IS NOT DISTINCT FROM n.account_id)
+			  AND (j.booking_id IS NOT NULL OR NOT paused_for(n.account_id, j.account_id))
 			  -- with billing on, a machine without a price takes its owner's jobs only
 			  AND (NOT $4 OR j.account_id IS NULL OR j.account_id IS NOT DISTINCT FROM n.account_id OR n.price > 0 OR j.booking_id IS NOT NULL)
 			  AND (j.rate IS NULL OR j.target_node = n.id OR j.account_id IS NOT DISTINCT FROM n.account_id

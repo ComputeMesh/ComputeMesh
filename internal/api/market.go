@@ -135,7 +135,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 	var err error
 	switch {
 	case req.End:
-		err = s.Sched.EndPartner(r.Context(), req.Owner, u.Account)
+		err = s.Sched.EndPartner(r.Context(), req.Owner, u.Account, false)
 		if errors.Is(err, store.ErrNotFound) {
 			err = s.Sched.DeclineInvite(r.Context(), req.Owner, u.Account)
 		}
@@ -167,25 +167,35 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, u store.User) {
 		} else {
 			s.tellAdmins(r.Context(), owner, message{subject: store.CompanyLabel(u.Account) + " asks to use your machines",
 				text:   "They would like to run their jobs on the machines you offer. Nothing runs until you accept.\n" + fact("Company", store.CompanyLabel(u.Account)) + fact("Status", "Waiting for your answer"),
-				button: "Review request", page: "market/partners"})
+				button: "Review request", page: "partners"})
 		}
 	}
 }
 
-// answer accepts a request, or declines or ends it. The owner is always the caller.
+// answer accepts a request, declines or ends it, or pauses a partner. The owner is always the caller.
 func (s *Server) answer(w http.ResponseWriter, r *http.Request, u store.User) {
 	var req struct {
 		Company string `json:"company"`
 		Accept  bool   `json:"accept"`
 		Terms   bool   `json:"terms"`
+		Paused  *bool  `json:"paused"`    // sent alone: pause a partner, or go on
+		Stop    bool   `json:"stop_jobs"` // when pausing or ending: also its running jobs, after the notice
 	}
 	if !decode(w, r, &req) {
+		return
+	}
+	if req.Paused != nil {
+		if req.Accept {
+			http.Error(w, "accept a company first, then pause it", http.StatusBadRequest)
+		} else if err := s.Sched.PausePartner(r.Context(), *u.ID, req.Company, *req.Paused, req.Stop); err != nil {
+			fail(w, err)
+		}
 		return
 	}
 	var err error
 	switch {
 	case !req.Accept:
-		err = s.Sched.EndPartner(r.Context(), *u.ID, req.Company)
+		err = s.Sched.EndPartner(r.Context(), *u.ID, req.Company, req.Stop)
 	case !req.Terms:
 		http.Error(w, terms, http.StatusBadRequest)
 		return

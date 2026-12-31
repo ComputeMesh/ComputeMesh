@@ -47,11 +47,11 @@ Normal jobs need no incoming port. ComputeMesh does not use port 22, and never c
 
 ## Add servers
 
-Choose **Add servers**, say how many, then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 24 hours. Keep it private, since whoever has it can add a machine to your company. To add many at once, **Do it from your own computer over SSH** shows a loop.
+Choose **Add servers**, say how many, and choose **Next**. Then run the command shown on each of them. It is the same command for all: for one server it works once, within an hour, and for several it works for that number, within 24 hours. Keep it private, since whoever has it can add a machine to your company. To add many at once, **Do it from your own computer over SSH** shows a loop.
 
 Each server finds out by itself what it is and which protection it can run, reports its own size and by default offers half. If the machine runs on renewable energy, tick that first: consumers then see a green leaf. See [Supported platforms](./platforms) for what each kind of machine needs.
 
-Leave the panel open to follow them: connected, protection chosen, tested, network checked. Then **Set up all together** gives them one price, country and private network group, and shares them. You can do the same later: tick servers in **Hardware** and choose **Set up together**.
+The next step follows them: connected, protection chosen, tested, network checked. You can close the window meanwhile. Then **Set price and share**, or **Set up all together** for several, gives them one price, country and private network group, and shares them. You can do the same later: tick servers in **Hardware** and choose **Set up together**.
 
 **Hardware** shows for each server the one thing to do next, such as **Set a price** or **Open port 22001**.
 
