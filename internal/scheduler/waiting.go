@@ -128,7 +128,7 @@ func reason(list []candidate) string {
 		case c.taken:
 			return m + "was taken back by its owner. The job starts when it is shared again." + again
 		case c.breach != "":
-			return m + "is shared under an agreement that allows " + c.breach + "."
+			return m + "cannot take this job. The conditions you agreed on with its owner: " + c.breach + "." + again
 		case !c.isolation:
 			return m + "does not offer the isolation level this job requires." + again
 		case c.noSSH:
@@ -193,7 +193,7 @@ func reason(list []candidate) string {
 		}
 		if len(left) == 0 {
 			if step.none == "" {
-				return "The agreement with the machine's owner allows " + list[0].breach + "."
+				return "The conditions you agreed on with the owners of these machines do not allow it now. For machine #" + fmt.Sprint(list[0].node) + ": " + list[0].breach + "."
 			}
 			return step.none
 		}

@@ -190,7 +190,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrStorageInUse):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrOldAgent), errors.Is(err, store.ErrCannotFinish),
-		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy):
+		errors.Is(err, store.ErrTrialDone), errors.Is(err, store.ErrTrialAgain), errors.Is(err, store.ErrTrialBusy), errors.Is(err, store.ErrTrialTerms):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, store.ErrBookedThen), errors.Is(err, store.ErrFewFree), errors.Is(err, store.ErrNotTogether), errors.Is(err, store.ErrGroupSmall), errors.Is(err, store.ErrGroupBusy), errors.Is(err, store.ErrBookingOver), errors.Is(err, store.ErrBookedOut), errors.Is(err, store.ErrOfferOld),
 		errors.Is(err, store.ErrOneTry), errors.Is(err, store.ErrOneRequest), errors.Is(err, store.ErrBuyerFunds), errors.Is(err, store.ErrOnDemandRuns),

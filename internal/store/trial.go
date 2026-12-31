@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ var (
 	ErrNoTrial    = errors.New("free tests are not offered on this machine now: its owner may not allow them, or it is offline")
 	ErrTrialDone  = errors.New("your company has tested this machine already: one free test every 30 days")
 	ErrTrialAgain = errors.New("three tests of this machine did not finish today: try again tomorrow, or ask its owner")
+	ErrTrialTerms = errors.New("the conditions you agreed on with the owner do not allow a test of this machine now")
 	ErrTrialBusy  = errors.New("this machine is busy, booked or in maintenance: test it when it is free")
 )
 
@@ -47,6 +49,15 @@ func mayTry(ctx context.Context, tx pgx.Tx, j Job) error {
 	// The lock makes two tests asked for at the same moment count each other.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE`, j.AccountID); err != nil {
 		return err
+	}
+	var breach string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT terms_breach(p.agreement, now(), $3, price_for(n.id, $1, false), n.country, n.isolated)
+		FROM nodes n JOIN partners p ON p.owner = n.account_id AND p.accepted JOIN accounts c ON c.external_id = 'company:' || p.company
+		WHERE n.id = $2 AND c.id = $1), '')`, j.AccountID, j.Target, j.TimeoutS).Scan(&breach); err != nil {
+		return err
+	}
+	if breach != "" {
+		return fmt.Errorf("%w: %s", ErrTrialTerms, breach)
 	}
 	var done, lately bool
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(state NOT IN ('failed','cancelled')), false), count(*) FILTER (WHERE created_at > now() - interval '1 day') >= 3

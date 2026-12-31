@@ -417,6 +417,13 @@ func TestTrust(t *testing.T) {
 		}
 		must(t, st.Cancel(ctx, paid.ID))
 
+		// Conditions that no job can meet refuse the test at once, and say why.
+		exec(`UPDATE partners SET agreement='{"countries":["XX"]}' WHERE owner=$1`, *peter.ID)
+		if code, out := call("cm_try", "POST", "/v1/trials", map[string]any{"node_id": m}); code != 409 || !strings.Contains(out, "only machines in XX") {
+			t.Fatal("against the conditions: ", code, out)
+		}
+		exec(`UPDATE partners SET agreement=NULL WHERE owner=$1`, *peter.ID)
+
 		id := try("cm_try", 200, "the first")
 		try("cm_try", 409, "a second while the first waits")
 		j, err := st.Job(ctx, id)

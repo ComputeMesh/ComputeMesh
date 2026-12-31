@@ -1249,6 +1249,15 @@ func TestTerms(t *testing.T) {
 		}
 	}
 
+	// Every reason is named, not only the first.
+	var all string
+	must(t, st.DB.QueryRow(ctx, `SELECT terms_breach('{"vm_only":true,"countries":["DE","NL"],"days":[0,6],"max_price":5,"max_minutes":1,"from":8,"to":18}', '2026-01-07T23:00:00Z', 61, 10, 'IE', false)`).Scan(&all))
+	for _, part := range []string{"virtual machine isolation", "only machines in DE, NL, and this one is in IE", "€0.00", "up to 1 min", "Sunday, Saturday", "from 8:00 to 18:00"} {
+		if !strings.Contains(all, part) {
+			t.Errorf("%q is missing in %q", part, all)
+		}
+	}
+
 	sched := scheduler.Scheduler{Store: st, Share: true}
 	a, err := st.SSOAccount(ctx, "company:a", "a")
 	must(t, err)
@@ -1283,7 +1292,7 @@ func TestTerms(t *testing.T) {
 	}
 	why, err := sched.Waiting(ctx, []int64{long})
 	must(t, err)
-	if !strings.Contains(why[long], "shorter time limit") {
+	if !strings.Contains(why[long], "time limit of up to 1 min") {
 		t.Fatalf("reason: %q", why[long])
 	}
 	job.TimeoutS = 60

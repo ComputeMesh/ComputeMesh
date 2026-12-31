@@ -399,22 +399,25 @@ CREATE OR REPLACE FUNCTION hidden_from(owner bigint, viewer bigint) RETURNS bool
 $$;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_by text;
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS accepted_at timestamptz;
--- Why a partner's job may not start on a machine under an agreement; '' if it may.
+CREATE OR REPLACE FUNCTION euros(v bigint) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+	SELECT '€' || to_char(v / 1000000.0, 'FM999999990.0099')
+$$;
+-- Every reason why a partner's job may not start on a machine under an agreement; '' if it may.
 CREATE OR REPLACE FUNCTION terms_breach(t jsonb, at timestamptz, seconds integer, price bigint, country text, isolated boolean)
 RETURNS text LANGUAGE sql STABLE AS $$
-	SELECT CASE
-		WHEN t IS NULL THEN ''
-		WHEN COALESCE((t->>'vm_only')::boolean, false) AND NOT isolated THEN 'only virtual machine isolation'
-		WHEN jsonb_typeof(t->'countries') = 'array' AND t->'countries' <> '[]' AND NOT (t->'countries') ? country THEN 'only machines in the agreed countries'
-		WHEN COALESCE((t->>'max_price')::bigint, 0) > 0 AND price > (t->>'max_price')::bigint THEN 'only machines up to the agreed hourly price'
-		WHEN COALESCE((t->>'max_minutes')::int, 0) > 0 AND seconds > (t->>'max_minutes')::int * 60 THEN 'only jobs with a shorter time limit'
-		WHEN jsonb_typeof(t->'days') = 'array' AND t->'days' <> '[]' AND NOT (t->'days') @> to_jsonb(extract(dow FROM at AT TIME ZONE 'UTC')::int) THEN 'jobs only on the agreed days'
-		WHEN COALESCE((t->>'from')::int, 0) <> COALESCE((t->>'to')::int, 0) AND NOT CASE
+	SELECT concat_ws('; ',
+		CASE WHEN COALESCE((t->>'vm_only')::boolean, false) AND NOT isolated THEN 'only machines with virtual machine isolation, and this one has none' END,
+		CASE WHEN jsonb_typeof(t->'countries') = 'array' AND t->'countries' <> '[]' AND NOT (t->'countries') ? country
+			THEN 'only machines in ' || (SELECT string_agg(c, ', ') FROM jsonb_array_elements_text(t->'countries') c) || ', and this one ' || CASE WHEN country = '' THEN 'states no country' ELSE 'is in ' || country END END,
+		CASE WHEN COALESCE((t->>'max_price')::bigint, 0) > 0 AND price > (t->>'max_price')::bigint THEN 'only machines up to ' || euros((t->>'max_price')::bigint) || ' per hour' END,
+		CASE WHEN COALESCE((t->>'max_minutes')::int, 0) > 0 AND seconds > (t->>'max_minutes')::int * 60 THEN 'only jobs with a time limit of up to ' || (t->>'max_minutes') || ' min' END,
+		CASE WHEN jsonb_typeof(t->'days') = 'array' AND t->'days' <> '[]' AND NOT (t->'days') @> to_jsonb(extract(dow FROM at AT TIME ZONE 'UTC')::int)
+			THEN 'jobs start only on ' || (SELECT string_agg((ARRAY['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'])[d::int + 1], ', ') FROM jsonb_array_elements_text(t->'days') d) || ' (UTC)' END,
+		CASE WHEN COALESCE((t->>'from')::int, 0) <> COALESCE((t->>'to')::int, 0) AND NOT CASE
 			WHEN (t->>'from')::int < (t->>'to')::int
 				THEN extract(hour FROM at AT TIME ZONE 'UTC') >= (t->>'from')::int AND extract(hour FROM at AT TIME ZONE 'UTC') < (t->>'to')::int
 			ELSE extract(hour FROM at AT TIME ZONE 'UTC') >= (t->>'from')::int OR extract(hour FROM at AT TIME ZONE 'UTC') < (t->>'to')::int
-		END THEN 'jobs only in the agreed hours'
-		ELSE '' END
+		END THEN 'jobs start only from ' || (t->>'from') || ':00 to ' || (t->>'to') || ':00 UTC' END)
 $$;
 
 -- What a company tells others about itself.
@@ -474,9 +477,6 @@ RETURNS bigint LANGUAGE sql STABLE AS $$
 	SELECT LEAST(CASE WHEN interruptible AND n.spot_price > 0 THEN n.spot_price ELSE n.price END,
 		(SELECT CASE WHEN interruptible THEN a.spot ELSE a.price END FROM agreed_prices a WHERE a.node_id = n.id AND a.account_id = buyer))
 	FROM nodes n WHERE n.id = node
-$$;
-CREATE OR REPLACE FUNCTION euros(v bigint) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-	SELECT '€' || to_char(v / 1000000.0, 'FM999999990.0099')
 $$;
 CREATE OR REPLACE FUNCTION price_changed() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

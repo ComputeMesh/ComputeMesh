@@ -15,6 +15,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - **Manage**, **Network** fills in the server's public address by itself when you [offer SSH and web apps](./provider-machines#offer-ssh).
 - Clear difference between facts and names: CPUs, memory, disk and graphics card come from the agent. What a provider writes, before called **Server type**, is now shown as an outlined tag that is [marked as not checked](./providers#add-servers).
 - Providers see their own company in the [marketplace](./provider-offer), first in the list and marked **That's you**, with its state: in review, or in the marketplace.
+- Conditions that block a provider's own machines are shown under **Your offer**. A waiting job names every condition in its way, and a free test that could never start is refused with the reason.
 - Much faster with many servers: in a test with 250 servers and 100 open browsers, requests are usually answered in under a tenth of a second.
 - **Deploy job** shows the later steps only after you say what you want to do.
 - The form, the error message and the documentation now say [how to find an image's digest](./run-jobs#find-an-image-s-digest).

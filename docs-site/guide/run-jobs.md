@@ -76,7 +76,7 @@ Under **Ask a language model** and **Train or fine-tune a model**, three templat
 
 ## Test a machine for free
 
-Before you run or book anything on a partner's machine, you can test it. In **Machines you can use**, choose **Test for free**. The button is there if the provider allows it and the machine is free.
+Before you run or book anything on a partner's machine, you can test it. In **Machines you can use**, choose **Test for free**. The button is there if the provider allows it and the machine is free. If the conditions you agreed on do not allow a job there now, the test does not start and you see why.
 
 - It costs nothing, also without credit. The operator takes no fee, and the provider is not paid.
 - It is always the same program: it measures the processor and the disk, and lists the graphics cards a job sees. It runs for about 15 seconds, plus a download the first time.

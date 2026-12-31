@@ -2878,11 +2878,25 @@ function ownCompany(about, terms, profile) {
     standard: on.filter(n => !n.isolated).length, cpu: sum(on, "cpu"), mem_mb: sum(on, "mem_mb"), cards: Object.values(cards), countries: [...new Set(on.map(n => n.country).filter(Boolean))],
     price_from: Math.min(...prices, Infinity), price_to: Math.max(...prices, 0), profile: profile ?? {} };
 }
+// Conditions that shut out the provider's own machines, so that no partner's job can start there.
+function drawTermsBlock(t) {
+  const list = nodes.filter(canOffer), shut = [];
+  const out = (off, text) => { if (off.length) shut.push([off, text]); };
+  if (t.vm_only) out(list.filter(n => !n.isolated), "have no virtual machine isolation, which your conditions ask for");
+  if (t.countries?.length) out(list.filter(n => !t.countries.includes(n.country)), `are not in ${t.countries.map(countryName).join(" or ")}, or state no country`);
+  if (t.max_price) out(list.filter(n => n.price > t.max_price), `cost more than ${hourly(t.max_price)}`);
+  const all = new Set(shut.flatMap(([off]) => off)), names = off => off.slice(0, 5).map(n => "#" + n.id).join(", ") + (off.length > 5 ? ` and ${off.length - 5} more` : ""), ul = el("ul");
+  $("termsBlock").hidden = !all.size;
+  ul.append(...shut.map(([off, text]) => el("li", `${names(off)}: ${text}.`)), ...t.days?.length ? [el("li", `Also, jobs start only on ${t.days.map(d => DAYS[d]).join(", ")}.`)] : []);
+  $("termsBlock").replaceChildren(el("strong", all.size === list.length ? `With these conditions no partner can use ${list.length === 1 ? "your machine" : "any of your machines"}.` : `With these conditions partners cannot use ${all.size} of your ${list.length} machines.`), ul,
+    el("span", "Change them under Conditions. Companies that are your partners already keep the old conditions until the partnership ends and they ask again.", "muted"));
+}
 function drawPreview() {
   const f = $("offerForm").elements;
   $("aboutLeft").textContent = `${f.about.value.length} of 300 characters`;
   $("previewBox").hidden = !me.company_admin;
   const t = readTerms($("offerForm")), lines = termLines(t);
+  drawTermsBlock(t);
   $("conditionsSum").textContent = lines.length ? `${lines.length} set` : "none: any partner, any time";
   $("offerPreview").replaceChildren(companyCard(ownCompany(f.about.value.trim(), t, readProfile($("offerForm"))), true));
 }
