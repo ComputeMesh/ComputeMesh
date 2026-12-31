@@ -801,6 +801,11 @@ function upBars(u) {
   return box;
 }
 
+// The same in one line, for choosing a machine in Deploy job.
+const shortHealth = m => [m.up?.percent != null ? `Online ${m.up.percent}% of ${m.up.days.length} days` : "Too new for an online figure",
+  !m.check ? "not checked yet" : m.check.ok ? `check passed ${onDate(m.checked_at)}` : `check failed ${onDate(m.checked_at)}`,
+  m.check?.ok && m.check.download_mbit && `download ${speedText(m.check.download_mbit)}`].filter(Boolean).join(" · ");
+
 // How busy one's own machine was in the last 24 hours. One small chart for each
 // figure, all with the same hours below.
 let loadFor = 0, loadAt = 0;
@@ -4765,7 +4770,7 @@ function pickRow(m, title, from, best) {
     return label;
   }
   label.dataset.id = m.id;
-  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", offered(m.ssh, m.web)].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), ...groupLine(m), el("span", "", "why"));
+  who.append(el("strong", title), el("span", [from, whereText(m), m.standard ? "Standard" : m.isolated === false && m.mine ? "No isolation" : "Isolated", offered(m.ssh, m.web)].filter(Boolean).join(" · "), "sub"), ...(m.green ? [leaf()] : []), ...(m.confidential_hw ? [hardwareLabel(m)] : []), ...groupLine(m), el("span", shortHealth(m), "sub" + (m.check && !m.check.ok ? " failed" : "")), el("span", "", "why"));
   const size = el("span", "", "size");
   size.append(el("strong", `${m.cpu} CPU · ${amount(m.mem_mb)}`), el("span", m.gpus ? `${m.gpus} GPU · ${m.arch}` : m.arch, "sub"));
   const distance = el("span", "", "distance");
