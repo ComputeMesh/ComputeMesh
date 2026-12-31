@@ -29,6 +29,7 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - With your own image, a command that starts with `sh` now replaces the image's entrypoint.
 
 **Fixed**
+- The template **Fine-tune a model** now also works on older NVIDIA cards, such as the Tesla T4.
 - A ready-made task with a file from your storage could not be deployed where uploads are off: the button did nothing.
 
 **New**

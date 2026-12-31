@@ -4107,6 +4107,7 @@ function checkFit() {
   markRows(f);
   summarise();
 }
+// Cards older than NVIDIA's Ampere, such as the T4, cannot train in bfloat16.
 // GPU templates fill in the custom container form with the framework's own image.
 // A job has no network and may write only to /out, so caches go to /out/work.
 const work = ["HOME=/out/work", "TMPDIR=/out/work", "HF_HUB_OFFLINE=1"], unpackModel = 'mkdir -p "$HOME/model" && tar -xf "$MODEL" -C "$HOME/model"', tidy = '; code=$?; rm -rf "$HOME"; exit $code';
@@ -4118,7 +4119,7 @@ const RECIPES = {
     command: unpackModel + ' && vllm run-batch -i /in/input -o /out/result --model "$HOME/model" --served-model-name my-model' + tidy, env: [...work, "VLLM_NO_USAGE_STATS=1"], size: [4, 12000, 20480, 7200], file: "Prompts, one JSON per line", model: true,
     help: ["Input: one request per line, in the format of OpenAI's batch files, with \"model\": \"my-model\".", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "The image holds vLLM 0.36 (10 GB to download, 37 GB on the disk)."] },
   "gpu-finetune": { title: "Fine-tune a model", text: "Your model and examples (LoRA)", image: "huggingface/trl@sha256:723c275295b826a198c30adfd881fffa4bb5e263756e0d2b0fcefe23a5c2d7a6",
-    command: unpackModel + ' && mkdir -p "$HOME/data" && cp /in/input "$HOME/data/train.jsonl" && trl sft --model_name_or_path "$HOME/model" --dataset_name "$HOME/data" --dtype auto --use_peft --num_train_epochs 1 --per_device_train_batch_size 1 --save_strategy no --output_dir "$HOME/adapter" && tar -czf /out/result -C "$HOME/adapter" .' + tidy,
+    command: unpackModel + ' && mkdir -p "$HOME/data" && cp /in/input "$HOME/data/train.jsonl" && { python -c "import sys, torch; sys.exit(torch.cuda.get_device_capability()[0] < 8)" && kind="--dtype auto" || kind="--dtype float16 --bf16 False --fp16 True"; } && trl sft --model_name_or_path "$HOME/model" --dataset_name "$HOME/data" $kind --use_peft --num_train_epochs 1 --per_device_train_batch_size 1 --save_strategy no --output_dir "$HOME/adapter" && tar -czf /out/result -C "$HOME/adapter" .' + tidy,
     env: [...work, "USE_HUB_KERNELS=NO"], size: [4, 12000, 20480, 14400], file: "Training examples, one JSON per line", model: true,
     help: ["Input: one example per line, such as {\"messages\": [{\"role\": \"user\", \"content\": \"…\"}, {\"role\": \"assistant\", \"content\": \"…\"}]}.", "Model file: pack your model's folder with tar -cf my-model.tar -C my-model . and put it in your connected storage.", "Result: a .tar.gz with the trained LoRA adapter. The image holds TRL 1.21 (8 GB to download, 26 GB on the disk)."] },
 };

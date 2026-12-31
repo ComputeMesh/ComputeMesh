@@ -19,7 +19,7 @@ ComputeMesh is an **early preview**. A preview runs at computemesh.io; it is not
 - [Planned maintenance](./providers#plan-maintenance), low credit messages, waiting for a free machine, data centre certificates and the public status page
 - S3 storage, tested with two S3 servers and a real cloud bucket, also for a folder of files. Azure Blob Storage was tested with Microsoft's emulator only, and Google Cloud Storage not yet with a real account
 - [SQL on files](./data-tools#run-sql-on-files)
-- GPU jobs and the [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks), on two cards, an NVIDIA Tesla T4 (ready-made jobs only) and an NVIDIA A10G
+- GPU jobs and the [templates for PyTorch, vLLM and fine-tuning](./run-jobs#templates-for-ai-frameworks), on two cards, an NVIDIA Tesla T4 and an NVIDIA A10G
 - That [nothing of one customer is left](./security#what-is-left-after-a-job) for the next, in files, memory and the graphics card's memory
 - Renting a cluster
 - [CI/CD builds](./integrations#ci-cd) from a private project on a self-hosted GitLab

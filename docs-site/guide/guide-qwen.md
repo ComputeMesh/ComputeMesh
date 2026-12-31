@@ -14,7 +14,7 @@ The result has one JSON line for each prompt, with its answer. This model is ver
 
 ## With a larger model
 
-**Prompts with vLLM** runs a model you bring. It was tested with `Qwen/Qwen2.5-1.5B-Instruct`, about 3 GB, on an NVIDIA A10G.
+**Prompts with vLLM** runs a model you bring. It was tested with `Qwen/Qwen2.5-1.5B-Instruct`, about 3 GB, on two cards: an NVIDIA Tesla T4 and an A10G. The T4 answered 4,000 short prompts in about 5 minutes, with the start of the program.
 
 **1. Download and pack the model** on your own computer:
 
