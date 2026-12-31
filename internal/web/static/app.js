@@ -247,7 +247,7 @@ const runBy = r => r.own ? "your company" : r.company ? org(r.company) : "anothe
 // On demand jobs are off on most servers. Then every job gives way, and nobody has to tell the two apart.
 const twoKinds = r => me.on_demand || (r && !r.own && !r.spot);
 // Such a server has one price for each machine: the one Spot jobs pay.
-const onePrice = m => me.on_demand ? m : { ...m, price: m.spot_price || m.price, spot_price: 0, last_price: m.last_spot_price || m.last_price, last_spot_price: 0 };
+const onePrice = m => me.on_demand ? m : { ...m, full_price: m.price, price: m.spot_price || m.price, spot_price: 0, last_price: m.last_spot_price || m.last_price, last_spot_price: 0 };
 const runKind = r => r.own ? "" : r.trial ? "Free test" : r.spot ? "Spot" : "On demand";
 const runNow = r => `In use by ${runBy(r)}${runKind(r) && (r.trial || twoKinds(r)) ? ` · ${runKind(r)}` : ""}`;
 const runTime = r => `Since ${when(r.started_at)}, until ${when(r.ends_by)} at the latest`;
@@ -2641,8 +2641,10 @@ const runnable = c => offers.filter(o => o.partner && o.company === c.name && ta
 function runWith(c) {
   const b = button("Run a job", () => openDeploy(0, runnable(c)[0].id), "");
   b.disabled = !runnable(c).length;
-  if (b.disabled) b.title = c.paused ? "They paused sharing with you." : "None of their machines is available right now.";
-  return b;
+  if (!b.disabled) return b;
+  const both = el("span", "", "whyNot");
+  both.append(el("small", c.paused ? "They paused sharing with you." : "None of their machines is available right now.", "muted"), b);
+  return both;
 }
 
 // A certificate the operator has checked.
@@ -4471,6 +4473,26 @@ $("asYaml").onclick = () => {
   setYaml(!yamlMode);
 };
 
+// What keeps a job off a partner's machine although it fits, as terms_breach on
+// the server decides it. later: it starts by itself when that is over.
+function hindrance(m, f) {
+  if (m.maintenance && left(m.maintenance.to) > 0 && left(m.maintenance.from) <= 6e5) return { later: true, text: `This machine has maintenance until ${when(m.maintenance.to)}.` };
+  if (m.mine || m.booking_id) return null;
+  const taken = (m.booked ?? []).find(p => left(p.from) <= 0 && left(p.to) > 0);
+  if (taken) return { later: true, text: `Another company has booked this machine until ${when(taken.to)}.` };
+  const t = (market.companies ?? []).find(c => c.id === m.owner)?.agreement;
+  if (!t || !m.partner) return null;
+  const never = text => ({ later: false, text: `The provider's conditions do not allow this job: ${text}.` });
+  if (t.vm_only && m.standard) return never("only machines with virtual machine isolation, and this one has none");
+  if (t.countries?.length && !t.countries.includes(m.country)) return never(`only machines in ${t.countries.join(", ")}, and this one ${m.country ? "is in " + m.country : "states no country"}`);
+  if (t.max_price && (m.full_price ?? m.price) > t.max_price) return never(`only machines priced up to ${hourly(t.max_price)}`);
+  if (t.max_minutes && +f.timeout.value > t.max_minutes * 60) return { ...never(`a time limit of at most ${plural(t.max_minutes, "minute")}`), fix: [`Use ${plural(t.max_minutes, "minute")}`, () => { f.timeout.value = t.max_minutes * 60; }] };
+  const now = new Date(), hour = now.getUTCHours(), from = t.from || 0, to = t.to || 0;
+  if (t.days?.length && !t.days.includes(now.getUTCDay())) return { later: true, text: `The provider's conditions let jobs start only on ${dayNames(t.days)} (UTC).` };
+  if (from !== to && !(from < to ? hour >= from && hour < to : hour >= from || hour < to)) return { later: true, text: `The provider's conditions let jobs start only from ${fullHour(from)} to ${fullHour(to)} UTC.` };
+  return null;
+}
+
 // Speaks up before Deploy only when there is something to do or to wait for,
 // and always with the next step.
 function readiness(f) {
@@ -4511,6 +4533,8 @@ function readiness(f) {
       : { tone: "todo", text: "Say which addresses may connect: the machine's provider requires it.", fix: ["Only my address", useMyAddress] };
     list = willing;
   }
+  if (!list.length && chosen && !networked) return { tone: "todo", text: "This machine is not available any more: it is offline, was taken back, or is no longer shared with you.",
+    fix: ["Use any machine", () => { drawMachineCards(); pick("node", "0"); }] };
   if (!list.length) return { tone: "todo", text: networked ? "Network access needs a machine of your own." : "You have no machine to run this on yet.",
     fix: networked ? null : market };
   if (gpus && !list.some(m => m.gpus >= gpus)) return { tone: "todo", text: chosen ? "This needs a GPU, and this machine offers none." : "This needs a GPU, and no machine you can use offers one.",
@@ -4532,7 +4556,13 @@ function readiness(f) {
   const limit = +f.maxlat.value;
   const near = placed.filter(m => !limit || (msOf(m) > 0 && msOf(m) <= limit));
   if (!near.length) return { tone: "todo", text: `No machine is measured within ${limit} ms.`, fix: ["Allow any latency", () => { f.maxlat.value = "0"; }] };
-  const online = near.filter(m => !m.offline);
+  const stops = near.map(m => hindrance(m, f)), open = near.filter((m, i) => !stops[i]);
+  if (!open.length) {
+    const wait = stops.find(s => s.later), stop = wait ?? stops[0], any = chosen && ["Use any machine", () => pick("node", "0")];
+    return wait ? { tone: "wait", text: `${near.length > 1 ? "No machine can start this now. For one of them: " : ""}${stop.text} The job waits until then.`, fix: any || null }
+      : { tone: "todo", text: stop.text, fix: stop.fix ?? (any || market) };
+  }
+  const online = open.filter(m => !m.offline);
   if (!online.length) return { tone: "wait", text: "It will start when a machine comes online." };
   if (!online.some(m => !m.busy)) return { tone: "wait", text: "It will start when a machine is free." };
   return { tone: "", text: "" };
@@ -4577,7 +4607,7 @@ function checkFit() {
   const most = teamOf(+f.node.value);
   $("teamBox").hidden = most < 2 || yamlMode && !f.node.value || f.network.checked || !!f.folder.value || !!f.volume.value.trim() || !!+f.endpoint.value;
   if ($("teamBox").hidden) f.team.checked = false;
-  $("teamMore").hidden = !f.team.checked;
+  $("teamMore").hidden = f.nodes.disabled = !f.team.checked; // a hidden field must not stop the form
   f.nodes.max = most;
   $("teamMost").textContent = `of ${most}`;
   if (f.team.checked) $("bookedAny").hidden = true;
@@ -4747,7 +4777,20 @@ $("submitForm").addEventListener("change", e => {
 $("submitForm").addEventListener("input", () => summarise());
 $("submitForm").elements.country.addEventListener("change", checkFit);
 // A wrong value inside a closed section must not block Deploy silently.
-$("submitForm").addEventListener("invalid", e => { for (const d of [$("advanced"), $("more")]) if (d.contains(e.target)) d.open = true; }, true);
+$("submitForm").addEventListener("invalid", e => {
+  for (const d of [$("advanced"), $("more")]) if (d.contains(e.target)) d.open = true;
+}, true);
+$("deployButton").addEventListener("click", () => { $("submitError").textContent = ""; });
+// A browser refuses a form without a word if the wrong field is not on the
+// screen. Say it next to the button, in every form.
+document.addEventListener("invalid", e => {
+  const out = e.target.form?.querySelector(".error[role=alert]");
+  if (!out || out.dataset.wrong || (e.target.offsetParent && e.target.form !== $("submitForm"))) return;
+  const label = [...e.target.closest("label")?.childNodes ?? []].find(n => n.nodeType === 3 && n.textContent.trim())?.textContent.trim();
+  out.textContent = `Please check "${label || e.target.closest("label")?.innerText.split("\n")[0] || e.target.ariaLabel || e.target.name}": ${e.target.validationMessage}`;
+  out.dataset.wrong = "1"; // only the first of several
+  setTimeout(() => delete out.dataset.wrong);
+}, true);
 $("submitForm").elements.network.onchange = () => checkFit();
 $("submitForm").elements.allowips.oninput = $("submitForm").elements.sshkey.oninput = $("submitForm").elements.webport.oninput = () => checkFit();
 $("submitForm").elements.maxlat.addEventListener("change", checkFit);
@@ -4808,7 +4851,10 @@ function markRows(f) {
       : !m.mine && m.spot_only && f.plan.value !== "spot" ? "Takes Spot jobs only"
       : !inPlace(m, f.country.value) ? "Another location"
       : limit && !(msOf(m) > 0 && msOf(m) <= limit) ? "Over your latency limit"
-      : !m.mine && f.network.checked ? "No network access on partner machines" : "";
+      : !m.mine && f.network.checked ? "No network access on partner machines"
+      : f.sshkey.value.trim() && !m.ssh ? "Does not offer SSH"
+      : +f.webport.value && !m.web ? "Does not offer web apps"
+      : hindrance(m, f)?.text ?? "";
     row.classList.toggle("unfit", !!why);
     row.classList.remove("suits");
     row.querySelector(".why").textContent = why || (m.offline ? "Offline now" : m.busy ? "Busy now" : "");

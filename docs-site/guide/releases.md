@@ -9,6 +9,8 @@ ComputeMesh is updated continuously during the preview. Agents update themselves
 - Each machine shows [how much of the last 30 days it was online](./providers#uptime-and-load). Providers also see graphs of their own machines' load, under **Manage**, **Uptime and load**.
 - **Deploy job** shows for each machine how much it was online, its last check and its download speed.
 - **Deploy job** warns that logs can contain sensitive data, before you choose to keep them.
+- Fixed: **Deploy job** did nothing and showed no message when a job was sent from the form. It now works, and a wrong field is always named next to the button.
+- Before you deploy, the form says when a machine cannot take the job now: the provider's conditions, a booking, maintenance, or a machine that is no longer available.
 - Pages and live updates use much less internet traffic, because the hosted setup now compresses them.
 - Each machine in the marketplace has a [health line](./providers#the-machine-check): the last check, download and disk speed, and how often it stayed connected during jobs.
 - Time is billed per started minute, before per second. Jobs deployed earlier keep the old rule. The operator can set [the billing rules](./pricing#billing-rules): the platform fee, the unit of time and the shortest time charged.
