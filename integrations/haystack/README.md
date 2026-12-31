@@ -15,7 +15,7 @@ pip install fastembed-haystack   # to embed questions with the same model
 
 ## Use
 
-Create an access key with the role **Jobs** in ComputeMesh and put it in `MESH_API_KEY`. [Connect your storage](https://computemesh.io/docs/guide/storage) and put a zip of your files there.
+Create an access key with the role **Jobs** in ComputeMesh and put it in `MESH_API_KEY`. [Connect your storage](https://docs.computemesh.io/guide/storage) and put a zip of your files there.
 
 ```python
 from haystack import Pipeline
@@ -47,7 +47,7 @@ Embed questions with the same model, `BAAI/bge-small-en-v1.5`. It is made for En
 - `max_price` limits the hourly price, `country` keeps the job in one country, and `allow_standard=True` also allows partners' machines with gVisor.
 - Scanned pages have no text and are skipped. The job's log names each skipped file.
 
-[The complete guide](https://computemesh.io/docs/guide/guide-haystack)
+[The complete guide](https://docs.computemesh.io/guide/guide-haystack)
 
 ## Tests
 

@@ -12,7 +12,7 @@ license = "Apache-2.0"
 dependencies = ["haystack-ai>=3.0", "httpx"]
 
 [project.urls]
-Documentation = "https://computemesh.io/docs/guide/guide-haystack"
+Documentation = "https://docs.computemesh.io/guide/guide-haystack"
 Source = "https://github.com/ComputeMesh/ComputeMesh/tree/main/integrations/haystack"
 
 [project.optional-dependencies]
